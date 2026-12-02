@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- feat(skills): add the `repo-knowledge` skill on all three platforms, owned by `technical-writer`: the field-guide contract for `docs/field-guide/` (required `index.html`, self-contained pages, no `fetch`/XHR, no reference outside the folder), procedures to create and refresh a field guide (full or targeted) with mandatory pre-PR verification, and a procedure to install the dependency-graph workflow, each ending in a draft PR (#364, #365)
+- feat(templates): ship the field-guide starter kit in `templates/repo-knowledge/` (`field-guide-README.md` with the section-to-source map and stamp, `field-guide-update-prompt.md` with the 12-section default) (#364)
+- feat(graph): add `templates/workflows/graph.yml`, which refreshes `docs/graph/` with graphify `0.9.120` in code-only mode and proposes every change as a pull request, plus the default `templates/repo-knowledge/graphifyignore` that excludes tests and fixtures (#365)
+- docs(runbooks): add `runbook-refresh-dependency-graph.md`, with a consumer copy in `templates/repo-knowledge/` installed by the skill (#365)
+
+### Changed
+
+- docs(agents): `technical-writer` owns field-guide creation and refresh and installing the graph workflow on all three platforms; `AGENTS.md`, `CLAUDE.md`, their templates and the README skills table list `repo-knowledge` (#366)
+
 ## [0.18.0] - 2026-11-17
 
 ### Added
