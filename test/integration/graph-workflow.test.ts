@@ -59,18 +59,44 @@ interface Step {
   if?: string;
   uses?: string;
   run?: string;
+  shell?: string;
   env?: Record<string, unknown>;
 }
 
-interface Workflow {
-  jobs: Record<string, { env?: Record<string, unknown>; steps: Step[] }>;
+interface Defaults {
+  run?: { shell?: string };
 }
 
-/** Values the runner would substitute for the job-level `${{ }}` expressions. */
-const EXPRESSION_VALUES: Record<string, string> = {
-  EVENT_DEFAULT_BRANCH: "main",
-  GH_TOKEN: "stub-token",
+interface Workflow {
+  defaults?: Defaults;
+  jobs: Record<string, { env?: Record<string, unknown>; defaults?: Defaults; steps: Step[] }>;
+}
+
+/** Values the runner would substitute for the `${{ }}` contexts graph.yml uses. */
+const CONTEXT_VALUES: Record<string, string> = {
+  "github.event.repository.default_branch": "main",
+  "github.token": "stub-token",
 };
+
+/**
+ * The command GitHub runs a `run:` block with on Linux, from the step's
+ * `shell`, else the job's then the workflow's `defaults.run.shell`. With no
+ * shell set at all GitHub uses `bash -e {0}` — no pipefail — and the harness
+ * must too, or a lost exit code in a pipe goes unnoticed (S-217 audit D-2).
+ */
+function githubShell(shell: string | undefined): string[] {
+  switch (shell) {
+    case undefined:
+      return ["bash", "-e"];
+    case "bash":
+      return ["bash", "--noprofile", "--norc", "-eo", "pipefail"];
+    case "sh":
+      return ["sh", "-e"];
+    default:
+      if (!shell.includes("{0}")) throw new Error(`unsupported shell: ${shell}`);
+      return shell.replace("{0}", "").trim().split(/\s+/);
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Stubs
@@ -79,6 +105,7 @@ const EXPRESSION_VALUES: Record<string, string> = {
 const GH_STUB = `#!/usr/bin/env bash
 # Records every call; answers 'gh pr list' from GH_STUB_OPEN_PR.
 printf '%s\\n' "$*" >> "$GH_STUB_LOG"
+printf '%s\\n' "\${GH_TOKEN:+set}" >> "$GH_STUB_LOG.token"
 case "$1 $2" in
   "pr list") [ -n "\${GH_STUB_OPEN_PR:-}" ] && printf '%s\\n' "$GH_STUB_OPEN_PR"; exit 0 ;;
   "pr create") echo "https://github.com/owner/fixture/pull/99"; exit 0 ;;
@@ -96,6 +123,7 @@ esac
 const GRAPHIFY_STUB = `#!/usr/bin/env bash
 set -euo pipefail
 printf '%s\\n' "$*" >> "$GRAPHIFY_STUB_LOG"
+printf '%s\\n' "\${GH_TOKEN:+set}\${GITHUB_TOKEN:+set}" >> "$GRAPHIFY_STUB_LOG.token"
 mkdir -p graphify-out
 case "$1" in
   extract)
@@ -221,22 +249,35 @@ interface RunResult {
   outputs: Record<string, Record<string, string>>;
   gh: string[];
   graphifyCalls: string[];
+  /** Per call: "set" when GH_TOKEN was visible to the gh stub. */
+  ghTokens: string[];
+  /** Per call: non-empty when GH_TOKEN or GITHUB_TOKEN was visible to graphify. */
+  graphifyTokens: string[];
 }
 
-function loadWorkflow(): { env: Record<string, string>; steps: Step[] } {
+/** Resolve one env value: a literal, a known context, or an earlier step's output. */
+function resolveValue(value: string, outputs: RunResult["outputs"]): string {
+  if (!value.includes("${{")) return value;
+  const m = value.match(/^\$\{\{\s*([\w.-]+)\s*\}\}$/);
+  if (!m) throw new Error(`unsupported expression: ${value}`);
+  const step = m[1].match(/^steps\.([\w-]+)\.outputs\.([\w-]+)$/);
+  if (step) return outputs[step[1]]?.[step[2]] ?? "";
+  if (!(m[1] in CONTEXT_VALUES)) throw new Error(`no simulated value for ${m[1]}`);
+  return CONTEXT_VALUES[m[1]];
+}
+
+function loadWorkflow(): {
+  env: Record<string, string>;
+  steps: Step[];
+  shellFor: (step: Step) => string[];
+} {
   const doc = parseYaml(readFileSync(WORKFLOW, "utf-8")) as Workflow;
   const job = Object.values(doc.jobs)[0];
   const env: Record<string, string> = {};
-  for (const [key, raw] of Object.entries(job.env ?? {})) {
-    const value = String(raw);
-    if (value.includes("${{")) {
-      if (!(key in EXPRESSION_VALUES)) throw new Error(`no simulated value for job env ${key}`);
-      env[key] = EXPRESSION_VALUES[key];
-    } else {
-      env[key] = value;
-    }
-  }
-  return { env, steps: job.steps };
+  for (const [key, raw] of Object.entries(job.env ?? {})) env[key] = resolveValue(String(raw), {});
+  const shellFor = (step: Step) =>
+    githubShell(step.shell ?? job.defaults?.run?.shell ?? doc.defaults?.run?.shell);
+  return { env, steps: job.steps, shellFor };
 }
 
 /** Evaluate the `if:` forms graph.yml uses: `steps.<id>.outputs.<k> == '<v>'` joined by `&&`. */
@@ -252,21 +293,16 @@ function condition(expr: string | undefined, outputs: RunResult["outputs"]): boo
     });
 }
 
-/** Step-level env: literal values, or `${{ steps.<id>.outputs.<k> }}` from earlier steps. */
+/** Step-level env, resolved the way the runner would. */
 function stepEnv(step: Step, outputs: RunResult["outputs"]): Record<string, string> {
   const env: Record<string, string> = {};
-  for (const [key, raw] of Object.entries(step.env ?? {})) {
-    const value = String(raw);
-    const m = value.match(/^\$\{\{\s*steps\.([\w-]+)\.outputs\.([\w-]+)\s*\}\}$/);
-    if (m) env[key] = outputs[m[1]]?.[m[2]] ?? "";
-    else if (value.includes("${{")) throw new Error(`unsupported step env expression: ${value}`);
-    else env[key] = value;
-  }
+  for (const [key, raw] of Object.entries(step.env ?? {}))
+    env[key] = resolveValue(String(raw), outputs);
   return env;
 }
 
 function runWorkflow(box: Sandbox, options: RunOptions): RunResult {
-  const { env: jobEnv, steps } = loadWorkflow();
+  const { env: jobEnv, steps, shellFor } = loadWorkflow();
   const runDir = mkdtempSync(join(box.dir, "run-"));
   const work = join(runDir, "work");
   const bin = join(runDir, "bin");
@@ -277,8 +313,9 @@ function runWorkflow(box: Sandbox, options: RunOptions): RunResult {
 
   const ghLog = join(runDir, "gh.log");
   const graphifyLog = join(runDir, "graphify.log");
-  writeFileSync(ghLog, "");
-  writeFileSync(graphifyLog, "");
+  for (const log of [ghLog, graphifyLog, `${ghLog}.token`, `${graphifyLog}.token`]) {
+    writeFileSync(log, "");
+  }
   writeFileSync(join(bin, "gh"), GH_STUB);
   chmodSync(join(bin, "gh"), 0o755);
   if (options.graphify === "stub") {
@@ -287,7 +324,16 @@ function runWorkflow(box: Sandbox, options: RunOptions): RunResult {
   }
   options.beforeSteps?.(work);
 
-  const result: RunResult = { work, log: "", ran: [], outputs: {}, gh: [], graphifyCalls: [] };
+  const result: RunResult = {
+    work,
+    log: "",
+    ran: [],
+    outputs: {},
+    gh: [],
+    graphifyCalls: [],
+    ghTokens: [],
+    graphifyTokens: [],
+  };
   steps.forEach((step, index) => {
     const id = step.id ?? `step-${index}`;
     if (step.uses) return; // checkout / setup-python: simulated above
@@ -299,6 +345,8 @@ function runWorkflow(box: Sandbox, options: RunOptions): RunResult {
     writeFileSync(outputFile, "");
     const env: NodeJS.ProcessEnv = {
       ...GIT_ENV,
+      GH_TOKEN: undefined,
+      GITHUB_TOKEN: undefined,
       GIT_AUTHOR_NAME: undefined,
       GIT_AUTHOR_EMAIL: undefined,
       GIT_COMMITTER_NAME: undefined,
@@ -315,7 +363,10 @@ function runWorkflow(box: Sandbox, options: RunOptions): RunResult {
       GH_STUB_OPEN_PR: options.openPr ?? "",
       GRAPHIFY_STUB_LOG: graphifyLog,
     };
-    const proc = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", step.run], {
+    const script = join(runDir, `step-${index}.sh`);
+    writeFileSync(script, step.run);
+    const [shellBin, ...shellArgs] = shellFor(step);
+    const proc = spawnSync(shellBin, [...shellArgs, script], {
       cwd: work,
       env,
       encoding: "utf-8",
@@ -335,6 +386,9 @@ function runWorkflow(box: Sandbox, options: RunOptions): RunResult {
   });
   result.gh = readFileSync(ghLog, "utf-8").split("\n").filter(Boolean);
   result.graphifyCalls = readFileSync(graphifyLog, "utf-8").split("\n").filter(Boolean);
+  const lines = (path: string) => readFileSync(path, "utf-8").split("\n").slice(0, -1);
+  result.ghTokens = lines(`${ghLog}.token`);
+  result.graphifyTokens = lines(`${graphifyLog}.token`);
   return result;
 }
 
@@ -455,6 +509,40 @@ describe("graph.yml steps — decision logic (stub graphify)", () => {
     );
     expect(run.outputs.check.changed).toBe("false");
     expect(created(run)).toEqual([]);
+  });
+
+  it("TC-217-17: with the graph PR still open and no code change, chore/graph-refresh gets no new commit", () => {
+    const box = sandbox();
+    runWorkflow(box, { graphify: "stub" });
+    const branchBefore = remoteRef(box, "refs/heads/chore/graph-refresh");
+    expect(branchBefore).not.toBeNull();
+
+    const run = runWorkflow(box, { graphify: "stub", openPr: "5" });
+    // main still lacks the graph, so the main comparison says "changed"…
+    expect(run.outputs.check.changed).toBe("true");
+    // …but the open PR already carries this graph: no reset, no force-push.
+    expect(run.outputs.commit.pushed).toBe("false");
+    expect(remoteRef(box, "refs/heads/chore/graph-refresh")).toBe(branchBefore);
+    expect(created(run)).toEqual([]);
+  });
+
+  it("TC-217-17: a closed-but-unmerged branch with the same graph is reused and a PR is opened again", () => {
+    const box = sandbox();
+    runWorkflow(box, { graphify: "stub" });
+    const branchBefore = remoteRef(box, "refs/heads/chore/graph-refresh");
+    const run = runWorkflow(box, { graphify: "stub" });
+    expect(run.outputs.commit.pushed).toBe("false");
+    expect(remoteRef(box, "refs/heads/chore/graph-refresh")).toBe(branchBefore);
+    expect(created(run)).toHaveLength(1);
+  });
+
+  it("D-9: graphify never sees a token; every gh call does", () => {
+    const box = sandbox();
+    const run = runWorkflow(box, { graphify: "stub" });
+    expect(run.graphifyCalls.length).toBeGreaterThan(0);
+    expect(run.graphifyTokens.every((t) => t === "")).toBe(true);
+    expect(run.ghTokens.length).toBeGreaterThan(0);
+    expect(run.ghTokens.every((t) => t === "set")).toBe(true);
   });
 
   it("TC-217-26: a re-written .graphifyignore alone never opens a PR (DF-05)", () => {
@@ -656,6 +744,20 @@ describe.skipIf(!HAVE_GRAPHIFY)(`graph.yml steps — real graphify ${PIN} on the
       expect(changed.outputs.check.changed).toBe("true");
       const labels = readGraph(changed.work).nodes.map((n) => n.label ?? "");
       expect(labels.some((l) => l.includes("monthly_report"))).toBe(true);
+    },
+  );
+
+  it(
+    "TC-217-17: an open, unmerged graph PR gets no new commit on a run with no code change",
+    { timeout: 180_000 },
+    () => {
+      const box = sandbox();
+      runWorkflow(box, { graphify: "real" });
+      const branchBefore = remoteRef(box, "refs/heads/chore/graph-refresh");
+      const run = runWorkflow(box, { graphify: "real", openPr: "5" });
+      expect(run.outputs.commit.pushed).toBe("false");
+      expect(remoteRef(box, "refs/heads/chore/graph-refresh")).toBe(branchBefore);
+      expect(created(run)).toEqual([]);
     },
   );
 

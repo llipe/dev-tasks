@@ -436,3 +436,50 @@ describe(".github/workflows/graph-template.yml — the fixture CI job (2.1, TC-2
     }
   });
 });
+
+describe("graph.yml — S-217 audit rework", () => {
+  it("D-2: run blocks use `shell: bash` (pipefail) so a pipe never hides graphify's exit code", () => {
+    const doc = load() as Doc & { defaults?: { run?: { shell?: string } } };
+    expect(doc.defaults?.run?.shell).toBe("bash");
+    for (const step of steps(doc)) {
+      expect((step as Step & { shell?: string }).shell, `step ${step.id} overrides the shell`).toBe(
+        undefined,
+      );
+    }
+  });
+
+  it("D-9: checkout does not persist the token", () => {
+    const checkout = steps(load()).find((s) => s.uses?.startsWith("actions/checkout@"));
+    expect(checkout?.with?.["persist-credentials"]).toBe(false);
+  });
+
+  it("D-9: the token reaches only the guard, close, commit and PR steps", () => {
+    const doc = load();
+    expect(job(doc).env ?? {}).not.toHaveProperty("GH_TOKEN");
+    expect(doc.env ?? {}).not.toHaveProperty("GH_TOKEN");
+    expect(read(WORKFLOW)).not.toMatch(/GITHUB_TOKEN:/);
+    const withToken = steps(doc)
+      .filter((s) => s.env && "GH_TOKEN" in s.env)
+      .map((s) => s.id)
+      .sort();
+    expect(withToken).toEqual(["commit", "guard", "pr", "stale"]);
+    for (const id of ["install", "ignore", "extract", "cluster", "copy", "check"]) {
+      expect(stepById(doc, id).run ?? "").not.toMatch(/GH_TOKEN|GITHUB_TOKEN|github\.token/);
+    }
+  });
+
+  it("D-9: the push authenticates inside the commit step only, never through argv", () => {
+    const commit = stepById(load(), "commit").run ?? "";
+    expect(commit).toMatch(/GIT_CONFIG_KEY_0="http\.https:\/\/github\.com\/\.extraheader"/);
+    expect(commit).not.toMatch(/git -c [^\n]*extraheader/);
+    expect(commit).not.toMatch(/remote set-url/);
+  });
+
+  it("D-6: the commit step skips the force-push when chore/graph-refresh already carries this graph", () => {
+    const commit = stepById(load(), "commit").run ?? "";
+    expect(commit).toMatch(/git fetch[^\n]*origin chore\/graph-refresh/);
+    expect(commit).toMatch(/del\(\.built_at_commit\)/);
+    expect(commit).toMatch(/pushed=false/);
+    expect(commit.indexOf("pushed=false")).toBeLessThan(commit.indexOf("git checkout -B"));
+  });
+});
