@@ -30,6 +30,12 @@ permissions:
   contents: write
   pull-requests: write
 
+# `bash` runs every step as `bash --noprofile --norc -eo pipefail {0}`. Without
+# it GitHub uses `bash -e {0}`, where a pipe hides graphify's exit code.
+defaults:
+  run:
+    shell: bash
+
 # Runs queue instead of racing: two pushes to chore/graph-refresh or two PRs
 # cannot happen.
 concurrency:
@@ -44,11 +50,15 @@ jobs:
       GRAPHIFY_BACKEND: none
       GRAPHIFY_QUERY_LOG_DISABLE: "1"
       EVENT_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-      GH_TOKEN: ${{ github.token }}
 
     steps:
+      # The write token is not stored in .git/config and is not in the job env:
+      # only the steps that call gh or push receive it, never graphify's
+      # install or extraction (third-party code).
       - name: Check out the repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       # The graph is built only from the default branch: the change check
       # compares with the checked-out commit and the PR branch is rebuilt on
@@ -56,6 +66,8 @@ jobs:
       # does not match the default branch.
       - name: Build only from the default branch
         id: guard
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           DEFAULT_BRANCH="$EVENT_DEFAULT_BRANCH"
           if [ -z "$DEFAULT_BRANCH" ]; then
@@ -171,6 +183,8 @@ jobs:
       - name: Close an outdated graph PR
         id: stale
         if: steps.check.outputs.changed == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           open_pr="$(gh pr list --head chore/graph-refresh --state open --json number --jq '.[0].number // empty')"
           if [ -n "$open_pr" ]; then
@@ -181,22 +195,42 @@ jobs:
       # The workflow owns chore/graph-refresh: it is rebuilt on the commit the
       # graph was built from (the default-branch HEAD of this run) and
       # force-pushed, so no history from an earlier, merged graph PR survives.
+      # When the branch already carries this graph (an open PR not merged yet),
+      # nothing is pushed, so a run with no code change adds no commit.
+      # Git authenticates with the token through GIT_CONFIG_* in this step
+      # only, the way actions/checkout does, so it never appears in argv.
       - name: Commit on chore/graph-refresh and push
         id: commit
         if: steps.check.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          GIT_CONFIG_COUNT=1
+          GIT_CONFIG_KEY_0="http.https://github.com/.extraheader"
+          GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          export GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0
+          if git fetch --quiet --no-tags --depth=1 origin chore/graph-refresh 2>/dev/null &&
+            git cat-file -e FETCH_HEAD:docs/graph/graph.json 2>/dev/null &&
+            cmp -s <(git show FETCH_HEAD:docs/graph/graph.json | jq -cS 'del(.built_at_commit)') \
+              <(jq -cS 'del(.built_at_commit)' docs/graph/graph.json); then
+            echo "chore/graph-refresh already carries this graph; nothing to push."
+            echo "pushed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -B chore/graph-refresh HEAD
           git add -- docs/graph/graph.json docs/graph/GRAPH_REPORT.md .graphifyignore
           git commit --quiet -m "chore(graph): refresh dependency graph"
           git push --force origin chore/graph-refresh
+          echo "pushed=true" >> "$GITHUB_OUTPUT"
 
       - name: Open or update the graph PR
         id: pr
         if: steps.check.outputs.changed == 'true'
         env:
           DEFAULT_BRANCH: ${{ steps.guard.outputs.default_branch }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           open_pr="$(gh pr list --head chore/graph-refresh --state open --json number --jq '.[0].number // empty')"
           if [ -n "$open_pr" ]; then
