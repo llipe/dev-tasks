@@ -134,6 +134,12 @@
       "description": "Ubiquitous-language glossary template (install-if-absent into docs/domain/)",
       "pattern": "*",
       "recursive": true
+    },
+    {
+      "path": "templates/repo-knowledge",
+      "description": "Field-guide starter kit read by the repo-knowledge skill (README template and update prompt); never installed into docs/field-guide/",
+      "pattern": "*",
+      "recursive": true
     }
   ],
   "consumer_owned_paths": [
