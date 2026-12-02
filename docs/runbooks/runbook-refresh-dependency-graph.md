@@ -44,7 +44,10 @@ permitted to create or approve pull requests`. In an organisation the
   setting must also be allowed at organisation level.
 - **Workflow token can write.** The workflow requests `contents: write` and
   `pull-requests: write` in its own `permissions` block, which takes
-  precedence over the repository's default workflow permissions.
+  precedence over the repository's default workflow permissions. The checkout
+  does not keep the token (`persist-credentials: false`), and only the steps
+  that call `gh` or push receive it; graphify's install and extraction never
+  see it.
 - **`graphify-out/` is ignored.** `.gitignore` lists `graphify-out/`, so a
   local graphify run never ends up in a commit.
 - **The default branch is named in the trigger.** `on.push.branches` in
@@ -75,8 +78,11 @@ permitted to create or approve pull requests`. In an organisation the
    top-level field `built_at_commit`; that field differs on every commit, so
    the comparison leaves it out. The file is committed exactly as graphify
    wrote it.
-5. **On a change:** `chore/graph-refresh` is reset to the commit the graph was
-   built from, one commit with `docs/graph/graph.json`,
+5. **On a change:** if `chore/graph-refresh` already carries this
+   `graph.json` (again ignoring `built_at_commit`) — a graph PR that has not
+   been merged yet — nothing is pushed, so a run with no code change adds no
+   commit to an open PR. Otherwise the branch is reset to the commit the graph
+   was built from, one commit with `docs/graph/graph.json`,
    `docs/graph/GRAPH_REPORT.md` and `.graphifyignore` is added, and the branch
    is force-pushed. If a graph PR is already open from that branch it now
    shows the new commit; otherwise one is opened. There is never a second PR.
@@ -86,8 +92,12 @@ permitted to create or approve pull requests`. In an organisation the
 7. **No code at all:** graphify writes no `graph.json` when there is nothing
    to extract. The run logs the notice "No graph" and ends green with no PR.
 
-Runs queue in the concurrency group `graph-refresh` and are never cancelled,
-so two runs cannot race into two pushes or two PRs.
+Runs share the concurrency group `graph-refresh` with
+`cancel-in-progress: false`: a running run is never cancelled, and at most one
+more run waits behind it. When a third run is queued, GitHub cancels the run
+that was waiting and keeps the newer one, which builds from the newer commit.
+Either way only one run works at a time, so two runs cannot race into two
+pushes or two PRs.
 
 ### Run it now
 
@@ -108,8 +118,9 @@ status to be reported". To run CI, do one of:
   token's, so `pull_request` workflows run.
 - Push an empty commit as yourself:
   `git fetch origin chore/graph-refresh && git switch chore/graph-refresh && git commit --allow-empty -m "ci: run checks" && git push origin chore/graph-refresh`.
-  The next graph run force-pushes the branch and drops that commit, which is
-  intended.
+  A later graph run that finds a different graph rebuilds the branch and
+  drops that commit, which is intended; a run that finds the same graph
+  leaves it in place.
 
 A graph PR that changes only `docs/graph/` does not trigger another graph run
 when it merges (`paths-ignore`). The first one also adds `.graphifyignore`,
