@@ -6,7 +6,7 @@
  * native frontmatter and entry-point conventions.
  */
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -258,10 +258,36 @@ describe("infra-engineer — S-009 AC-5: deploy-ops registry parity", () => {
     }
   });
 
-  it("system-overview skill count reconciles to twenty-six", () => {
+  it("system-overview skill count matches the skill trees", () => {
+    // Distinct skills across the platform trees. `plan` and `implement` are
+    // counted as scoped instruction/steering rules, not skills, because only
+    // Claude Code ships them as skills.
+    const skills = new Set(
+      [".claude/skills", ".github/skills", ".kiro/skills"].flatMap((dir) =>
+        readdirSync(resolve(ROOT, dir), { withFileTypes: true })
+          .filter((entry) => entry.isDirectory())
+          .map((entry) => entry.name),
+      ),
+    );
+    skills.delete("plan");
+    skills.delete("implement");
+    const ones = [
+      "",
+      "-one",
+      "-two",
+      "-three",
+      "-four",
+      "-five",
+      "-six",
+      "-seven",
+      "-eight",
+      "-nine",
+    ];
+    const tens: Record<number, string> = { 2: "twenty", 3: "thirty", 4: "forty" };
+    const word = `${tens[Math.floor(skills.size / 10)]}${ones[skills.size % 10]}`;
     expect(
-      /twenty-six skills/.test(read("docs/system-overview.md")),
-      "system-overview.md skill count was not reconciled to twenty-six (deploy-ops added, activity-contract-validation retired per ADR-007)",
+      new RegExp(`\\b${word} skills\\b`).test(read("docs/system-overview.md")),
+      `system-overview.md does not say "${word} skills" (${skills.size} distinct skills on disk)`,
     ).toBe(true);
   });
 });
