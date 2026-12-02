@@ -19,6 +19,7 @@ import {
   existsSync,
   readdirSync,
   cpSync,
+  mkdirSync,
 } from "node:fs";
 import { join, resolve, relative, sep } from "node:path";
 import { tmpdir } from "node:os";
@@ -852,5 +853,126 @@ describe("install/update — glossary delivery (S-001)", () => {
     expect(cli(["update"], dir).exitCode).toBe(0);
     expect(existsSync(join(dir, GLOSSARY_REL))).toBe(true);
     expect(readFileSync(join(dir, GLOSSARY_REL), "utf-8")).toBe(templateContent());
+  });
+});
+
+/**
+ * repo-knowledge skill delivery (S-216, issue #364; TC-216-14, TC-216-15).
+ *
+ * The skill ships on all three platforms through the existing skill managed
+ * paths. Its starter-kit templates ship in the package under
+ * `templates/repo-knowledge/` and are read by the skill's procedures; install
+ * never writes into `docs/field-guide/`, which is consumer content (BR-1).
+ */
+describe("install/update — repo-knowledge skill (S-216)", () => {
+  const SKILL_PATHS = [
+    ".claude/skills/repo-knowledge/SKILL.md",
+    ".github/skills/repo-knowledge/SKILL.md",
+    ".kiro/skills/repo-knowledge/SKILL.md",
+  ];
+  const TEMPLATES = [
+    "templates/repo-knowledge/field-guide-README.md",
+    "templates/repo-knowledge/field-guide-update-prompt.md",
+  ];
+
+  const scratchDirs: string[] = [];
+
+  beforeAll(() => {
+    if (!existsSync(DIST_BIN)) {
+      execSync("pnpm run build", { cwd: ROOT, encoding: "utf-8" });
+    }
+  });
+
+  afterEach(() => {
+    for (const dir of scratchDirs.splice(0)) {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  function makeDir(prefix: string): string {
+    const dir = mkdtempSync(join(tmpdir(), prefix));
+    scratchDirs.push(dir);
+    return dir;
+  }
+
+  function cli(args: string[], cwd: string): { stderr: string; exitCode: number } {
+    try {
+      execFileSync("node", [DIST_BIN, ...args], {
+        cwd,
+        encoding: "utf-8",
+        env: { ...process.env, NODE_ENV: "test" },
+        timeout: 10_000,
+      });
+      return { stderr: "", exitCode: 0 };
+    } catch (err: unknown) {
+      const e = err as { stderr?: string; status?: number };
+      return { stderr: e.stderr ?? "", exitCode: e.status ?? 1 };
+    }
+  }
+
+  function snapshot(dir: string): Map<string, string> {
+    const out = new Map<string, string>();
+    const walk = (abs: string) => {
+      for (const entry of readdirSync(abs, { withFileTypes: true })) {
+        const child = join(abs, entry.name);
+        if (entry.isDirectory()) walk(child);
+        else out.set(relative(dir, child).split(sep).join("/"), readFileSync(child, "utf-8"));
+      }
+    };
+    walk(dir);
+    return out;
+  }
+
+  it("TC-216-14: the starter-kit templates ship in the package", () => {
+    for (const rel of TEMPLATES) {
+      expect(existsSync(resolve(ROOT, rel)), `missing ${rel}`).toBe(true);
+    }
+  });
+
+  it("TC-216-14: install into a repository with no docs/ places the skill on all three platforms and creates no field guide", () => {
+    const dir = makeDir("dev-tasks-repo-knowledge-bare-");
+    cpSync(resolve(ROOT, "test/fixtures/workspace-empty"), dir, { recursive: true });
+    expect(existsSync(join(dir, "docs"))).toBe(false);
+
+    const result = cli(["install", "--profile", "all"], dir);
+    expect(result.exitCode, result.stderr).toBe(0);
+
+    for (const rel of SKILL_PATHS) {
+      expect(existsSync(join(dir, rel)), `install did not deliver ${rel}`).toBe(true);
+      expect(readFileSync(join(dir, rel), "utf-8")).toBe(readFileSync(resolve(ROOT, rel), "utf-8"));
+    }
+    expect(existsSync(join(dir, "docs/field-guide"))).toBe(false);
+  });
+
+  it("TC-216-15: an existing docs/field-guide/ survives install and update byte-unchanged, and a second run is idempotent", () => {
+    const dir = makeDir("dev-tasks-repo-knowledge-guide-");
+    const guideDir = join(dir, "docs/field-guide");
+    mkdirSync(join(guideDir, "screens"), { recursive: true });
+    writeFileSync(
+      join(guideDir, "index.html"),
+      '<!doctype html><html lang="en"><title>Ours</title></html>\n',
+    );
+    writeFileSync(
+      join(guideDir, "README.md"),
+      "# Our field guide\n\n**Last revision:** 2026-01-01\n",
+    );
+    writeFileSync(join(guideDir, "screens/home-light.webp"), "not-really-webp");
+    const before = snapshot(guideDir);
+
+    expect(cli(["install", "--profile", "all"], dir).exitCode).toBe(0);
+    expect(snapshot(guideDir)).toEqual(before);
+
+    expect(cli(["update"], dir).exitCode).toBe(0);
+    expect(snapshot(guideDir)).toEqual(before);
+
+    const afterFirstUpdate = snapshot(dir);
+    expect(cli(["update"], dir).exitCode).toBe(0);
+    const afterSecondUpdate = snapshot(dir);
+    // The manifest records timestamps; every other file must be unchanged.
+    for (const [rel, content] of afterSecondUpdate) {
+      if (rel.startsWith(".dev-tasks/") || rel.startsWith(".dev-tasks-backup/")) continue;
+      expect(content, `${rel} changed on a second update`).toBe(afterFirstUpdate.get(rel));
+    }
+    expect(snapshot(guideDir)).toEqual(before);
   });
 });
