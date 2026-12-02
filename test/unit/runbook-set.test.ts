@@ -34,6 +34,8 @@ const TEMPLATE_DIR = join(ROOT, "templates/runbooks");
  * Project step (S-005, #274).
  * `runbook-migrate-to-projects-tracking` arrived with github-ops' migration
  * mode (S-017, #323; A-62).
+ * `runbook-refresh-dependency-graph` arrived with the `graph.yml` workflow
+ * template (S-217, #365; DF-01).
  */
 const EXPECTED_RUNBOOKS = [
   "runbook-configure-branch-protection",
@@ -43,6 +45,7 @@ const EXPECTED_RUNBOOKS = [
   "runbook-install-dev-tasks",
   "runbook-migrate-foundation-docs",
   "runbook-migrate-to-projects-tracking",
+  "runbook-refresh-dependency-graph",
   "runbook-release-npm",
   "runbook-retire-dt",
   "runbook-rollback-deploy",

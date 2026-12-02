@@ -1,0 +1,8 @@
+**/tests/**
+**/test/**
+**/__tests__/**
+**/*.test.ts
+**/*.test.tsx
+**/*.spec.ts
+**/test_*.py
+**/fixtures/**

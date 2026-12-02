@@ -436,3 +436,46 @@ describe("bundle-manifest.json ships the skill and templates (TC-216-13)", () =>
     expect(manifest.managed_paths.map((p) => p.path)).toContain("templates/repo-knowledge");
   });
 });
+
+// ---- TC-217-21: "Install the graph workflow" procedure (S-217, issue #365) ----
+
+const INSTALL_GRAPH = "## Procedure: Install the graph workflow";
+
+describe(`${SKILL} skill — Install the graph workflow (TC-217-21, S-217)`, () => {
+  for (const relPath of SKILL_PATHS) {
+    describe(relPath, () => {
+      const body = () => section(normaliseEol(read(relPath)), INSTALL_GRAPH);
+
+      it("has the procedure", () => {
+        expect(body(), `${relPath} lacks '${INSTALL_GRAPH}'`).not.toBe("");
+      });
+
+      it("copies graph.yml into .github/workflows/ and writes .graphifyignore from the template", () => {
+        expect(body()).toContain("templates/workflows/graph.yml");
+        expect(body()).toContain(".github/workflows/graph.yml");
+        expect(body()).toContain("templates/repo-knowledge/graphifyignore");
+        expect(body()).toMatch(/`\.graphifyignore`/);
+      });
+
+      it("adds graphify-out/ to .gitignore", () => {
+        expect(body()).toMatch(/`graphify-out\/`[^\n]*`\.gitignore`/);
+      });
+
+      it("adds the consumer runbook under the dev-tasks runbook name (DF-01)", () => {
+        expect(body()).toContain("docs/runbooks/runbook-refresh-dependency-graph.md");
+      });
+
+      it("names the Actions PR setting prerequisite", () => {
+        expect(body()).toContain("Allow GitHub Actions to create and approve pull requests");
+      });
+
+      it("ends in a draft PR, never a default-branch push", () => {
+        const steps = numberedSteps(body());
+        expect(steps.length).toBeGreaterThan(2);
+        const last = steps[steps.length - 1];
+        expect(last).toMatch(/gh pr create --draft\b/);
+        expect(last).toMatch(/Never push to the default branch/);
+      });
+    });
+  }
+});
