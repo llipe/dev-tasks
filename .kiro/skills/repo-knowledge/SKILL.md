@@ -1,11 +1,13 @@
 ---
 name: repo-knowledge
-description: "Create and refresh a repository's field guide (docs/field-guide/) under the field-guide contract, every change delivered as a draft PR after a mandatory browser verification. Use as technical-writer when a repository needs a zero-context visual guide or when its guide is stale."
+description: "Create and refresh a repository's field guide (docs/field-guide/) under the field-guide contract, and install the dependency-graph workflow (graph.yml), every change delivered as a draft PR. Use as technical-writer when a repository needs a zero-context visual guide, when its guide is stale, or when it should keep docs/graph/ current."
 ---
 
 # Repository Knowledge (repo-knowledge)
 
 Write and maintain a repository's **field guide**: a zero-context, visual, self-contained HTML guide under `docs/field-guide/` that explains what the repository is, how it is built and where to read further. The guide is a **derived document**. It restates the repository's docs and code and never decides anything: when the guide and a source disagree, the source wins, and when a source and the code disagree, the code wins.
+
+The skill also installs the **dependency-graph workflow**: `graph.yml` keeps `docs/graph/graph.json` and `docs/graph/GRAPH_REPORT.md` current with graphify in code-only mode and proposes every refresh as a pull request (see [Procedure: Install the graph workflow](#procedure-install-the-graph-workflow)).
 
 The contract below is what lets any field guide render in a sandboxed viewer (such as a panel that embeds the guide in an iframe) without special cases. It generalises the page rules of the reference implementation, the field guide in `llipe/riel`.
 
@@ -94,14 +96,17 @@ Optional additions: `internals.html` for engineers and agents, and `screens/` fo
 
 ## Starter Kit
 
-Two templates ship in the dev-tasks package under `templates/repo-knowledge/`:
+These templates ship in the dev-tasks package:
 
-| Template                       | Becomes                                                            |
-| ------------------------------ | ------------------------------------------------------------------ |
-| `field-guide-README.md`        | `docs/field-guide/README.md`, with its `{{…}}` placeholders filled |
-| `field-guide-update-prompt.md` | The text that replaces `{{update-prompt}}` in that README          |
+| Template                                                       | Becomes                                                                                 |
+| -------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `templates/repo-knowledge/field-guide-README.md`               | `docs/field-guide/README.md`, with its `{{…}}` placeholders filled                      |
+| `templates/repo-knowledge/field-guide-update-prompt.md`        | The text that replaces `{{update-prompt}}` in that README                               |
+| `templates/workflows/graph.yml`                                | `.github/workflows/graph.yml`, the dependency-graph workflow                            |
+| `templates/repo-knowledge/graphifyignore`                      | `.graphifyignore`, only when the repository has none                                    |
+| `templates/repo-knowledge/runbook-refresh-dependency-graph.md` | `docs/runbooks/runbook-refresh-dependency-graph.md`, the runbook for the graph workflow |
 
-Read them from the installed package (`node_modules/@llipe.com/dev-tasks/templates/repo-knowledge/`, or the same path under `npm root -g` for a global install), or from the `llipe/dev-tasks` repository at the tag of the version recorded in `.dev-tasks/manifest.json`. `dev-tasks install` does not copy them into the consumer repository and never writes under `docs/field-guide/`.
+Read them from the installed package (`node_modules/@llipe.com/dev-tasks/templates/repo-knowledge/`, or the same path under `npm root -g` for a global install), or from the `llipe/dev-tasks` repository at the tag of the version recorded in `.dev-tasks/manifest.json`. `dev-tasks install` does not copy them into the consumer repository, never writes under `docs/field-guide/`, and never installs `graph.yml`; the procedures below do, in a draft PR.
 
 ## Procedure: Create a field guide
 
@@ -225,3 +230,15 @@ The check passes when it prints `field guide verified`: no console errors, no si
 A guide **MAY** additionally be served with the viewer's exact CSP header set to catch storage use and sandbox-only failures; the local serve above is the required minimum.
 
 **3. Record the result** in the PR body: the pages checked, the command output, and anything checked by reading only.
+
+## Procedure: Install the graph workflow
+
+Use when a repository should keep a dependency graph of its code in `docs/graph/`. The workflow runs graphify `0.9.120` in code-only mode with `GRAPHIFY_BACKEND=none`: no LLM, no secret. It opens or updates one PR titled `chore(graph): refresh dependency graph` from the branch `chore/graph-refresh`, only when `docs/graph/graph.json` changed, and never pushes to the default branch. How a run decides is described in the runbook this procedure installs.
+
+1. **Branch.** Update the default branch, then create a feature branch named per `github-ops` (for example `git switch -c chore/<issue-number>-graph-workflow`). Read the default branch name with `gh api repos/<owner>/<repo> --jq .default_branch`.
+2. **Copy the workflow.** Copy `templates/workflows/graph.yml` from the installed package (see [Starter Kit](#starter-kit)) to `.github/workflows/graph.yml`. If the default branch is not `main`, change `on.push.branches` to name it; change nothing else. If `.github/workflows/graph.yml` already exists, do not overwrite it: compare it with the template and propose the differences in the PR body instead.
+3. **Write `.graphifyignore` only when absent.** If the repository has no `.graphifyignore`, copy `templates/repo-knowledge/graphifyignore` to `.graphifyignore`. An existing `.graphifyignore` is the repository's and stays byte-unchanged. (The workflow writes the same default on its first run when the file is missing, so a repository that deletes it later gets the default back.)
+4. **Ignore graphify's work folder.** Add `graphify-out/` to `.gitignore` unless a line already covers it: `grep -qxF 'graphify-out/' .gitignore 2>/dev/null || printf '\ngraphify-out/\n' >> .gitignore`.
+5. **Add the consumer runbook.** Copy `templates/repo-knowledge/runbook-refresh-dependency-graph.md` to `docs/runbooks/runbook-refresh-dependency-graph.md` (run `mkdir -p docs/runbooks` first), keeping that exact name, which matches the dev-tasks runbook name rule. Set its `last_verified` to today. Add a row for it to `docs/runbooks/README.md`; if the index does not exist, create it from `templates/runbooks/README.md`. If a runbook with that name already exists, update it rather than adding a second one.
+6. **Check before the PR.** Run `actionlint .github/workflows/graph.yml` when `actionlint` is available. Reproduce one run locally as the runbook's "Reproduce a run locally" section shows, and record in the PR body the node and link counts, `graph.schema_version` (must be `1`) and the size of `graphify-out/graph.json`. If it is over 15 MiB, extend `.graphifyignore` first. Do not commit `graphify-out/` or `docs/graph/`; the workflow proposes the graph itself.
+7. **Open a draft PR.** Commit with a Conventional Commit (`ci(graph): install dependency graph workflow (#<issue-number>)`), push the feature branch (`git push -u origin HEAD`), and open a draft PR against the default branch with `gh pr create --draft --base <default-branch> --title "ci(graph): install dependency graph workflow" --body-file <file>`. The body lists the files added, the local run result, and the prerequisite a repository admin must set by hand: Settings → Actions → General → "Allow GitHub Actions to create and approve pull requests" on (the agent never changes repository settings). It also states the post-merge check: run `gh workflow run graph.yml --ref <default-branch>` and expect exactly one graph PR, then run it again and expect none. Never push to the default branch and never merge; a human reviews and merges.
