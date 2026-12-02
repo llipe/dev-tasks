@@ -50,7 +50,8 @@ describe(`${SLUG} — TC-217-20`, () => {
   ];
   for (const [label, pattern] of TOPICS) {
     it(`covers ${label}`, () => {
-      expect(runbook()).toMatch(pattern);
+      // Prose is wrapped by prettier; match across line breaks.
+      expect(runbook().replace(/\s+/g, " ")).toMatch(pattern);
     });
   }
 
@@ -77,4 +78,42 @@ describe("docs-structure rejects a misnamed graph runbook — TC-217-30", () => 
     const failures = checkDocsStructure(tmp).failures;
     expect(failures.some((f) => f.path.includes("graph-workflow.md"))).toBe(true);
   });
+});
+
+describe("consumer runbook template — same procedure as the dev-tasks runbook (DF-01, D-12)", () => {
+  const TEMPLATE = join(ROOT, "templates/repo-knowledge", `${SLUG}.md`);
+  const HEADINGS = [
+    "## Preconditions",
+    "## Steps",
+    "## Verification",
+    "## Rollback",
+    "## Escalation",
+  ];
+
+  function sectionOf(content: string, heading: string): string {
+    const start = content.indexOf(`\n${heading}\n`);
+    if (start === -1) return "";
+    const rest = content.slice(start + heading.length + 2);
+    const next = rest.search(/\n## /);
+    return (next === -1 ? rest : rest.slice(0, next)).trim();
+  }
+
+  it("ships in the package under templates/repo-knowledge/ with the same name", () => {
+    expect(readFileSync(TEMPLATE, "utf-8")).toMatch(new RegExp(`^---\\nname: ${SLUG}\\n`));
+  });
+
+  it("names the consumer's own paths in `related`", () => {
+    const front = readFileSync(TEMPLATE, "utf-8").split("\n---\n")[0];
+    expect(front).toContain('".github/workflows/graph.yml"');
+    expect(front).toContain('".graphifyignore"');
+    expect(front).not.toContain("templates/");
+  });
+
+  for (const heading of HEADINGS) {
+    it(`the dev-tasks runbook's '${heading}' starts with the template's, word for word`, () => {
+      const template = sectionOf(readFileSync(TEMPLATE, "utf-8"), heading);
+      expect(template.length, `template lacks '${heading}'`).toBeGreaterThan(20);
+      expect(sectionOf(runbook(), heading).startsWith(template)).toBe(true);
+    });
+  }
 });
