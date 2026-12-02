@@ -364,7 +364,7 @@ describe("repo-knowledge templates (TC-216-08, TC-216-09)", () => {
       const content = existsSync(resolve(ROOT, relPath)) ? read(relPath) : "";
       const rows = content
         .split("\n")
-        .filter((l) => /^\| *(0[1-9]|1[0-2]) *\|/.test(l))
+        .filter((l) => /^\s*\| *(0[1-9]|1[0-2]) *\|/.test(l))
         .map((l) => l.split("|").map((c) => c.trim()));
       expect(rows.map((r) => r[1])).toEqual([
         "01",
