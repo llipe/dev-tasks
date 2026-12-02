@@ -1,0 +1,212 @@
+# Dependency graph refresh — template shipped by dev-tasks (repo-knowledge skill).
+#
+# Regenerates docs/graph/graph.json and docs/graph/GRAPH_REPORT.md with
+# graphify in code-only mode (no LLM, no secret) and proposes them in ONE pull
+# request from the workflow-owned branch `chore/graph-refresh`, only when
+# graph.json changed. It never pushes to the default branch and never merges.
+#
+# Install: copy to .github/workflows/graph.yml (the repo-knowledge skill's
+# "Install the graph workflow" procedure does this in a draft PR). If the
+# default branch is not `main`, change `on.push.branches` below.
+#
+# Prerequisite: Settings → Actions → General → "Allow GitHub Actions to create
+# and approve pull requests" must be on, or the PR step fails.
+#
+# Runbook: docs/runbooks/runbook-refresh-dependency-graph.md
+
+name: Refresh dependency graph
+
+on:
+  schedule:
+    # Weekly, Monday 06:17 UTC.
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    # The graph PR itself only touches docs/, so merging it never re-triggers a run.
+    paths-ignore: ["docs/**", "**/*.md"]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+# Runs queue instead of racing: two pushes to chore/graph-refresh or two PRs
+# cannot happen.
+concurrency:
+  group: graph-refresh
+  cancel-in-progress: false
+
+jobs:
+  graph:
+    name: Refresh docs/graph
+    runs-on: ubuntu-latest
+    env:
+      GRAPHIFY_BACKEND: none
+      GRAPHIFY_QUERY_LOG_DISABLE: "1"
+      EVENT_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      GH_TOKEN: ${{ github.token }}
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      # The graph is built only from the default branch: the change check
+      # compares with the checked-out commit and the PR branch is rebuilt on
+      # top of it, so a build from any other ref would propose a graph that
+      # does not match the default branch.
+      - name: Build only from the default branch
+        id: guard
+        run: |
+          DEFAULT_BRANCH="$EVENT_DEFAULT_BRANCH"
+          if [ -z "$DEFAULT_BRANCH" ]; then
+            DEFAULT_BRANCH="$(gh api "repos/$GITHUB_REPOSITORY" --jq .default_branch)"
+          fi
+          echo "default_branch=$DEFAULT_BRANCH" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_REF_NAME" != "$DEFAULT_BRANCH" ]; then
+            echo "::notice title=Graph not built::graph.yml builds only from the default branch ($DEFAULT_BRANCH); this run is on $GITHUB_REF_NAME. Nothing was built or pushed."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up Python
+        if: steps.guard.outputs.run == 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install graphify (pinned)
+        id: install
+        if: steps.guard.outputs.run == 'true'
+        run: |
+          pipx install --python python3.12 "graphifyy[sql]==0.9.120"
+          graphify --version
+
+      # Written only when absent; the repository owns the file afterwards.
+      - name: Write .graphifyignore if absent
+        id: ignore
+        if: steps.guard.outputs.run == 'true'
+        run: |
+          if [ ! -e .graphifyignore ]; then
+            cat > .graphifyignore <<'GRAPHIFYIGNORE'
+          **/tests/**
+          **/test/**
+          **/__tests__/**
+          **/*.test.ts
+          **/*.test.tsx
+          **/*.spec.ts
+          **/test_*.py
+          **/fixtures/**
+          GRAPHIFYIGNORE
+            echo "written=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "written=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # graphify 0.9.120 exits 1, writes no graph.json and prints "graph is
+      # empty" when there is no code to extract: that is a notice, not a
+      # failure. Any other failure fails the run.
+      - name: Extract the code graph
+        id: extract
+        if: steps.guard.outputs.run == 'true'
+        run: |
+          rm -rf graphify-out
+          log="$RUNNER_TEMP/graphify-extract.log"
+          status=0
+          graphify extract . --code-only --no-viz 2>&1 | tee "$log" || status=$?
+          if [ "$status" -eq 0 ] && [ -f graphify-out/graph.json ]; then
+            echo "graph=true" >> "$GITHUB_OUTPUT"
+          elif [ ! -f graphify-out/graph.json ] && grep -q "graph is empty" "$log"; then
+            echo "::notice title=No graph::graphify wrote no graph.json (no code files to extract). Nothing to propose; no PR."
+            echo "graph=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error title=graphify failed::graphify extract exited $status"
+            exit 1
+          fi
+
+      - name: Cluster and write the report
+        id: cluster
+        if: steps.extract.outputs.graph == 'true'
+        run: graphify cluster-only . --no-viz
+
+      - name: Copy outputs to docs/graph
+        id: copy
+        if: steps.extract.outputs.graph == 'true'
+        run: |
+          mkdir -p docs/graph
+          cp graphify-out/graph.json docs/graph/graph.json
+          cp graphify-out/GRAPH_REPORT.md docs/graph/GRAPH_REPORT.md
+
+      # graph.json only: GRAPH_REPORT.md carries a generation date and a new
+      # .graphifyignore changes nothing by itself, so neither decides. The
+      # intent-to-add makes a first, untracked graph.json count as a change.
+      # graphify writes the checkout's HEAD SHA into graph.json as top-level
+      # `built_at_commit`, so every new commit differs by that one field even
+      # when the code graph is identical; it is provenance, not graph, and is
+      # left out of the comparison (graphify's own watcher does the same). The
+      # file itself is committed unmodified.
+      - name: Decide whether graph.json changed
+        id: check
+        if: steps.extract.outputs.graph == 'true'
+        run: |
+          git add --intent-to-add -- docs/graph/graph.json
+          if git diff --quiet HEAD -- docs/graph/graph.json; then
+            changed=false
+          elif git cat-file -e HEAD:docs/graph/graph.json 2>/dev/null &&
+            cmp -s <(git show HEAD:docs/graph/graph.json | jq -cS 'del(.built_at_commit)') \
+              <(jq -cS 'del(.built_at_commit)' docs/graph/graph.json); then
+            changed=false
+          else
+            changed=true
+          fi
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+          if [ "$changed" = true ]; then
+            echo "graph.json changed; refreshing the graph PR."
+          else
+            echo "graph.json matches the default branch (ignoring built_at_commit); no PR."
+          fi
+
+      # An open graph PR is outdated once the default branch carries the same
+      # graph again (for example after the code change was reverted).
+      - name: Close an outdated graph PR
+        id: stale
+        if: steps.check.outputs.changed == 'false'
+        run: |
+          open_pr="$(gh pr list --head chore/graph-refresh --state open --json number --jq '.[0].number // empty')"
+          if [ -n "$open_pr" ]; then
+            gh pr close "$open_pr" --comment "Closed by graph.yml: docs/graph/graph.json on the default branch already matches the current code."
+            echo "::notice title=Graph PR closed::#$open_pr was outdated and has been closed."
+          fi
+
+      # The workflow owns chore/graph-refresh: it is rebuilt on the commit the
+      # graph was built from (the default-branch HEAD of this run) and
+      # force-pushed, so no history from an earlier, merged graph PR survives.
+      - name: Commit on chore/graph-refresh and push
+        id: commit
+        if: steps.check.outputs.changed == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B chore/graph-refresh HEAD
+          git add -- docs/graph/graph.json docs/graph/GRAPH_REPORT.md .graphifyignore
+          git commit --quiet -m "chore(graph): refresh dependency graph"
+          git push --force origin chore/graph-refresh
+
+      - name: Open or update the graph PR
+        id: pr
+        if: steps.check.outputs.changed == 'true'
+        env:
+          DEFAULT_BRANCH: ${{ steps.guard.outputs.default_branch }}
+        run: |
+          open_pr="$(gh pr list --head chore/graph-refresh --state open --json number --jq '.[0].number // empty')"
+          if [ -n "$open_pr" ]; then
+            echo "Updated the open graph PR #$open_pr with the force-pushed commit."
+            exit 0
+          fi
+          body="$RUNNER_TEMP/graph-pr-body.md"
+          {
+            echo "Regenerated \`docs/graph/graph.json\` and \`docs/graph/GRAPH_REPORT.md\` with graphify 0.9.120 in code-only mode (no LLM, no secret)."
+            echo
+            echo "This PR was opened with the workflow token, so other workflows (CI) do not run on it automatically. See docs/runbooks/runbook-refresh-dependency-graph.md for how to run CI before merging."
+          } > "$body"
+          gh pr create --base "$DEFAULT_BRANCH" --head chore/graph-refresh --title "chore(graph): refresh dependency graph" --body-file "$body"

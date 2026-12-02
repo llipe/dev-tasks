@@ -68,7 +68,7 @@ interface Workflow {
 
 /** Values the runner would substitute for the job-level `${{ }}` expressions. */
 const EXPRESSION_VALUES: Record<string, string> = {
-  DEFAULT_BRANCH: "main",
+  EVENT_DEFAULT_BRANCH: "main",
   GH_TOKEN: "stub-token",
 };
 
@@ -87,8 +87,9 @@ esac
 `;
 
 /**
- * A stand-in for graphify: graph.json depends only on the code files (so an
- * unchanged tree gives an unchanged graph); GRAPH_REPORT.md carries a
+ * A stand-in for graphify: graph.json depends only on the code files plus,
+ * like graphify 0.9.120, a top-level `built_at_commit` with the checkout's
+ * HEAD (so every new commit differs by that field); GRAPH_REPORT.md carries a
  * nanosecond stamp (so it differs on every run). Mirrors real graphify on an
  * empty corpus: no graph.json and exit 1.
  */
@@ -108,7 +109,7 @@ case "$1" in
         printf '%s{"source_file":"%s","hash":"%s"}' "$sep" "\${f#./}" "$(sha256sum "$f" | cut -c1-16)"
         sep=","
       done
-      printf ']}\\n'
+      printf '],"built_at_commit":"%s"}\\n' "$(git rev-parse HEAD)"
     } > graphify-out/graph.json ;;
   cluster-only)
     [ -f graphify-out/graph.json ] || { echo "no graph found"; exit 1; }
@@ -190,8 +191,8 @@ function onMain(box: Sandbox, change: (seed: string) => void, message: string): 
 
 /** Merge the graph PR: fast-forward main to chore/graph-refresh. */
 function mergeGraphPr(box: Sandbox): void {
-  git(box.seed, "fetch", "origin", "chore/graph-refresh");
   git(box.seed, "pull", "--ff-only", "origin", "main");
+  git(box.seed, "fetch", "origin", "chore/graph-refresh");
   git(box.seed, "merge", "--ff-only", "FETCH_HEAD");
   git(box.seed, "push", "origin", "main");
 }
@@ -251,6 +252,19 @@ function condition(expr: string | undefined, outputs: RunResult["outputs"]): boo
     });
 }
 
+/** Step-level env: literal values, or `${{ steps.<id>.outputs.<k> }}` from earlier steps. */
+function stepEnv(step: Step, outputs: RunResult["outputs"]): Record<string, string> {
+  const env: Record<string, string> = {};
+  for (const [key, raw] of Object.entries(step.env ?? {})) {
+    const value = String(raw);
+    const m = value.match(/^\$\{\{\s*steps\.([\w-]+)\.outputs\.([\w-]+)\s*\}\}$/);
+    if (m) env[key] = outputs[m[1]]?.[m[2]] ?? "";
+    else if (value.includes("${{")) throw new Error(`unsupported step env expression: ${value}`);
+    else env[key] = value;
+  }
+  return env;
+}
+
 function runWorkflow(box: Sandbox, options: RunOptions): RunResult {
   const { env: jobEnv, steps } = loadWorkflow();
   const runDir = mkdtempSync(join(box.dir, "run-"));
@@ -290,7 +304,7 @@ function runWorkflow(box: Sandbox, options: RunOptions): RunResult {
       GIT_COMMITTER_NAME: undefined,
       GIT_COMMITTER_EMAIL: undefined,
       ...jobEnv,
-      ...(step.env as Record<string, string> | undefined),
+      ...stepEnv(step, result.outputs),
       PATH: `${bin}:${process.env.PATH ?? ""}`,
       GITHUB_OUTPUT: outputFile,
       GITHUB_REF_NAME: options.refName ?? "main",
@@ -423,6 +437,26 @@ describe("graph.yml steps — decision logic (stub graphify)", () => {
     ).toBe(true);
   });
 
+  it("TC-217-10: a later commit with no code change differs only in built_at_commit → changed=false, no PR", () => {
+    const box = sandbox();
+    runWorkflow(box, { graphify: "stub" });
+    mergeGraphPr(box);
+    onMain(box, (seed) => writeFileSync(join(seed, "NOTES.txt"), "not code\n"), "chore: add notes");
+
+    const run = runWorkflow(box, { graphify: "stub" });
+    const committed = JSON.parse(
+      sh(["git", "show", "main:docs/graph/graph.json"], box.origin, GIT_ENV),
+    ) as { built_at_commit: string };
+    const fresh = JSON.parse(readFileSync(join(run.work, "docs/graph/graph.json"), "utf-8")) as {
+      built_at_commit: string;
+    };
+    expect(fresh.built_at_commit, "the byte comparison alone would see a change").not.toBe(
+      committed.built_at_commit,
+    );
+    expect(run.outputs.check.changed).toBe("false");
+    expect(created(run)).toEqual([]);
+  });
+
   it("TC-217-26: a re-written .graphifyignore alone never opens a PR (DF-05)", () => {
     const box = sandbox();
     runWorkflow(box, { graphify: "stub" });
@@ -539,6 +573,24 @@ describe.skipIf(!HAVE_GRAPHIFY)(`graph.yml steps — real graphify ${PIN} on the
 
   const readGraph = (work: string): GraphJson =>
     JSON.parse(readFileSync(join(work, "docs/graph/graph.json"), "utf-8")) as GraphJson;
+
+  it(
+    "TC-217-10: after the graph PR merges, a non-code commit gives changed=false (built_at_commit ignored)",
+    { timeout: 180_000 },
+    () => {
+      const box = sandbox();
+      runWorkflow(box, { graphify: "real" });
+      mergeGraphPr(box);
+      onMain(
+        box,
+        (seed) => writeFileSync(join(seed, "NOTES.txt"), "not code\n"),
+        "chore: add notes",
+      );
+      const run = runWorkflow(box, { graphify: "real" });
+      expect(run.outputs.check.changed).toBe("false");
+      expect(created(run)).toEqual([]);
+    },
+  );
 
   it(
     "TC-217-09/14a/15a: writes docs/graph/graph.json (schema 1, pinned version) and GRAPH_REPORT.md; ignore patterns and SQL honoured",

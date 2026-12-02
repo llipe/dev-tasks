@@ -206,6 +206,13 @@ describe("graph.yml — TC-217-04/05/25 outputs, change check, commit", () => {
     expect(check).not.toMatch(/graphifyignore/);
   });
 
+  it("ignores only graphify's top-level built_at_commit provenance in the comparison", () => {
+    const check = stepById(load(), "check").run ?? "";
+    const dels = [...check.matchAll(/del\(([^)]*)\)/g)].map((m) => m[1]);
+    expect(dels.length).toBeGreaterThan(0);
+    for (const field of dels) expect(field).toBe(".built_at_commit");
+  });
+
   it("commits graph.json, GRAPH_REPORT.md and .graphifyignore together, nothing else", () => {
     const commit = stepById(load(), "commit").run ?? "";
     expect(commit).not.toMatch(/git add\s+(-A|--all|\.)(\s|$)/);
