@@ -1,0 +1,63 @@
+name: Graph template
+
+# Dry-runs the script steps of templates/workflows/graph.yml against the
+# fixture repository test/fixtures/graph-repo/ with the real, pinned graphify
+# (S-217, #365). `pnpm run validate` runs the same test with a stub graphify;
+# this job is where the real extractor is required, so a missing or different
+# graphify fails here instead of skipping. It also lints both workflows.
+# Runbook: docs/runbooks/runbook-refresh-dependency-graph.md
+
+on:
+  pull_request:
+    paths:
+      - templates/workflows/graph.yml
+      - templates/repo-knowledge/graphifyignore
+      - test/fixtures/graph-repo/**
+      - test/integration/graph-workflow.test.ts
+      - .github/workflows/graph-template.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: graph-template-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  fixture:
+    name: graph.yml on the fixture repository
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0, the commit v4 resolves to
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "pnpm"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install graphify (same pin as the template)
+        run: |
+          pipx install --python python3.12 "graphifyy[sql]==0.9.120"
+          graphify --version
+
+      - name: Lint the workflows
+        run: pipx run --spec actionlint-py==1.7.12.25 actionlint templates/workflows/graph.yml .github/workflows/graph-template.yml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run the fixture test with real graphify
+        env:
+          GRAPH_FIXTURE_REQUIRE_GRAPHIFY: "1"
+        run: pnpm exec vitest run test/integration/graph-workflow.test.ts

@@ -56,6 +56,13 @@ describe("core/checks/run.ts as the lint step", () => {
 
   it("exits 0 on a clean tree and prints nothing", () => {
     seed("clean");
+    // The CLI reads the real clock, so a fixed last_verified date in the
+    // fixture goes stale after 90 days. Pin the copy to today instead.
+    const today = new Date().toISOString().slice(0, 10);
+    for (const rel of ["docs/runbooks/runbook-deploy-thing.md", "docs/runbooks/README.md"]) {
+      const file = join(tmpDir, rel);
+      writeFileSync(file, readFileSync(file, "utf8").replaceAll("2026-09-01", today));
+    }
     const result = runCheck(tmpDir);
     expect(result.exitCode).toBe(0);
     expect(result.stdout.trim()).toBe("");

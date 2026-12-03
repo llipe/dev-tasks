@@ -119,7 +119,7 @@
     },
     {
       "path": "templates/workflows",
-      "description": "GitHub Actions deploy/rollback workflow templates",
+      "description": "GitHub Actions workflow templates: deploy/rollback, and graph.yml (dependency-graph refresh, installed by the repo-knowledge skill)",
       "pattern": "*",
       "recursive": true
     },
@@ -132,6 +132,12 @@
     {
       "path": "templates/domain",
       "description": "Ubiquitous-language glossary template (install-if-absent into docs/domain/)",
+      "pattern": "*",
+      "recursive": true
+    },
+    {
+      "path": "templates/repo-knowledge",
+      "description": "Starter kit read by the repo-knowledge skill: field-guide README template and update prompt (never installed into docs/field-guide/), and the default graphifyignore for graph.yml",
       "pattern": "*",
       "recursive": true
     }
