@@ -13,6 +13,18 @@ describe("parallel-lanes lessons from real use", () => {
     expect(l5).toContain("danny marks it ready, not the worker");
   });
 
+  it("every review finding ends in a recorded state, and blocking returns the PR to draft", () => {
+    const loop =
+      read("references/lifecycle.md").split("### The review loop")[1]?.split("## L6")[0] ?? "";
+    expect(loop).toContain("`blocking` takes the PR back to draft");
+    for (const state of ["fixed in <sha>", "not a defect:", "follow-up #<issue>"]) {
+      expect(loop).toContain(state);
+    }
+    expect(loop).toContain("A finding that arrives after the merge");
+    expect(read("references/shared-state.md")).toContain("| `REVIEW`");
+    expect(read("references/worker.md")).toContain("A `REVIEW` from danny");
+  });
+
   it("merging to main stays with the owner", () => {
     expect(read("references/lifecycle.md")).toContain("Nobody else merges.");
     expect(read("SKILL.md")).toMatch(/merge to `main`;[^|]*\|\s*\*\*owner\*\*/);

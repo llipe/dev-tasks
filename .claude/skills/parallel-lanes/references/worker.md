@@ -24,9 +24,10 @@ Rules:
 10. Commits: whatever the stock command produces, plus the trailer `Agent: <agent>`. Push often; local gates green before every push, drafts included. No pipe in a gate chain: chain with `&&`, write output to a file, read the file. Scan for secrets locally before the first push of any commit a subagent wrote. Subagents never stop a process they did not start.
 11. Roadmap: do not edit docs/roadmap.md. Where /planner says to update it, send danny the row's before → after in words instead, inside your DONE.
 12. When the PR is open as a draft and every issue is covered: `DONE` with the PR link, the roadmap row, the commit it was verified at, and any local gate you skipped with the reason. danny marks it ready, not you. Docs-only close-out commits go to danny for the roadmap PR, never into a PR of their own. After the owner merges, run the closeout the stock command prescribes (minus the roadmap), then send `RETRO` (1–3 procedural lessons) and store them exactly as `references/lifecycle.md` § Storing lessons says.
-13. A blocked guard is a decision: report it verbatim to danny and stop that line of work.
-14. Plain language in anything the owner reads: what, who, where, why — no requirement or decision codes.
-15. If a message to danny is held or expires, write it to danny's inbox (references/shared-state.md § Messaging), tell the owner in one line, and carry on. Look for `to-<agent>-*` in that folder before each PROGRESS and when you finish a turn.
+13. A `REVIEW` from danny is a reviewer's finding on your PR. Answer each one: fix it, in one push with the others, or reply with the one-line reason it is not a defect. A `blocking` finding returns your PR to draft until it is answered.
+14. A blocked guard is a decision: report it verbatim to danny and stop that line of work.
+15. Plain language in anything the owner reads: what, who, where, why — no requirement or decision codes.
+16. If a message to danny is held or expires, write it to danny's inbox (references/shared-state.md § Messaging), tell the owner in one line, and carry on. Look for `to-<agent>-*` in that folder before each PROGRESS and when you finish a turn.
 ```
 
 ## Between lanes

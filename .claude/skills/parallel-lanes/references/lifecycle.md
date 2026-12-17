@@ -61,7 +61,18 @@ Evidence at <short sha>: CI <green | red: which job> · review <clear | blocking
 
 - **A verdict belongs to a commit.** A review or an audit of an earlier commit says nothing about the head. After a push, the verdict is `not reviewed` until it is given again.
 - **`not reviewed` is not `clear`.** Reviewers skip documentation-only changes, diffs over their size budget, and runs that error. Say which, in words.
-- **Suggestions are triaged, not ignored.** For each one, danny decides: fix in the same push as other fixes, record as a known limitation in the PR body, or file as a follow-up. One push per batch of fixes, never one per suggestion.
+
+### The review loop
+
+A review is whatever reviews the code: a reviewer bot, a reviewer subagent, a person. The loop is the same for each, and it is danny's. In real use the reviewer was right about 49 findings in 50, and its findings on the last commit of a PR were still never read: two PRs merged at the commit it had marked blocking.
+
+1. **Read every verdict at the head commit** before the merge request, and again when the reviewer posts after it. The reviewer's label is a starting point, not the weight: a finding about money, credentials, data loss or an operator following a runbook is high whatever it is labelled.
+2. **`blocking` takes the PR back to draft.** danny sends the finding to the lane as `REVIEW`. The PR is not offered to the owner again until the reviewer is clear at the new head, or the owner has read the finding and said in the lane's tab to merge anyway. That reply is quoted in the PR body. This holds for every PR, infrastructure records and runbooks included.
+3. **Every other finding ends in exactly one of three states**, written in the PR body under `## Review` with the finding's id: `fixed in <sha>`, `not a defect: <one-line reason>`, or `follow-up #<issue>`. Fixes go in one push per batch, never one per finding. A finding with no state means the PR is not ready.
+4. **A finding that arrives after the merge** is a `FOLLOW-UP`: danny files it, or records `not a defect` in the log. Nothing is dropped because the PR is closed.
+5. **The same kind of finding twice is a rule, not two fixes.** Raise it for the template, the check or the skill that would prevent it (a stale version header belongs in `validate`; a rollback script documented wrongly belongs in the template).
+6. **`not reviewed` is an open state.** For a diff over the reviewer's budget, ask for the review per story PR before the consolidated one, or say in the merge request that nothing reviewed it. For documentation, nothing more is needed.
+
 - **Several PRs ready at once:** give the owner the merge order and why (which one turns `main` green, which one the others rebase onto).
 
 ## L6 — Close (danny)
