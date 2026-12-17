@@ -63,6 +63,15 @@ const CONTRACT_STATEMENTS: ReadonlyArray<{ label: string; pattern: RegExp }> = [
     pattern: /autonomous mode.*batch mode|batch mode.*autonomous mode/is,
   },
   {
+    label: "read-only checks may be approved together, and only those",
+    pattern:
+      /Read-only checks may be approved together.*changes nothing in any environment.*never runs past a step that modifies or destroys.*Every other step keeps one approval per step/is,
+  },
+  {
+    label: "rollback states what --from undoes and offers --only",
+    pattern: /`--from N` is cumulative.*`--only N` reverts step N alone/is,
+  },
+  {
     label: "step schema",
     pattern: /kind.*tool.*environment.*forward.*expected result.*verify.*revert.*touches state/is,
   },

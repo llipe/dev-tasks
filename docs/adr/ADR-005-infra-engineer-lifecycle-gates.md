@@ -60,6 +60,14 @@ Follow-up:
 - Phase 2 adds `deploy-ops`, the script templates (`deploy.sh`, `deploy-verify.sh`, `rollback.sh`, `deploy-status.sh`, `release.sh`), and the GitHub Actions workflow templates; register them then.
 - Wire the other agents to route platform-write sub-tasks to `infra-engineer` (Task 10) and add the Infrastructure Change workflow chain (Task 10.5).
 
+## Amendment (2026-12-17): read-only checks may be approved together
+
+Six weeks of real use on one consumer repository logged about 100 step approvals, of which the owner changed 4, and every one of those 4 was a step that modified something. Approvals for checks decided nothing and held lock windows open while the owner was away.
+
+- **What changes.** One approval may name several read-only checks by number. A check is read-only when it changes nothing in any environment, sends nothing outside, runs no billed query and so has nothing to revert. The batch runs the checks in order, records each as its own step, stops at the first failure or unexpected result, and never runs past a step that modifies or destroys.
+- **What does not.** Every step that modifies or destroys keeps exactly one approval, as does every check that writes, costs money or can disturb a running system. There is still no autonomous mode, and the rejected alternative above (pre-approving a whole plan) stays rejected. When in doubt, a step is a modification.
+- **Rollback.** `rollback.sh` gains `--only N`. `--from N` was always cumulative; two change records documented it as a single-step undo, so the contract now says it in words.
+
 ## Related
 
 - Requirements: `docs/requirements/prd-infra-engineer.md` (v1.3)
