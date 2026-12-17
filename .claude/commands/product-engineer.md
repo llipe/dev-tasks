@@ -264,7 +264,7 @@ Follow the `activity-refine` skill (PRD mode):
 2. Ask clarifying questions (functional requirements, user stories, acceptance criteria, non-goals).
 3. Reference `product.md` and `tech.md`.
 4. Produce PRD: `/docs/requirements/prd-[feature-name].md`
-5. Present for user review and iterate.
+5. Present for user review and iterate until the user explicitly approves the PRD (`activity-refine` § Validation Gate). You **MUST NOT** start Phase 2 or any later phase before that approval.
 
 #### Phase 2 — Codebase Research (Conditional)
 

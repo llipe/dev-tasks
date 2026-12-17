@@ -281,16 +281,30 @@ Rules:
 
 ---
 
+## Validation Gate (before anything moves on)
+
+A document this activity drafts or changes is a proposal until the user validates it. The grilling exit gate confirms shared understanding of the questions; it does not approve the document written from them.
+
+1. **Present the document** with its path and a short summary of what it commits to: the scope, what is excluded, and every point where you chose between readings the decisions left open.
+2. **Ask directly:** _"Do you approve this document as written, or what should change?"_ One question, on its own, at the end of the message.
+3. **Only an explicit approval passes the gate** ("approved", "I approve", "yes, approved as written"). A "looks good", an emoji, a reply about something else, or silence does not. If the reply is not an explicit approval, apply what it asks for and ask again.
+4. **Every change re-opens the gate.** After a revision, present what changed and ask again; an approval covers the version it was given for, recorded in the Changelog row (`approved by <user> on <date>`).
+5. **Nothing downstream starts before the gate passes.** No Approval Append to the glossary, no roadmap row marked beyond `Not started`, no codebase research, specification, stories, publication or plan, and no handoff to another agent. A caller that asks to continue is told the document is not yet approved.
+
+This applies to a new PRD, a revised PRD, and an issue refinement alike. For an issue refinement, the GitHub Issue is updated only after the gate passes.
+
+---
+
 ## Final Instructions
 
 1. You **MUST NOT** start implementing anything.
 2. You **MUST** detect the mode based on user input (issue number vs. feature description).
 3. You **MUST** ask clarifying questions to fill gaps, conducted through `activity-grill` (WHAT phase for PRD Creation mode, Issue Mode for Issue Refinement mode) — you **MUST NOT** draft any part of the document until `activity-grill`'s exit gate returns satisfied (FR-12, FR-15).
 4. Before presenting the PRD for review, you **MUST** run `checkVocabularySection()` from `core/checks/glossary.ts` over the drafted document and the repository's glossary, and **MUST** report every finding to the user by its rule name: `vocabulary-missing` when the `## Vocabulary` section is absent, `vocabulary-incomplete` naming the row that accounts for no term (AC-07, D-65). The same check runs under `lint` over `docs/requirements/`, so a finding left unfixed here becomes a failing gate later.
-5. You **MUST** present the document for user review.
-6. You **SHOULD** iterate based on feedback.
-7. You **MUST** save the finalized document.
-8. In Issue Refinement mode, you **MUST** update the GitHub Issue with a "Refined Scope" section by delegating to `github-ops` whenever possible.
+5. You **MUST** present the document for user review and pass the Validation Gate above: an explicit approval from the user for this version of the document.
+6. You **MUST** apply the user's feedback and re-open the gate after every change.
+7. You **MUST** save the document, and **MUST NOT** start any downstream activity or handoff until the gate has passed.
+8. In Issue Refinement mode, once the Validation Gate has passed, you **MUST** update the GitHub Issue with a "Refined Scope" section by delegating to `github-ops` whenever possible.
 9. When updating an existing document, you **MUST** add a new row to the Changelog table with an incremented version, the current date, a summary of changes, and the responsible author/agent.
 10. After producing the document, if the feature includes UI/UX scope (detected by keywords: UI, screen, page, form, modal, dialog, navigation, layout, component, responsive, accessibility), you **SHOULD** add the following recommendation to the user: "This feature has UI scope. **Recommended:** use `ux-engineer` (lite mode) to generate screen sketches before proceeding to spec/stories."
 11. You **MUST** cite every decision that shaped a requirement or scope statement inline (`… (D-NN)`), and **MUST** populate the document's `## Decisions` section with every ID consumed from the `activity-grill` session, in qualified `<feature>#D-NN` form when reusing a decision from another feature's log (FR-14, AC-05).
