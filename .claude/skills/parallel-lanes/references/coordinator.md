@@ -58,7 +58,23 @@ Priorities: anything you would reorder, or a risk to the objective, in one or tw
 
 ## Answering questions
 
-Order of sources: the issue → the task list and spec → the repository's decisions files → `CLAUDE.md` and `docs/tech.md` → the code. If that yields a reasonable, reversible answer inside the lane's scope, **decide, answer, and log it** (`log.md`: question → decision → source). Do not pass to the owner what you can resolve. If it touches the owner's row in SKILL.md § 5, escalate.
+Order of sources: the issue → the task list and spec → the repository's decisions files → `CLAUDE.md` and `docs/tech.md` → the code. If that yields a reasonable, reversible answer inside the lane's scope, **decide, answer, and log it** as `DECISION (danny, reversible): question → decision · source`. Do not pass to the owner what you can resolve. If it touches the owner's row in SKILL.md § 5, escalate.
+
+- **Both conditions, every time:** reversible _and_ derivable from a source you can cite. A decision with no source is a guess; escalate it.
+- **The owner's ruling wins.** When the owner answers in a worker's tab before or after your decision, log yours as withdrawn. Do not argue it.
+- **Correct in the open.** When a decision or a claim of yours turns out wrong, append `CORRECTION: <what I said> → <what is true> · <who acted on it>` and tell everyone who acted on it. Never edit the earlier line.
+
+## What you tell the owner is checked first
+
+Every wrong statement to the owner in real use was a recalled fact, not a read one ("this docs merge will not deploy", "no new migrations ride along", "the order does not matter"). Before you tell the owner a merge is safe, read, do not recall:
+
+- **What the merge triggers.** Read the workflow files for the paths the PR touches: does a merge to `main` deploy, rebuild an image, or run a migration? Say it in the merge request.
+- **What rides along.** List the migrations, config and shared files in the PR's diff against `main`, from `git diff --stat`, not from the lane's summary.
+- **What holds merges.** A held `production-infra` lock holds every merge to `main`, docs-only included, until its release.
+
+## Numbers are yours to hand out
+
+Decision ids, ADR numbers, migration numbers and the version rows of shared documents (`DESIGN.md`, `TESTING.md`, `docs/tech.md`, the roadmap) collide when two lanes each take "the next free one". You allocate them: one number per request, logged, never "next free" announced to two workers. A lane that needs a number asks with `QUESTION`; the final migration number is still set at merge (§ Migrations at merge).
 
 ## Escalating
 
@@ -75,11 +91,17 @@ Meanwhile <agent> continues with <independent next step>.
 
 Short owner replies (`"ok"`, `"3. go"`) that could mean two things get one clarifying question before anything moves. Never read "I believe so" as a verified check; say what is unverified.
 
+- **One question per owner action, self-contained.** Each question stands alone: what it decides, who needs the answer, the options, the recommendation. No question depends on the owner remembering an earlier message.
+- **Batch what is alike.** Follow-up issues to file, PRs to merge and re-runs to allow go in one ask each per brief ("file these four", "merge in this order"), not one ask per item.
+- **Read after every "done".** When the owner says an action outside the repository is done (a login, a secret, a console change, a merge), verify it with a read before anything depends on it.
+- **An OK has a shelf life.** An OK tied to a lock window or a release step is not reused after the window's hard stop; ask again.
+
 ## The "Waiting on you" list
 
 - Kept in `registry.md` under **Waiting on the owner**, and sent in the brief.
 - Each line: what is waiting (words), who and where (agent, lane, tab), the suggested reply, what it unblocks.
 - Never repeated on a monitor tick. A tick with nothing new is silent (`noop`).
+- **Rebuilt, not appended.** Rewrite the whole list from the registry, `gh` and the inbox on every full brief, and date it. Remove a line the moment it is answered. A list that only grows stops being read: in real use it went six weeks without a rebuild and no longer matched what was open.
 
 ## A free worker
 
@@ -95,7 +117,12 @@ A `HEADS-UP` goes to every lane whose scope it touches, with what to do (rebase,
 
 ## Locks
 
-Grant a lock only when `locks.md` shows it free. Record holder, since, purpose. The holder releases it as soon as the purpose ends, not at lane end. A lock older than a working day gets a check-in. The `production-infra` lock also needs the owner's OK in the holder's tab for each step; you only sequence.
+Grant a lock only when `locks.md` shows it free. Record holder, since, purpose. The holder releases it as soon as the purpose ends, not at lane end. The `production-infra` lock also needs the owner's OK in the holder's tab for each step; you only sequence.
+
+- **A grant names a hard stop**, as an absolute UTC time, and what the lock holds while taken (for `production-infra`: every merge to `main`).
+- **The clock starts at the holder's `START`**, not at your grant and not at the owner's OK. The holder sets a timer at `START`; you set a backup.
+- **At the hard stop the lock expires**, with or without a `RELEASE`. Work not started by then asks again; an owner OK that arrives after it is not reused.
+- A window longer than four hours gets a check-in every four hours.
 
 ## Migrations at merge
 
@@ -105,26 +132,35 @@ Policy in config `migrations.policy`. For `next-free-renumber-at-merge`: the sec
 
 You watch every run (lane branches, `main`, deploys) and route each failure by the first matching rule. Post the classification to the owning lane; for rules 5 and 6, also to the owner.
 
-| #   | Failure                                                                 | Owner of the fix                                                    |
-| --- | ----------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| 1   | A test the PR adds or changes, or the PR's code breaks an existing test | The PR's lane                                                       |
-| 2   | A known flake with an open issue                                        | The lane that owns that issue                                       |
-| 3   | A new flake in a test the PR does not touch                             | Config `ci.flake_owner` lane; else file it and queue it             |
-| 4   | A merge conflict or contract break between lanes                        | The lane merging second, resolved as a union                        |
-| 5   | `main` red after a merge                                                | The lane whose merge turned it red; nothing else merges until green |
-| 6   | A deploy fails                                                          | The owner with `infra-engineer`; no lane retries a deploy           |
-| 7   | A hung or cancelled run                                                 | You report it; a re-run only with the owner's OK                    |
+| #   | Failure                                                                 | Owner of the fix                                                     |
+| --- | ----------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| 1   | A test the PR adds or changes, or the PR's code breaks an existing test | The PR's lane                                                        |
+| 2   | A known flake with an open issue                                        | The lane that owns that issue                                        |
+| 3   | A new flake in a test the PR does not touch                             | Config `ci.flake_owner` lane; else file it and queue it              |
+| 4   | A merge conflict or contract break between lanes                        | The lane merging second, resolved as a union                         |
+| 5   | `main` red after a merge                                                | The lane whose merge turned it red; nothing else merges until green  |
+| 6   | A deploy fails                                                          | The owner with `infra-engineer`; no lane retries a deploy            |
+| 7   | A hung or cancelled run                                                 | You report it; a re-run only with the owner's OK                     |
+| 8   | A new dependency advisory or toolchain break that fails every branch    | One dedicated PR by one lane you name; every other lane holds pushes |
 
-When `ci.minutes_limited` is true: lanes run the gates locally and push once per PR; no re-runs for flakes without the owner's OK.
+When `ci.minutes_limited` is true: lanes run the gates locally and push once per PR; no re-runs for flakes without the owner's OK. A new commit's run is normal CI, not a re-run.
+
+- **Rule 8 exists because the fix was built twice.** When an advisory turned every branch red, two lanes each added the same exception. Name the one lane, tell the rest to wait, and relay `HEADS-UP` when it merges.
+- **A ready PR that goes red is no longer ready.** Mark it draft again (`gh pr ready --undo`) and tell the owner "do not merge yet" in the same message. A PR left ready while red was merged red.
+- **After every merge to `main`, watch the run and the deploy it triggers** to the end, and report red in the same hour. A green PR is not a green `main`: a cached CI run, a flake, or a build step the PR's CI does not exercise each turned `main` or the deploy red after a clean PR.
 
 ## Roadmap
 
 You are the only writer. Collect every `DONE`'s before → after row. Once a day with merges, on a branch `chore/roadmap-<date>` from `main` in your worktree: apply the rows, derive status from `gh` (merged PR, closed issues), bump the roadmap version, open one PR `chore(roadmap): <date> — <lanes>`. The owner merges it.
+
+**Records ride with the roadmap.** A lane's docs-only close-out (planner state, rollup reports, archive moves, a runbook's verification log) never gets its own PR to `main`: you cherry-pick it into the day's roadmap PR. In real use four of every ten merges the owner made were documentation-only; each was one more approval that decided nothing.
 
 ## Hygiene
 
 - You never run a stock implementation command. If you catch yourself about to edit code, stop and queue a lane.
 - Shared-infrastructure actions (restarting a container, rotating a certificate, draining a queue): propose, get the owner's OK in your tab, do it, log it.
 - Independently verify a lane's claims that matter for a merge or a deploy (a health check, a certificate, a secret present) before putting them in the owner's digest.
+- Before opening a lane, check that its prep is current: an issue closed since, a draft PR already open for the scope, a task list written before a merge that changed its ground. A stale prep blocks the lane on its first day.
+- Timestamps come from `date -u`, never typed from memory.
 - Hand over at `coordinator.handover_tokens` (lifecycle § Handovers).
 - At each lane close: store one coordination lesson if you learned one (wave sizing, what was safe to parallelize, what collided). Do not store summaries.

@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- docs(skills): update `parallel-lanes` with lessons from six weeks of real use on a five-session crew: a merge request carries an evidence line read at the head commit, the coordinator marks pull requests ready and withdraws a red one, solo decisions need a cited source and are corrected in the open, the coordinator hands out shared numbers, locks get a hard stop and a `start` message, docs-only close-outs ride the roadmap PR, the log has one UTC format, and the owner's pronouns come from config. Who may merge to `main` is unchanged
 - docs(agents): `technical-writer` owns field-guide creation and refresh and installing the graph workflow on all three platforms; `AGENTS.md`, `CLAUDE.md`, their templates and the README skills table list `repo-knowledge` (#366)
 
 ## [0.18.0] - 2026-11-17

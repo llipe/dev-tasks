@@ -35,6 +35,7 @@ Only when the scope has no execution-ready task list.
 - Wave: `/planner` Phases 0–2. Issue: `/developer` on the task list.
 - The worker sends danny a `PLAN` message: story order, dependencies, 1–3 bullets per story, shared files it will touch.
 - **Owner gate:** planner's mandatory plan approval. danny's digest names the tab and the reply; the owner answers there.
+- **The approval says how far it reaches.** The worker offers three replies and the owner picks one: `Approve` (the stock gates apply as written), `Approve, report per task` (no stop between tasks; a `PROGRESS` after each), `Approve, autonomous` (no stop until the PR). Whatever the reply, the worker still stops for a lock, a number from danny, a change to the approved plan, and anything in the owner's row of SKILL.md § 5.
 
 ## L4 — Execute (execution worker)
 
@@ -44,10 +45,24 @@ Only when the scope has no execution-ready task list.
 
 ## L5 — PR ready (worker → danny)
 
-- Worker: `/planner` Phase 5 (rollup qa-engineer and verifier audit, consolidated PR) or the developer's PR-ready gate. Local gates green; one push.
+- Worker: `/planner` Phase 5 (rollup qa-engineer and verifier audit, consolidated PR) or the developer's PR-ready gate. Local gates green; one push. The PR opens as a **draft**.
 - Worker sends `DONE` with the PR link and the roadmap row change (before → after, in words).
-- danny checks the PR closes every issue in the lane and reports to the owner in one line: what it delivers, who built it, the link, what to look at first.
+- **danny marks it ready, not the worker,** and only when the PR is mergeable against the current `main` and its checks are green. A PR that conflicts or is red stays a draft.
+- danny checks the PR closes every issue in the lane, then sends the owner the **merge request**: what it delivers, who built it, the link, what to look at first, and the evidence line below.
 - **Owner gate:** review and merge to `main`. Nobody else merges.
+
+### The evidence line
+
+Every merge request carries one line of evidence, each item read at the PR's current head commit:
+
+```
+Evidence at <short sha>: CI <green | red: which job> · review <clear | blocking | not reviewed: why> · verifier <confidence, worst finding> · coverage_gate <PASS | SKIPPED(reason)> · mergeable <yes | no> · on merge: <what deploys or migrates, or "nothing">
+```
+
+- **A verdict belongs to a commit.** A review or an audit of an earlier commit says nothing about the head. After a push, the verdict is `not reviewed` until it is given again.
+- **`not reviewed` is not `clear`.** Reviewers skip documentation-only changes, diffs over their size budget, and runs that error. Say which, in words.
+- **Suggestions are triaged, not ignored.** For each one, danny decides: fix in the same push as other fixes, record as a known limitation in the PR body, or file as a follow-up. One push per batch of fixes, never one per suggestion.
+- **Several PRs ready at once:** give the owner the merge order and why (which one turns `main` green, which one the others rebase onto).
 
 ## L6 — Close (danny)
 
@@ -56,6 +71,23 @@ Only when the scope has no execution-ready task list.
 3. danny marks the lane `done`, releases any lock the lane held, sets the worker `idle`, and sends `HEADS-UP` to the other lanes: rebase onto `main`, and sync any fix that rode along to `main` into their integration branches.
 4. The worker writes its retro to memory (§ Storing lessons). danny stores coordination lessons in `danny-memory` the same way; a lesson seen in two workers is promoted to `kb` with the tag in `memory.crew_tag` and proposed for `CLAUDE.md`. `kb` stays in this repository: a rule every project should get belongs in this skill, proposed by PR.
 5. **Tell the owner the worker is free**, in the same message as the close: `linus is free. Next in the queue: <lane, in words> (ready | waiting on <what>). Say "open it" or name something else.` Next wave of the same PRD waiting? Propose it to the same worker first. A free worker is never left silently idle; if the queue is empty, say so and propose what to prep.
+
+## What real use taught
+
+These come from six weeks of a five-session crew on one repository. Each cost at least one lost day or one wrong statement to the owner.
+
+| What happened                                                                                                  | The rule                                                                                                                 |
+| -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| A gate's output was piped through a filter three times; the filter's exit code hid the failure                 | No pipe in a gate chain. Chain gates with `&&` under `set -e`; write full output to a file and read the file             |
+| A subagent's cleanup command killed almost every process on the machine, Docker included                       | A subagent never stops a process it did not start. Stop by the PID you recorded at start                                 |
+| A subagent wrote a credential-shaped literal; the secret scanner failed the PR after a full CI run             | Run the secret scan locally before the first push of any commit a subagent wrote                                         |
+| A key id was committed in a rollback script and stays in history                                               | Identifiers of production secrets are secrets. A reviewer's suggestion about a secret is handled before merge, not after |
+| A toolchain bump passed CI and review, then failed the deploy on an image path nobody built locally            | After a runtime, package-manager or base-image change, build every deployable image locally before `DONE`                |
+| A paid external run spent its budget with a cap nobody had named, and the missing data could not be re-fetched | A plan for a paid or metered run names every limit that bounds it, and the owner approves those numbers                  |
+| A merge removed a job that other scripts and workflows still called                                            | Before removing or renaming a job, script or fixture, search every caller across scripts, workflows and tests            |
+| Local end-to-end tests were skipped to save time; CI failed on exactly those specs                             | A skipped local gate is reported as skipped in `DONE`, with the reason. danny does not mark the PR ready on a skip       |
+| A push with a failing test went out on a draft PR because CI does not run on drafts                            | "CI will not run" is never a reason to push red. Local gates are green before every push                                 |
+| Shared-document version rows collided on almost every PR, each costing a rebase and a CI run                   | danny hands out the number (coordinator § Numbers are yours to hand out)                                                 |
 
 ## Storing lessons
 
