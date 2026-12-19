@@ -1,12 +1,13 @@
 # PRD: merge-gate — a deterministic gate that merges two-way-door pull requests without the owner
 
-> **Status: draft, awaiting approval.** Nothing downstream (glossary append, specification, stories, the fleet brief) is to be acted on until the owner approves this version.
+> **Status: approved by @llipe on 2026-12-19 (v1.1).**
 
 ## Changelog
 
-| Version | Date       | Summary                                                                                                      | Author                    |
-| ------- | ---------- | ------------------------------------------------------------------------------------------------------------ | ------------------------- |
-| 1.0     | 2026-12-19 | Initial draft from the WHAT-phase interview. Decisions D-01 to D-27 in `workstream/decisions-merge-gate.md`. | @llipe / product-engineer |
+| Version | Date       | Summary                                                                                                                                                                                                              | Author                    |
+| ------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| 1.1     | 2026-12-19 | Approved by @llipe on 2026-12-19, as written. OQ-1 closed: the standard door's proposed conditions are confirmed (D-28). Vocabulary rows flipped to `existing` after the glossary append (ubiquitous-language v1.5). | @llipe / product-engineer |
+| 1.0     | 2026-12-19 | Initial draft from the WHAT-phase interview. Decisions D-01 to D-27 in `workstream/decisions-merge-gate.md`.                                                                                                         | @llipe / product-engineer |
 
 ## Executive Summary
 
@@ -262,7 +263,7 @@ There is no screen. The only interfaces are the pull-request comment and the bri
 
 ## Open Questions
 
-- **OQ-1.** The standard door's conditions were not interviewed in detail. FR-9 and FR-11 are this draft's proposal for its shadow run: reviewer `clear` at the head commit, no always-outside or one-way path, conditions 2 to 5. "Inside an approved plan" (D-11) is not a condition here because the gate has no reliable way to read it. Confirm, or change, at approval.
+- **OQ-1.** Closed at approval (D-28): the standard door's shadow conditions are FR-9 and FR-11 as written. "Inside an approved plan" (D-11) is not a condition.
 - **OQ-2.** The name and location of the rules file and the name of the local command are left to the specification.
 - **OQ-3.** How the owner records "should not have merged" and "red run unrelated" in shadow (FR-24) is left to the specification; the proposal is a comment on the pull request.
 
@@ -297,13 +298,14 @@ There is no screen. The only interfaces are the pull-request comment and the bri
 | D-25 | The PRD lives in dev-tasks; the fleet gets a brief.                                                      |
 | D-26 | Four terms: merge gate, door, merge hold, shadow mode.                                                   |
 | D-27 | Branch protection is not required for any door; the notice in the comment is information only.           |
+| D-28 | The standard door's shadow conditions are FR-9 and FR-11; "inside an approved plan" is not a condition.  |
 
 ## Vocabulary
 
-| Term        | Status in glossary | Bounded context                  | Definition (proposals only)                                                                                             | Forbidden synonyms (proposals only) |
-| ----------- | ------------------ | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
-| merge gate  | proposed           | AI-assisted development workflow | The deterministic check that may merge a pull request into the default branch through a door the owner has set to `on`. | auto-merge, merge bot               |
-| door        | proposed           | AI-assisted development workflow | A class of change defined by the files it covers and the conditions a pull request must meet, with its own mode.        | tier, risk level, lane              |
-| merge hold  | proposed           | AI-assisted development workflow | A repository-wide stop on gate merges, set by the coordinator, the owner, or the gate after a red run.                  | freeze, lock                        |
-| shadow mode | proposed           | AI-assisted development workflow | The door mode in which the gate gives a verdict on every request and merges nothing.                                    | dry run, trial mode                 |
-| runbook     | existing           | AI-assisted development workflow |                                                                                                                         |                                     |
+| Term        | Status in glossary | Bounded context                  | Definition (proposals only) | Forbidden synonyms (proposals only) |
+| ----------- | ------------------ | -------------------------------- | --------------------------- | ----------------------------------- |
+| merge gate  | existing           | AI-assisted development workflow |                             |                                     |
+| door        | existing           | AI-assisted development workflow |                             |                                     |
+| merge hold  | existing           | AI-assisted development workflow |                             |                                     |
+| shadow mode | existing           | AI-assisted development workflow |                             |                                     |
+| runbook     | existing           | AI-assisted development workflow |                             |                                     |

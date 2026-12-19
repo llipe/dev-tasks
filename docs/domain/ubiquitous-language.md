@@ -1,5 +1,5 @@
 ---
-version: 1.4
+version: 1.5
 name: Ubiquitous Language
 description: Canonical domain vocabulary, organized by bounded context. Append-only; terms are superseded, never deleted.
 status: active
@@ -33,6 +33,7 @@ A ninth term arrives the same way the first eight did — proposed in a PRD's
 
 | Version | Date       | Summary                                                                                                                                                                                                         | Author           |
 | ------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| 1.5     | 2026-12-19 | PRD merge-gate v1.1 approved (`merge-gate#D-01` to `#D-28`), +merge gate, +door, +merge hold, +shadow mode                                                                                                      | product-engineer |
 | 1.4     | 2026-10-24 | PRD projects-tracking v1.11 approved (`projects-tracking#D-79` to `#D-101`), +migration plan, +standalone issue, +release blocker                                                                               | product-engineer |
 | 1.3     | 2026-10-20 | PRD projects-tracking approved (`projects-tracking#D-01` to `#D-27`), +tracking issue, +status comment                                                                                                          | product-engineer |
 | 1.2     | 2026-10-19 | PRD factory-board approved (`factory-board#D-01` to `#D-13`), +board, +wave stage, +roadmap drift                                                                                                               | product-engineer |
@@ -172,4 +173,36 @@ AI-assisted development.
 - Forbidden synonyms: showstopper, blocker label
 - Invariants: Carries a `**Blocks:** #N — <reason>` body line; a `critical` issue without a blocking relation is reported by the github-ops audit; a blocking link is never invented.
 - Origin: docs/requirements/prd-projects-tracking.md FR-26, projects-tracking#D-84
+- Status: active
+
+### merge gate
+
+- Definition: The deterministic check that may merge a pull request into the default branch through a door the owner has set to `on`.
+- Forbidden synonyms: auto-merge, merge bot
+- Invariants: Never judges the content of a change; never edits its rules file, changes a mode, or clears a merge hold; a session asks it and never merges.
+- Origin: docs/requirements/prd-merge-gate.md FR-10, FR-13, merge-gate#D-15, merge-gate#D-21
+- Status: active
+
+### door
+
+- Definition: A class of change defined by the files it covers and the conditions a pull request must meet, with its own mode.
+- Forbidden synonyms: tier, risk level, lane
+- Invariants: A pull request belongs to exactly one door or to none; a mode is `off`, `shadow` or `on`, default `off`; only the owner changes a mode.
+- Origin: docs/requirements/prd-merge-gate.md FR-2, FR-6, merge-gate#D-12, merge-gate#D-13
+- Status: active
+
+### merge hold
+
+- Definition: A repository-wide stop on gate merges, set by the coordinator, the owner, or the gate after a red run.
+- Forbidden synonyms: freeze, lock
+- Invariants: Shown as a label on the pinned merge-hold issue; the gate may set it and never clears it.
+- Origin: docs/requirements/prd-merge-gate.md FR-20 to FR-22, merge-gate#D-15, merge-gate#D-19
+- Status: active
+
+### shadow mode
+
+- Definition: The door mode in which the gate gives a verdict on every request and merges nothing.
+- Forbidden synonyms: dry run, trial mode
+- Invariants: Evaluates exactly as `on`; the owner keeps merging; meeting the exit bar never switches the door on.
+- Origin: docs/requirements/prd-merge-gate.md FR-23 to FR-26, merge-gate#D-20
 - Status: active

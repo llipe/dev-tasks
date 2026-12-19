@@ -1,19 +1,18 @@
 # Brief: the agent-fleet side of the merge gate
 
-> **Draft. Do not act on it until `prd-merge-gate` is approved in `llipe/dev-tasks`.**
-
 For the `product-engineer` session in `llipe/dev-tasks-agent-fleet`. This is input to a PRD there, not a PRD. It records what was decided in `llipe/dev-tasks` and what is left for the fleet to decide.
 
 ## Changelog
 
 | Version | Date       | Summary                                                       | Author                    |
 | ------- | ---------- | ------------------------------------------------------------- | ------------------------- |
+| 1.0 | 2026-12-19 | `prd-merge-gate` v1.1 approved; brief released. D-28 added. | @llipe / product-engineer |
 | 0.1     | 2026-12-19 | Draft, written with `prd-merge-gate` v1.0 (not yet approved). | @llipe / product-engineer |
 
 ## What exists
 
-- **PRD:** `llipe/dev-tasks` → `docs/requirements/prd-merge-gate.md` (v1.0, draft). A deterministic gate that merges a pull request without the owner through a door the owner has set to `on`.
-- **Decisions:** `workstream/decisions-merge-gate.md` in that repository, D-01 to D-27. Cite them as `merge-gate#D-NN`.
+- **PRD:** `llipe/dev-tasks` → `docs/requirements/prd-merge-gate.md` (v1.1, approved). A deterministic gate that merges a pull request without the owner through a door the owner has set to `on`.
+- **Decisions:** `workstream/decisions-merge-gate.md` in that repository, D-01 to D-28. Cite them as `merge-gate#D-NN`.
 - **Split:** dev-tasks owns the contract: rules file, doors, conditions, comment content, the local fallback. The fleet builds the agent that answers `/merge` against that contract (`merge-gate#D-25`).
 
 ## What the fleet must deliver
