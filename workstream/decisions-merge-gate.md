@@ -1,11 +1,12 @@
 # Decisions: merge-gate
 
-Decision log for the merge gate (PRD not yet drafted; expected at `docs/requirements/prd-merge-gate.md`). IDs are unique within this file; cite them elsewhere as `merge-gate#D-NN`. Superseded rows are kept; the superseding row names the row it replaces.
+Decision log for the merge gate (PRD: `docs/requirements/prd-merge-gate.md`). IDs are unique within this file; cite them elsewhere as `merge-gate#D-NN`. Superseded rows are kept; the superseding row names the row it replaces.
 
 ## Changelog
 
 | Version | Date       | Summary                                                                                                                                                      | Author                    |
 | ------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------- |
+| 1.13 | 2026-12-19 | WHAT-phase exit gate satisfied: open list empty and the owner instructed the draft ("Draft the PRD"). PRD v1.0 drafted. | @llipe / product-engineer |
 | 1.12 | 2026-12-19 | D-27 recorded: server-side branch protection is not required for any door. Open list empty. | @llipe / product-engineer |
 | 1.11 | 2026-12-19 | D-26 recorded: four proposed terms (merge gate, door, merge hold, shadow mode) with their forbidden synonyms. | @llipe / product-engineer |
 | 1.10 | 2026-12-18 | D-25 recorded: the PRD lives in dev-tasks; the fleet gets a brief. | @llipe / product-engineer |
