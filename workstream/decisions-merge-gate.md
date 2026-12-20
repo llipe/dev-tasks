@@ -6,6 +6,7 @@ Decision log for the merge gate (PRD: `docs/requirements/prd-merge-gate.md`). ID
 
 | Version | Date       | Summary                                                                                                                                                      | Author                    |
 | ------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------- |
+| 1.21 | 2026-12-20 | HOW-phase exit gate satisfied: open list empty and the owner confirmed ("Yes"). Specification v1.0 drafted. | @llipe / product-engineer |
 | 1.20 | 2026-12-19 | D-43 recorded: Kiro guard parity is a separate issue (#369). HOW open list empty. | @llipe / product-engineer |
 | 1.19 | 2026-12-19 | D-41 recorded: misses are recorded by comment. D-42 self-resolved: the score is derived, not stored. | @llipe / product-engineer |
 | 1.18 | 2026-12-19 | D-38 recorded: the rules file path and `init`. D-39 and D-40 self-resolved: subcommands and how the hold is read. | @llipe / product-engineer |
