@@ -5,6 +5,7 @@
 | Version | Date       | Summary                                                                                                                                                                       | Author   |
 | ------- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
 | 1.0     | 2026-12-20 | Initial compliance test plan, Design Mode. New id series for this feature (MU, FX, MC, GG, PT, RT, MN, LT, RV, CT, EC, E2E, A), all starting at 1. 28 findings (A-1 to A-28). | verifier |
+| 1.1 | 2026-12-20 | Resolutions recorded: A-1 to A-27 resolved by D-45 to D-58 (specification v1.2, PRD v1.3, stories v1.2); A-28 acknowledged. Cases whose expected result the resolutions fix are listed per finding; the case tables are re-aligned by the implementing story. | product-engineer |
 
 ## Source Input Summary
 
@@ -649,6 +650,41 @@ Each finding is for the owner or `product-engineer` to decide. This plan does no
 | A-26 | gap (race)            | Minor  | spec §8.2, §9; PRD FR-16 ("one pull-request comment")                                                            | A fleet job that answers at minute 31 while the fallback runs at minute 30, or two fallback runs, both evaluate; nothing serialises them. A second merge call fails and posts `not-merged: state` after `merged`, which the score and the brief then read. Not testable deterministically end to end.                                                                                                                              | EC-28                         |
 | A-27 | gap (contract)        | Minor  | spec §6 (`--repo` "default: cwd") and the endpoint table                                                         | How the repository is derived from the working directory (git remote, or `gh repo view`) is not stated, so the fake-`gh` argv contract cannot pin it.                                                                                                                                                                                                                                                                         | MC-43, CT-11                  |
 | A-28 | untestable here       | Minor  | PRD FR-19, FR-21 (fleet half and deploy failures), FR-35, FR-36, FR-37, AC-19                                     | These are fleet behaviour or agent behaviour. This repository can prove presence (PT) and the command's side (MC); behaviour is MN-2 and MN-6 or the fleet's own tests. Recorded so coverage is not overstated.                                                                                                                                                                                                                  | PT-10 to PT-13, MN-2, MN-6    |
+
+### Resolutions (v1.1)
+
+Approved by @llipe on 2026-12-20 ("Ok, apply the recommended resolutions"). Each finding maps to the decision that resolves it; the implementing story updates the named cases to the decided result before writing the test.
+
+| Finding | Resolved by | Result for the cases |
+| --- | --- | --- |
+| A-1 | D-48 | Decision order: rules, request and timing, door and mode, conditions. `off` posts nothing; shadow says "would not merge"; an invalid rules file posts one fleet-only `not-merged` with condition `rules`, door `none`; the fallback refuses nothing before fleet silence. |
+| A-2 | D-48 | A no-door PR gets a comment only when some door is not `off`, on the fleet path only. |
+| A-3 | D-49, PRD FR-12 | The newest trusted review verdict at the head commit counts: `blocking` then `clear` passes. |
+| A-4 | D-50 | Every page of check runs and statuses is read; an error on any page is condition `checks`. |
+| A-5 | D-51 | `fleet_app` and `reviewer_app` name the trusted Apps; any other App, `github-actions[bot]` included, is ignored. |
+| A-6 | D-51 | Write access comes from the collaborator permission endpoint, not `author_association`. |
+| A-7 | D-45 | The floor applies at any depth; exclusion ignores case. |
+| A-8 | D-46 | `**` matches zero or more segments; `**/migrations/**` covers a root `migrations/`. |
+| A-9 | D-46 | Pattern validity rules: no leading or trailing `/`, no empty string, no `..`, no backslash. |
+| A-10 | D-46 | All keys required; integers; `fleet_silence_minutes` 5 to 1440; `merge_hold_issue` null or positive; fixed error order; duplicate keys follow `JSON.parse`. |
+| A-11 | D-46 | `init` writes a 2-space-indent serialisation with a final newline. |
+| A-12 | D-47 | Zero files, or `changed_files` of 3,000 or more, means no door; a rename counts once. |
+| A-13 | D-58 | The fallback acts at the threshold or later; minutes remaining are rounded up. |
+| A-14 | D-58 | 403 and 404 on the protection endpoint print the same notice line. |
+| A-15 | D-52, PRD FR-26 | A miss resets the score when it becomes known. |
+| A-16 | D-52 | Window filtered by creation time; UTC; "0 clean"; a deploy run is a check run. |
+| A-17 | D-53 | Any `merge-gate:vN` marker counts as an answer; only `v1` fields are read; sha 40 or 64 hex. |
+| A-18 | D-54 | Condition names `rules, request, files, state, checks, review, hold`; JSON line keys fixed; outcomes add `nothing` and `wait`. |
+| A-19 | D-58 | `after-run` marker `<!-- merge-gate-hold:v1 sha=<sha> -->`; null or missing hold issue exits 1. |
+| A-20 | D-55, PRD AC-17 | Equality on documentation-door and pre-door cases; the documented divergence on the rest. |
+| A-21 | D-56 | `docs/product.md` added; Copilot covered through `AGENTS.md`; the Kiro notice keeps its push rule; the github-ops chore line reworded on three platforms. |
+| A-22 | D-56 | S-008 updates `test/unit/parallel-lanes-field-lessons.test.ts`. |
+| A-23 | D-57, PRD FR-33, AC-16 | `git-guard` blocks a session's raw API merge into the default branch (S-007); GG-8 and EC-49 now expect a block. |
+| A-24 | D-54 | No environment clock or delay; the retry delay is a parameter tested in process. |
+| A-25 | D-58 | Sha matched case-insensitively; a malformed request is condition `request`; an edited request is read as it stands. |
+| A-26 | D-58 | Comments are re-read before the merge call; "already merged" ends with `nothing`. |
+| A-27 | D-54 | `--repo` defaults through `gh repo view --json nameWithOwner`. |
+| A-28 | acknowledged | Fleet and agent behaviour stays a manual or fleet-side check (MN-2, MN-6). |
 
 ## Execution Checklist
 

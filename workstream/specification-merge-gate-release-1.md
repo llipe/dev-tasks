@@ -1,11 +1,12 @@
 # Specification: merge-gate, release 1
 
-> **Status: approved by @llipe on 2026-12-20 (v1.1).**
+> **Status: revised after Design Mode (v1.2), awaiting approval.** v1.1 was approved by @llipe on 2026-12-20.
 
 ## Changelog
 
 | Version | Date       | Summary                                                                                              | Author                    |
 | ------- | ---------- | ---------------------------------------------------------------------------------------------------- | ------------------------- |
+| 1.2 | 2026-12-20 | Resolves the verifier's Design Mode findings A-1 to A-27 (`workstream/test-plan-merge-gate-release-1.md`) with D-45 to D-58: floor at any depth (§5.1), pattern and validation rules (§5.1), named trusted Apps and write permission (§5.1, §5.3, §7), decision order (§8.1, §8.2), empty and very large pull requests (§8.3), newest review verdict and paged checks (§8.4), race re-check (§8.5), score timing (§8.7), `after-run` marker (§8.8), output contract (§6), `git-guard` blocks the raw merge API (§12, §15.2), rule-text files (§15.2). | @llipe / product-engineer |
 | 1.1 | 2026-12-20 | Approved by @llipe as written. The `/merge <sha>` request form is recorded as D-44. | @llipe / product-engineer |
 | 1.0     | 2026-12-20 | Initial draft from the HOW-phase interview. Decisions D-29 to D-43 in `workstream/decisions-merge-gate.md`. | @llipe / product-engineer |
 
@@ -126,38 +127,46 @@ Path: `.dev-tasks/merge-gate.json`. `init` writes exactly this:
     "**/migrations/**"
   ],
   "fleet_silence_minutes": 30,
-  "merge_hold_issue": null
+  "merge_hold_issue": null,
+  "fleet_app": null,
+  "reviewer_app": null
 }
 ```
 
 Rules:
 
-- **Built-in floor.** The evaluator always treats these as outside every door, whatever the file says: `CLAUDE.md`, `AGENTS.md`, `.claude/**`, `.github/**`, `.kiro/**`, `.dev-tasks/**` (PRD FR-4, FR-8). The floor is code, not data, so no edit to the file can remove it.
+- **Layout.** `init` writes this object serialised with two-space indentation and a final newline; the block above shows its meaning, not its byte layout (D-46).
+- **Built-in floor.** The evaluator always treats these as outside every door, whatever the file says, at any depth: a path with a segment named `CLAUDE.md` or `AGENTS.md`, or with a segment `.claude`, `.github`, `.kiro` or `.dev-tasks` (PRD FR-4, FR-8; D-45). The floor is code, not data, so no edit to the file can remove it.
 - **One list.** One-way paths (PRD FR-9) are entries of `always_outside`. There is no second list.
-- **Patterns.** Repository-relative, `/`-separated. `*` matches within one path segment, `**` matches any number of segments, everything else is literal. Matching is case-sensitive. The matcher is about 30 lines in `core/merge-gate/doors.ts`; no dependency is added (`SIMPLICITY.md`).
-- **Validation.** Unknown keys, a wrong type, an unknown mode, `version` other than `1`, or `fleet_silence_minutes` below 5 make the file invalid. An invalid file is a refusal (`not-merged: rules`), never a fallback to defaults.
-- **Absent file.** No gate: `evaluate` prints one line, writes no comment, exits 0 (PRD FR-2, AC-1).
+- **Patterns.** Repository-relative, `/`-separated. `*` matches within one path segment, `**` matches zero or more whole segments, everything else is literal (D-46). Matching that keeps a file out of a door (the floor and `always_outside`) ignores case; matching that lets a file in (`include`) respects case (D-45). A pattern is invalid when it is empty, starts or ends with `/`, contains a backslash, or has a `.` or `..` segment. The matcher is about 30 lines in `core/merge-gate/patterns.ts`; no dependency is added (`SIMPLICITY.md`).
+- **Validation (D-46).** Every key is required. `version` is the integer `1`; each `mode` is `off`, `shadow` or `on`; `include` and `always_outside` are arrays of valid patterns; `fleet_silence_minutes` is an integer from 5 to 1440; `merge_hold_issue` is `null` or a positive integer; `fleet_app` and `reviewer_app` are `null` or a GitHub App slug. Errors are reported in key order (`version`, `doors`, `always_outside`, `fleet_silence_minutes`, `merge_hold_issue`, `fleet_app`, `reviewer_app`), then unknown keys; the first is named. Duplicate keys follow `JSON.parse`: the last wins. An invalid file is never replaced by defaults; how it is answered is §8.1.
+- **Trusted Apps (D-51).** `fleet_app` names the App whose `[bot]` account may post fleet answers; `reviewer_app` names the App whose `[bot]` account may post review verdicts. `null` trusts no App for that role. On the fleet path, `fleet_app: null` is a `rules` refusal.
+- **Absent file.** No gate: `evaluate` prints its JSON line with outcome `nothing`, writes no comment, exits 0 (PRD FR-2, AC-1).
 - **`merge_hold_issue: null`.** Counts as an active hold (D-40). A door cannot merge until the owner has created the issue.
 
-### 5.2 Request comment (D-18)
+### 5.2 Request comment (D-18, D-44, D-58)
 
-A comment whose first line is `/merge <sha>`, where `<sha>` is at least 7 hexadecimal characters and a prefix of the pull request's current head commit. The author's `author_association` must be `OWNER`, `MEMBER` or `COLLABORATOR`.
+A comment whose first line starts with `/merge` followed by a space or the end of the line, and is not an owner note (§5.4). Its author must have write permission on the repository: `GET /repos/{o}/{r}/collaborators/{user}/permission` answers `admin`, `maintain` or `write` (D-51). A comment from anyone else is ignored.
 
-The commit is written in the request because GitHub's REST API does not expose when a commit was pushed, so "a push after the comment" (PRD FR-15) cannot be read back reliably. Naming the commit makes the request cover one commit by construction: after a push the prefix no longer matches the head and the request is void. A bare `/merge` is answered `not-merged: request` with the form to use.
+A well-formed request is `/merge <sha>` and nothing else, where `<sha>` is 7 to 64 hexadecimal characters, compared without regard to case. Whether it names the current head commit is condition `request` (§8.4), so a stale, bare or malformed request is answered like any other failed condition, under the door's mode (D-48). An edited request is read as it now stands; the fallback's timing uses its creation time.
+
+The commit is written in the request because GitHub's REST API does not expose when a commit was pushed, so "a push after the comment" (PRD FR-15) cannot be read back reliably. Naming the commit makes the request cover one commit by construction.
 
 ### 5.3 Gate comment (D-37)
 
 First line, hidden:
 
 ```
-<!-- merge-gate:v1 request=<comment id> door=<documentation|standard|none> sha=<40 hex> outcome=<outcome> path=<fleet|fallback> -->
+<!-- merge-gate:v1 request=<comment id> door=<documentation|standard|none> sha=<40 or 64 hex> outcome=<outcome> path=<fleet|fallback> -->
 ```
 
-`outcome` is one of `merged`, `not-merged`, `would-merge`, `would-not-merge`, `no-door`, `error`. The visible body follows §8.6. A gate comment is trusted when it carries the marker and its author is a GitHub App or has write access.
+`outcome` is one of `merged`, `not-merged`, `would-merge`, `would-not-merge`, `no-door`, `error`. For a `rules` refusal `door` is `none`. The visible body follows §8.6.
+
+Trust (D-51): a comment marked `path=fleet` counts only from `<fleet_app>[bot]`; one marked `path=fallback` only from an account with write permission. Versions (D-53): any trusted comment whose first line starts with `<!-- merge-gate:v<N>` counts as an answer to its `request=`; only `v1` fields are read, and any other version is "answered, outcome unknown".
 
 ### 5.4 Owner note (D-41)
 
-A comment whose first line is `/merge miss <reason>` or `/merge unrelated <reason>`, from an account with write access. The reason is required.
+A comment whose first line is `/merge miss <reason>` or `/merge unrelated <reason>`, from an account with write permission (D-51). The reason is required; one without a reason is ignored.
 
 ### 5.5 Merge hold (D-40)
 
@@ -170,7 +179,7 @@ The interface is the CLI. Unknown flags exit 2 before any work, as for every com
 | Command                                                  | Purpose                                                                 | Flags                                |
 | -------------------------------------------------------- | ----------------------------------------------------------------------- | ------------------------------------ |
 | `dev-tasks merge-gate init`                              | Write the rules file if absent; print the remaining setup steps.        | none                                 |
-| `dev-tasks merge-gate evaluate <pr>`                     | Answer the latest valid request on the pull request.                    | `--repo <owner/name>` (default: cwd) |
+| `dev-tasks merge-gate evaluate <pr>`                     | Answer the newest request on the pull request.                          | `--repo <owner/name>` (default: `gh repo view --json nameWithOwner` in the working directory) |
 | `dev-tasks merge-gate after-run <sha> --run-url <url>`   | Set the hold if `<sha>` is a gate merge whose default-branch run failed. | `--repo`, `--run-url`                |
 
 Exit codes (`core/exit-codes.ts`):
@@ -182,7 +191,13 @@ Exit codes (`core/exit-codes.ts`):
 | 2    | Invalid usage.                                                                                |
 | 11   | `gh` missing or not authenticated.                                                            |
 
-`evaluate` also prints the outcome and the failed condition as one JSON line on stdout, so the fleet records it without parsing the comment.
+Every run of `evaluate` that exits 0 or 1 prints exactly one JSON line on stdout and nothing else there (D-54):
+
+```json
+{"marker":"merge-gate:v1","cli":"<version>","outcome":"<outcome>","door":"<door or null>","sha":"<head or null>","path":"<fleet or fallback>","condition":"<name or null>","detail":"<text>"}
+```
+
+`outcome` is one of the six comment outcomes, or `nothing` (no gate, door `off`, already answered, fallback with no door) or `wait` (fallback before fleet silence). Condition names are `rules`, `request`, `files`, `state`, `checks`, `review`, `hold`. Human-readable lines go to stderr.
 
 GitHub endpoints used, all REST through `gh api`:
 
@@ -192,45 +207,49 @@ GitHub endpoints used, all REST through `gh api`:
 | Repository and default branch | `GET /repos/{o}/{r}`                                                                 |
 | Rules file             | `GET /repos/{o}/{r}/contents/.dev-tasks/merge-gate.json?ref=<default branch>`              |
 | Pull request           | `GET /repos/{o}/{r}/pulls/{n}`, `.../pulls/{n}/files` (paged, 100 per page)                 |
+| Write permission       | `GET /repos/{o}/{r}/collaborators/{user}/permission`                                        |
 | Comments               | `GET /repos/{o}/{r}/issues/{n}/comments` (paged)                                           |
-| Checks                 | `GET /repos/{o}/{r}/commits/{sha}/check-runs`, `.../commits/{sha}/status`                   |
+| Checks                 | `GET /repos/{o}/{r}/commits/{sha}/check-runs?per_page=100` and `.../commits/{sha}/statuses?per_page=100`, every page (D-50) |
 | Hold                   | `GET /repos/{o}/{r}/issues/{h}`; `POST .../issues/{h}/labels`; `PATCH .../issues/{h}`       |
 | Protection notice      | `GET /repos/{o}/{r}/branches/{default}/protection`                                          |
 | Merge                  | `PUT /repos/{o}/{r}/pulls/{n}/merge` with `merge_method=merge` and `sha=<head>`             |
 | Branch delete          | `DELETE /repos/{o}/{r}/git/refs/heads/{branch}`                                             |
 | Answer                 | `POST /repos/{o}/{r}/issues/{n}/comments` (body from a temporary file)                     |
-| Score                  | `GET /repos/{o}/{r}/issues/comments?since=<90 days ago>` (paged)                           |
+| Score                  | `GET /repos/{o}/{r}/issues/comments?since=<90 days ago>` (paged), then filtered by creation time (D-52) |
 | Gate merge lookup      | `GET /repos/{o}/{r}/commits/{sha}/pulls`                                                    |
 
 ## 7. Authentication & Authorization Design
 
-- **Path from credential (D-36).** `GET /installation/repositories` succeeds only for a GitHub App installation token: that is the fleet path. If it fails and `GET /user` succeeds, the credential is a user token: that is the fallback path. If both fail, exit 11. No flag or environment variable selects the path.
-- **Who may ask.** `author_association` of the request comment (§5.2). The fleet's webhook rule applies the same filter before starting a job (D-30); the evaluator checks it again and does not rely on the rule.
+- **Path from credential (D-36).** `GET /installation/repositories` succeeds only for a GitHub App installation token: that is the fleet path. If it fails and `GET /user` succeeds, the credential is a user token: that is the fallback path. If both fail, exit 11. No flag or environment variable selects the path, and none sets the clock or the retry delay (D-54).
+- **Who may ask.** Write permission on the repository, read from the collaborator permission endpoint (§5.2, D-51). The fleet's webhook rule filters on `author_association` before starting a job (D-30); the evaluator checks permission itself and does not rely on the rule.
+- **Which Apps are trusted.** Only the two named in the rules file (§5.1, D-51). Any other App, `github-actions[bot]` included, can neither answer for the fleet nor give a review verdict.
 - **Single identity (D-16).** Where every session shares the owner's account, a session can post a request, an owner note, or a forged gate comment. The gate cannot detect this. The conditions in §8.4 are read from GitHub state and not from comments, so a forged comment cannot make an unqualified pull request merge; it can only distort the shadow score or suppress a fallback. This is stated in the runbook.
 
 ## 8. Business Logic Implementation
 
-### 8.1 `evaluate` sequence
+### 8.1 `evaluate` sequence (D-48)
 
-The state diagram shows the order of decisions and where each outcome leaves.
+The state diagram shows the order of decisions and where each outcome leaves. A door set to `off` produces no comment for any reason.
 
 ```mermaid
 stateDiagram-v2
     [*] --> Rules
     Rules --> NoGate: file absent
-    Rules --> Refuse: file invalid
+    Rules --> RulesRefusal: file invalid, or fleet path with fleet_app null
     Rules --> Request: file valid
-    Request --> Nothing: no valid request, or already answered
+    Request --> Nothing: no request, already answered, or fallback may not act
     Request --> Wait: fallback path and fleet not yet silent
     Request --> Door
-    Door --> Nothing: door mode off
-    Door --> NoDoor: file on always-outside list or floor
+    Door --> Nothing: door mode off, or every door off for a no-door PR
+    Door --> NoDoor: floor, always-outside, no files, or 3000 or more files
     Door --> Conditions
     Conditions --> Refuse: a condition fails
     Conditions --> Verdict: all hold, mode shadow
     Conditions --> Merge: all hold, mode on
     Merge --> Refuse: merge API rejects
+    Merge --> Nothing: another answer appeared, or already merged
     NoGate --> [*]
+    RulesRefusal --> [*]
     Nothing --> [*]
     Wait --> [*]
     NoDoor --> [*]
@@ -239,46 +258,50 @@ stateDiagram-v2
     Merge --> [*]
 ```
 
+- **Rules refusal.** On the fleet path only, one `not-merged` comment with condition `rules`, door `none`, naming the first validation error; not repeated for the same request. On the fallback path the error is printed and nothing is posted.
+- **No door.** On the fleet path, a `no-door` comment when at least one door is not `off`; nothing when every door is `off`. On the fallback path, nothing is posted (PRD FR-31).
+- **Refuse and Verdict.** In `on`, a failed condition is `not-merged: <condition>`; in `shadow` it is `would-not-merge: <condition>` (PRD FR-23).
+
 ### 8.2 Request selection
 
-1. Take the newest comment that matches §5.2 by form and author.
-2. If its `<sha>` is not a prefix of the current head: answer `not-merged: request` (stale request) once, then nothing.
-3. If a trusted gate comment already carries `request=<this id>`:
-   - fleet path: nothing to do (idempotent);
-   - fallback path: act only if that comment's outcome is `error` and its path is `fleet` (PRD FR-29, FR-30).
-4. If no gate comment answers it:
-   - fleet path: evaluate now;
-   - fallback path: evaluate only when the request is older than `fleet_silence_minutes`; otherwise print the minutes remaining and exit 0 (PRD AC-14).
+1. Take the newest comment that is a request by form and author (§5.2). None: `nothing`.
+2. Look for a trusted answer to it (§5.3), any marker version:
+   - fleet path: an answer exists → `nothing` (idempotent);
+   - fallback path: an answer exists → act only if it is `v1`, its outcome is `error` and its path is `fleet` (PRD FR-29, FR-30; D-53); otherwise `nothing`.
+3. No answer:
+   - fleet path: continue;
+   - fallback path: continue when the request is at least `fleet_silence_minutes` old; otherwise `wait`, printing the minutes remaining, rounded up (D-58).
+4. Whether the request names the current head commit is condition `request` (§8.4).
 
-### 8.3 Door selection (PRD FR-6)
+### 8.3 Door selection (PRD FR-6, D-47)
 
-Changed files are the `filename` of every entry, plus `previous_filename` for renames. In order:
+Changed files are the `filename` of every entry, plus `previous_filename` for renames; a rename counts once toward the limit. In order:
 
-1. more than 3,000 files (the API's limit): no door;
+1. the pull request's `changed_files` is 0, or 3,000 or more (the files API stops at 3,000): no door;
 2. any file matching the floor or `always_outside`: no door, naming the first such file;
 3. every file matching `doors.documentation.include`: documentation door;
 4. otherwise: standard door.
 
-Then apply the mode. `off`: no comment (PRD FR-5). On the fallback path, the standard door and no-door both end with a printed line and no comment (PRD FR-31). In release 1 a standard door set to `on` is evaluated as `shadow`, and the comment says so (PRD FR-27, AC-12).
+Then apply the mode (§8.1). In release 1 a standard door set to `on` is evaluated as `shadow`, and the comment says so (PRD FR-27, AC-12).
 
 ### 8.4 Conditions (PRD FR-10 to FR-12)
 
-Checked in this order; the first failure is the named one, and the comment lists all results.
+Checked in this order; the first failure is the named one, and the comment lists all results. A `rules` refusal (§8.1) comes before all of them.
 
 | #   | Name      | Passes when                                                                                                                                                                              |
 | --- | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1   | `files`   | Door selection assigned a door.                                                                                                                                                          |
 | 2   | `state`   | The pull request is open, not a draft, its base is the default branch, and `mergeable` is `true`. `null` is re-read up to three times, five seconds apart, then fails.                  |
-| 3   | `checks`  | Every check run on the head commit is `completed` with conclusion `success`, `neutral` or `skipped`, and no commit status is `pending`, `failure` or `error`. No checks at all passes.   |
-| 4   | `review`  | No reviewer comment for the head commit says `blocking`. For the standard door, additionally: the newest reviewer comment for the head commit says `clear`.                              |
+| 3   | `checks`  | Every check run on the head commit, over every page, is `completed` with conclusion `success`, `neutral` or `skipped`, and no commit status is `pending`, `failure` or `error`. No checks at all passes. An error reading any page is an `error` answer (D-50). |
+| 4   | `review`  | The newest trusted reviewer comment for the head commit does not say `blocking`. For the standard door it must exist and say `clear` (D-49).                                            |
 | 5   | `hold`    | No merge hold is active (§5.5).                                                                                                                                                          |
-| 6   | `request` | The request is valid for the head commit (§8.2).                                                                                                                                         |
+| 6   | `request` | The request is well formed and its sha is a prefix of the head commit, without regard to case (§5.2). A bare `/merge` fails with the form to use.                                       |
 
-The reviewer's comment is recognised by its marker `<!-- code-review-agent:v1 run=… sha=… -->`, an App author, and its header `## Code review: **clear|blocking**` (research Q7). `review` is listed as its own condition so a refusal can name it; for the documentation door it is the PRD's FR-12 and adds nothing to FR-10's five.
+The reviewer's comment is recognised by its marker `<!-- code-review-agent:v1 run=… sha=… -->`, the author `<reviewer_app>[bot]` (D-51), and its header `## Code review: **clear|blocking**` (research Q7). `review` is listed as its own condition so a refusal can name it; for the documentation door it is the PRD's FR-12 and adds nothing to FR-10's five.
 
 ### 8.5 Merge (PRD FR-18)
 
-`PUT .../merge` with `merge_method=merge` and `sha=<head>`. GitHub rejects the call if the head moved, which closes the gap between reading and merging. On success, delete the head branch when it lives in the same repository. A rejected merge is `not-merged: state` with GitHub's message. A failed branch delete is reported in the comment and does not change the outcome.
+Immediately before the call, re-read the pull request's comments; if another trusted answer to the same request has appeared, end with `nothing` (D-58). Then `PUT .../merge` with `merge_method=merge` and `sha=<head>`. GitHub rejects the call if the head moved, which closes the gap between reading and merging. A call answered "already merged" ends with `nothing` and no comment. On success, delete the head branch when it lives in the same repository. A rejected merge is `not-merged: state` with GitHub's message. A failed branch delete is reported in the comment and does not change the outcome.
 
 ### 8.6 Comment body
 
@@ -290,31 +313,32 @@ The reviewer's comment is recognised by its marker `<!-- code-review-agent:v1 ru
 | files     | pass   |
 | …         | …      |
 
-<shadow only> Score, <door> door: <n> clean since <date>. Bar: 30 clean over 14 days. <met | not met>.
-<if unprotected> Note: the default branch has no server-side protection.
+<shadow only> Score, <door> door: <n> clean since <date> (or: 0 clean). Bar: 30 clean over 14 days. <met | not met>.
+<if protection read returns 403 or 404> Note: no server-side protection found, or not readable with this credential.
 ```
 
 ### 8.7 Shadow score (D-42, PRD FR-24 to FR-26)
 
-Computed on every shadow verdict, per door, from the last 90 days of the repository's comments:
+Computed on every shadow verdict, per door, from comments created in the last 90 days (D-52). Times are UTC.
 
 1. Collect trusted gate comments with outcome `would-merge` for the door. Keep the newest per pull request and commit.
 2. Classify each:
-   - **miss** when the pull request was closed unmerged; or it merged at a different head commit; or it carries `/merge miss`; or a check run on its merge commit concluded `failure` and it carries no `/merge unrelated`;
+   - **miss** when the pull request was closed unmerged; or it merged at a different head commit; or it carries `/merge miss`; or a check run on its merge commit concluded `failure` and it carries no `/merge unrelated`. A deploy that runs as a GitHub Actions workflow on the merge commit is such a check run. A miss is dated when it became known: the close, the merge, the `/merge miss` comment, or the failed run's completion;
    - **clean** when it merged at the verdict's commit and is not a miss;
    - **pending** otherwise (still open).
-3. Order by verdict time. The score is the number of clean verdicts after the newest miss, with the date of the first of them.
-4. The bar is met when the score is 30 or more and that first date is at least 14 days before now.
+3. The score is the number of clean verdicts whose merge came after the newest miss became known, with the date of the first such merge. With no miss, all clean verdicts count.
+4. The bar is met when the score is 30 or more and that first date is at least 14 times 24 hours before now.
 
 Meeting the bar changes no mode (PRD FR-26).
 
-### 8.8 `after-run` (PRD FR-21)
+### 8.8 `after-run` (PRD FR-21, D-58)
 
 1. Find the pull requests for `<sha>`. If none carries a trusted gate comment with outcome `merged`: print "not a gate merge", exit 0.
-2. Otherwise add the `merge-hold` label to the hold issue (reopening it if closed), and comment on the merged pull request with the run URL and the sentence that gate merges are held until the hold is cleared.
-3. It never removes the label and never reverts (PRD FR-22).
+2. If `merge_hold_issue` is `null`, or the issue is not found: print the reason, exit 1.
+3. Add the `merge-hold` label to the hold issue (reopening it if closed). If the merged pull request has no comment starting `<!-- merge-gate-hold:v1 sha=<sha> -->`, post one with the run URL and the sentence that gate merges are held until the hold is cleared.
+4. It never removes the label and never reverts (PRD FR-22).
 
-The command does not check that the run failed; the caller invokes it only for a failed run. Running it twice is harmless.
+The command does not check that the run failed; the caller invokes it only for a failed run. Running it twice adds no second comment.
 
 ### 8.9 `init`
 
@@ -323,7 +347,7 @@ Writes §5.1's content when the file is absent and prints: create and pin the me
 ## 9. Integration Details
 
 - **Fleet.** Two webhook rules: `issue_comment` whose body starts with `/merge ` → `evaluate <pr>`; `workflow_run` completed with conclusion `failure` on the default branch → `after-run <head sha> --run-url <url>`. The job exports the App installation token as `GH_TOKEN` and runs `npx @llipe.com/dev-tasks@<pinned> merge-gate …` (D-34). If the job fails before the CLI can post, the fleet posts an `error` comment in §5.3's form so the fallback can recognise a broken fleet.
-- **Failure handling.** `evaluate` makes no retry except the `mergeable` re-read. A GitHub error after the request was identified produces an `error` comment and exit 1.
+- **Failure handling.** `evaluate` makes no retry except the `mergeable` re-read. Its delay is a function parameter, so tests run the re-read in process without waiting (D-54). A GitHub error after the request was identified produces an `error` comment and exit 1.
 - **No other integration.** No model call, no memo write, no network host other than GitHub through `gh`.
 
 ## 10. User Interface & Client Behavior
@@ -340,18 +364,21 @@ One evaluation makes about 12 API calls plus one page per 100 files and per 100 
 - The floor is code (§5.1).
 - Every `gh` call is an argument vector with no shell (`GhRunner`). Comment bodies go through a temporary file, never inline.
 - No value from a comment is used as a command argument except the request's `<sha>`, which is validated as hexadecimal and only compared.
+- Only the two named Apps and accounts with write permission are trusted (§5.1, §7, D-51).
 - The merge call carries the head `sha`, so the gate cannot merge a commit it did not evaluate.
-- `git-guard` is unchanged. A test proves it does not block `dev-tasks merge-gate …` and still blocks every merge form it blocks today (D-35). Kiro and Copilot limitations are documented in the runbook; parity is issue #369 (D-43).
+- `git-guard` gains one block (D-57): a session's `gh api` call that merges a pull request, `PUT` on `pulls/<n>/merge` or the GraphQL `mergePullRequest` and `enablePullRequestAutoMerge` mutations, when the base is the default branch, resolved and failing closed like `gh pr merge`. A test proves it does not block `dev-tasks merge-gate …`, still blocks every form it blocks today, and now blocks the raw API forms. Kiro and Copilot limitations are documented in the runbook; Kiro parity is issue #369 (D-43).
 
 ## 13. Error Handling & Logging
 
 | Situation                               | Behaviour                                                                 |
 | --------------------------------------- | ------------------------------------------------------------------------- |
-| Rules file absent                       | One line on stdout, no comment, exit 0.                                   |
-| Rules file invalid                      | `not-merged: rules` comment naming the first validation error, exit 0.    |
+| Rules file absent                       | JSON line with `nothing`, no comment, exit 0.                             |
+| Rules file invalid                      | Fleet path: one `not-merged: rules` comment naming the first error. Fallback: printed only. Exit 0. |
 | Hold issue unreadable                   | `hold` fails (fail closed).                                               |
 | `mergeable` stays `null`                | `state` fails with "mergeability unknown".                                |
-| Checks API error                        | `error` comment, exit 1. Never treated as "no checks".                    |
+| Checks API error on any page            | `error` comment, exit 1. Never treated as "no checks".                    |
+| Protection read 403 or 404              | The notice line of §8.6; no outcome changes.                              |
+| Hold issue not found (`after-run`)      | Exit 1 with the reason.                                                   |
 | Merge API rejects                       | `not-merged: state` with GitHub's message.                                |
 | `gh` missing or unauthenticated         | Exit 11, no comment.                                                      |
 
@@ -361,10 +388,11 @@ The command logs each condition's result to stderr. Nothing is written to disk e
 
 Test-first, per `TESTING.md`.
 
-- **Decision layer (unit).** A fixture set under `test/fixtures/merge-gate/cases/`: one JSON file per case holding a snapshot (rules, pull request, files, comments, checks, hold, path, now) and the expected outcome, failed condition and marker. One table-driven test runs them all. The set covers PRD AC-2 to AC-15 and the validation and pattern rules of §5.1. This is the PRD's shared fixture set (AC-17): with one evaluator it pins behaviour across CLI versions instead of comparing two implementations.
+- **Decision layer (unit).** A fixture set under `test/fixtures/merge-gate/cases/`: one JSON file per case holding a snapshot (rules, pull request, files, comments, checks, hold, path, now) and the expected outcome, failed condition and marker. One table-driven test runs them all. The set covers PRD AC-2 to AC-15 and the validation and pattern rules of §5.1. This is the PRD's shared fixture set (AC-17): with one evaluator it pins behaviour across CLI versions, and it pins the fleet and fallback answers to be equal on documentation-door and pre-door cases and the fallback to give `nothing` elsewhere (D-55).
 - **Snapshot layer and CLI (unit, spawned binary).** The `migrate projects` pattern: a fake `gh` on `PATH` with scripted answers; asserts the argument vectors, that the merge call carries `sha`, that nothing is posted when there is no gate, and exit codes.
 - **Security-negative.** A pull request that edits the rules file to `on`; a rename out of `docs/runbooks/`; a rules file that lists `.claude/**` in `include`; a request from `author_association: NONE`; a forged gate comment from a non-write account; a `/merge` with a non-hex argument.
-- **Guard.** `git-guard` allows the gate command and blocks `gh pr merge`, `--admin`, `--auto` and the MCP merge tools as before (PRD AC-16).
+- **Guard.** `git-guard` allows the gate command, blocks `gh pr merge`, `--admin`, `--auto` and the MCP merge tools as before, and blocks the raw API merge forms (PRD AC-16, D-57).
+- **Time.** Clock and retry delay are parameters of the decision and snapshot functions; spawned-CLI tests set comment times relative to the real clock. No environment variable controls either (D-54).
 - **Parity.** The D-21 text appears verbatim in every file listed in §15.2; the lanes statements of §15.3 are present; the runbook is indexed.
 - **Not automatable here.** Path detection with a real App token, and that an App-token merge starts workflows (PRD FR-19). Both are checked once on the first consumer during shadow and recorded in the runbook.
 
@@ -381,7 +409,7 @@ Rollback at any point is one pull request setting a mode to `off`, or closing th
 
 ### 15.2 Rule text (PRD FR-34, D-21)
 
-The D-21 paragraph replaces the rule in: `CLAUDE.md`, `CLAUDE.md.template`, `AGENTS.md`, `AGENTS.md.template`, `.kiro/steering/git-guard-notice.md`, `docs/tech.md`, `docs/system-overview.md`, `docs/workflow-chains.md`. The agent files that say "only the user may merge" about a specific pull request (planner, github-ops, on three platforms) stay as they are: a session still never merges. `AGENTS.md` § Hooks and `README.md` gain a paragraph on the gate. `bundle-manifest.json` lists `.dev-tasks/merge-gate.json` under `consumer_owned_paths`.
+The D-21 paragraph replaces the rule in: `CLAUDE.md`, `CLAUDE.md.template`, `AGENTS.md`, `AGENTS.md.template`, `docs/tech.md`, `docs/system-overview.md`, `docs/workflow-chains.md`, `docs/product.md` (D-56). Copilot reads `AGENTS.md`. `.kiro/steering/git-guard-notice.md` keeps its push rule and gains the D-21 paragraph for merges. The github-ops chore line, on three platforms, reads that only the user may merge, or the merge gate through a door the user has set to `on`. The other agent lines that say "only the user may merge" about a specific pull request (planner, github-ops, on three platforms) stay: a session still never merges. `.claude/hooks/git-guard.sh` gains the raw API block (D-57). `AGENTS.md` § Hooks and `README.md` gain a paragraph on the gate. `bundle-manifest.json` lists `.dev-tasks/merge-gate.json` under `consumer_owned_paths`.
 
 ### 15.3 `parallel-lanes` (PRD FR-35 to FR-37)
 
@@ -390,6 +418,7 @@ The D-21 paragraph replaces the rule in: `CLAUDE.md`, `CLAUDE.md.template`, `AGE
 - `references/coordinator.md`: the "Merged without you" brief section; a refused or no-door pull request stays under "Waiting on you" with the gate's reason; after 30 minutes without an answer danny runs `evaluate` once and never after a refusal; a hold is reported and cleared only on the owner's word or after danny has diagnosed the red run; only the owner posts `/merge miss` and `/merge unrelated`.
 - `references/worker.md`: a worker never posts `/merge` on its own pull request and never runs the gate.
 - `references/shared-state.md`: a `GATE` log kind.
+- `test/unit/parallel-lanes-field-lessons.test.ts` is updated where it pins the old wording (D-56).
 
 ### 15.4 Runbook (PRD FR-38)
 
@@ -405,6 +434,7 @@ The D-21 paragraph replaces the rule in: `CLAUDE.md`, `CLAUDE.md.template`, `AGE
 | The fleet pins an old CLI version after a rule change.                                    | The gate comment's marker version and the CLI version are printed in the JSON line; the runbook lists the check. |
 | The reviewer changes its comment format.                                                  | `review` fails closed: an unrecognised comment is "not reviewed". A fixture holds the current format.         |
 | 90-day score window hides older verdicts.                                                 | The bar needs 14 days; 90 is ample. Stated in the runbook.                                                    |
+| `fleet_app` names the wrong App, so fleet answers are not trusted.                        | The fallback would then act after 30 minutes and a second answer appears. The runbook's first-consumer check compares the fleet's comment author with `fleet_app`. |
 
 ## 17. Open Questions
 
@@ -420,7 +450,7 @@ None.
 | D-32 | No precedent for a consumer-owned configuration file that code reads.                             |
 | D-33 | One evaluator in the dev-tasks CLI, run by the fleet at a pinned version.                         |
 | D-34 | The package is on public npm; the fleet's job needs Node.                                         |
-| D-35 | `git-guard` needs no exception; a test covers FR-33.                                              |
+| D-35 | `git-guard` needs no exception for the gate's CLI; superseded in part by D-57, which adds a block. |
 | D-36 | The path is chosen from the credential, never from a flag.                                        |
 | D-37 | Gate comments carry a hidden marker on the first line.                                            |
 | D-38 | Rules file at `.dev-tasks/merge-gate.json`, written by `init`, consumer-owned.                    |
@@ -429,6 +459,20 @@ None.
 | D-41 | The owner records a miss with `/merge miss` or `/merge unrelated`.                                |
 | D-42 | The shadow score is computed on each evaluation and stored nowhere.                               |
 | D-43 | Kiro guard parity is a separate issue (#369).                                                     |
+| D-45 | The floor applies at any depth; exclusion ignores case, inclusion respects it.                    |
+| D-46 | `**` matches zero or more segments; pattern and key validation rules.                             |
+| D-47 | Zero files, or 3,000 or more, means no door.                                                      |
+| D-48 | Decision order: rules, request and timing, door and mode, conditions. `off` stays silent.         |
+| D-49 | The newest trusted review verdict at the head commit counts.                                      |
+| D-50 | Every page of check runs and statuses is read.                                                    |
+| D-51 | Trusted Apps are named in the rules file; write access is read from the permission endpoint.      |
+| D-52 | A miss resets the score when it becomes known; times in UTC.                                      |
+| D-53 | Any marker version counts as an answer; only `v1` fields are read.                                |
+| D-54 | Fixed condition names and JSON line; no environment clock.                                        |
+| D-55 | Fleet and fallback agree on documentation-door and pre-door cases.                                |
+| D-56 | Rule-text file list, Kiro push rule kept, chore line reworded.                                    |
+| D-57 | `git-guard` blocks the raw merge API call for sessions.                                           |
+| D-58 | Fallback timing, protection notice, `after-run` marker, request form, race re-check.              |
 
 WHAT-phase decisions cited above: D-16, D-18, D-21. D-44 (the request names its commit: `/merge <sha>`) was recorded at approval and refines D-18.
 
