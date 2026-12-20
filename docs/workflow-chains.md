@@ -44,7 +44,7 @@ infra-engineer: discover → plan → per-step approval → apply → verify →
 
 > Invoked conditionally by `developer`, `planner`, or `product-engineer` when a story, issue, or PRD carries a platform write — secrets, deploy, DNS, certificates, IAM policy, or a migration against a shared or cloud project. Never invoked when the scope has no infra work.
 >
-> Each step in the working loop is gated: `infra-engineer` presents one step, waits for per-step approval keyed to the `ChangeId`, backs up state when applicable, applies, verifies, and records (`plan.md`, append-only `commands.sh`, reverse-order `rollback.sh`, `result.md`). It runs no autonomous or batch mode. `[researcher]` is conditional — invoked only for an unfamiliar platform surface. When the loop completes, `infra-engineer` delegates a change-record draft PR to `github-ops` (title prefix `infra:`, body sections citing the `ChangeId`, `infra-change` label) and never self-merges it.
+> Each step in the working loop is gated: `infra-engineer` presents one step, waits for per-step approval keyed to the `ChangeId` (read-only checks may be approved together; every step that modifies or destroys is approved alone), backs up state when applicable, applies, verifies, and records (`plan.md`, append-only `commands.sh`, reverse-order `rollback.sh`, `result.md`). It runs no autonomous mode, and no batch mode for a step that modifies or destroys. `[researcher]` is conditional — invoked only for an unfamiliar platform surface. When the loop completes, `infra-engineer` delegates a change-record draft PR to `github-ops` (title prefix `infra:`, body sections citing the `ChangeId`, `infra-change` label) and never self-merges it.
 
 ## Codebase Research (Standalone)
 

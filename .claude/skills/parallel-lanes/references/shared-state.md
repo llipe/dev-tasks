@@ -28,12 +28,13 @@ danny refreshes the branch from `main` only when the state files need something 
 - Issues: ordered, finished ones ticked: `#142 ✓, #143 ✓, #144 →, #145`.
 - Holds: locks held, or `—`.
 - Below the table: **Queue** (ordered lane candidates, each with why now, inputs, conflicts and readiness) and **Waiting on the owner** (the current digest, in plain language, each line with the tab and the suggested reply).
+- **The registry holds the present only.** A closed lane leaves the table, a started or dropped candidate leaves the queue, an answered line leaves the list; the history is in `log.md`. Other tools read this file, so its shape does not change by habit: three sections, these columns.
 
 **`workstream/lanes/locks.md`** — one line per lock in config `locks`, with holder, since, purpose, and a short history. Default locks: `e2e` (only one lane runs the full E2E suite at a time), `servers` (who owns the shared local app servers, when `ports.strategy` is `shared`), `production-infra` (one infra-engineer session touches production at a time).
 
 **`workstream/lanes/migrations.md`** — the shared local database's ledger as the lanes see it: `| File | Lane | Applied (UTC) | Branch | Note |`. Updated when a lane applies a migration to the shared stack (owner-approved) and when danny renames a ledger row at merge.
 
-**`workstream/lanes/log.md`** — append-only, one line per event: `YYYY-MM-DD HH:MM · <agent>-<lane> · <event>`. Events: decisions danny took alone (question → answer → source), relays, locks granted and released, owner approvals received (quoted), CI routing calls.
+**`workstream/lanes/log.md`** — append-only, one line per event, one format for the life of the file: `YYYY-MM-DDTHH:MMZ · <agent>-<lane> · <KIND>: <event>`. The time is UTC from `date -u`. Kinds: any message type below, plus `DECISION` (danny alone: `DECISION (danny, reversible): question → decision · source`), `OWNER` (an approval received, quoted, with the tab it was given in), `CI` (a routing call), `NUMBER` (a number handed out), `MERGED`, `INCIDENT` and `CORRECTION`. A wrong line is corrected by a later `CORRECTION` line, never edited. Start a new file per quarter (`log-<year>-q<n>.md`) once it passes a few thousand lines; nobody rereads a megabyte.
 
 **`workstream/lanes/handover.md`** — written at a danny handover; deleted by the new danny once rebuilt.
 
@@ -59,10 +60,11 @@ Format, both directions: `[<agent>-<lane>] <TYPE>: <text>`. Name the issue or PR
 | `PROGRESS`  | worker          | A story or sub-task finished, next one started                                                  | Updates the registry                                                                     |
 | `QUESTION`  | worker          | A product or technical doubt                                                                    | Answers from issue → spec → decisions → `CLAUDE.md` → code; else escalates               |
 | `BLOCKED`   | worker          | Cannot proceed                                                                                  | Resolves or escalates, with the lane's independent next step                             |
-| `LOCK`      | worker          | `request <lock> for <purpose>` / `release <lock>`                                               | Grants when free, records                                                                |
+| `LOCK`      | worker          | `request <lock> for <purpose>` / `start <lock>` / `release <lock>`                              | Grants when free with a hard stop in UTC; the clock runs from `start`; records           |
 | `HEADS-UP`  | worker or danny | A change other lanes must know: shared type, contract, fixture, migration merged, rebase needed | Relays to affected lanes                                                                 |
+| `REVIEW`    | danny           | A reviewer's finding the lane must answer: fix it, or say why it is not a defect                | —                                                                                        |
 | `FOLLOW-UP` | worker          | Work found outside the lane's scope                                                             | Files the issue, adds to the queue; the lane does not absorb it                          |
-| `DONE`      | worker          | PR open, every issue covered, roadmap row before → after included                               | Verifies, tells the owner in one line                                                    |
+| `DONE`      | worker          | Draft PR open, every issue covered, verified commit, skipped gates, roadmap row before → after  | Verifies, marks ready, sends the owner the merge request with its evidence line          |
 | `RETRO`     | worker          | 1–3 procedural lessons                                                                          | Stores; promotes repeats                                                                 |
 | `OWNER`     | danny           | A relayed fact ("the owner merged #912") — never a relayed approval                             | —                                                                                        |
 

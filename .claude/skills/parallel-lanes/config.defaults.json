@@ -2,6 +2,7 @@
   "$comment": "Defaults for the parallel-lanes skill. The repository overrides any key in .claude/parallel-lanes.json; absent keys fall back to these.",
   "repo": "<owner>/<repo>",
   "owner_name": "the owner",
+  "owner_pronouns": "they/them",
   "crew": {
     "coordinator": "danny",
     "prep": "rusty",
@@ -41,7 +42,9 @@
       "A 200 is not proof the server is yours: check the listener's working directory before trusting a port.",
       "Fixtures are additive and prefixed with the lane id; never change or delete a seeded row another lane may use.",
       "Integration tests run isolated; only E2E and manual runs touch the shared stack, under the e2e lock.",
-      "Never edit a migration already applied to the shared stack; fix forward with a new file."
+      "Never edit a migration already applied to the shared stack; fix forward with a new file.",
+      "A subagent never stops a process it did not start.",
+      "No pipe in a gate chain: a filter's exit code hides the gate's."
     ]
   },
   "delegated_to_coordinator": [

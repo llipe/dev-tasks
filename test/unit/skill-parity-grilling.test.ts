@@ -835,3 +835,18 @@ describe("test/fixtures/grilling — S-004 scenario fixture (FX-1, FX-3)", () =>
     expect(readme).toContain("vocabulary-conflict.md");
   });
 });
+
+describe("activity-refine validation gate", () => {
+  it.each([".claude", ".github", ".kiro"])(
+    "%s requires explicit user approval before anything moves on",
+    (tree) => {
+      const skill = readFileSync(`${tree}/skills/activity-refine/SKILL.md`, "utf8");
+      const gate = skill.split("## Validation Gate")[1]?.split("## Final Instructions")[0] ?? "";
+      expect(gate).toContain("Do you approve this document as written, or what should change?");
+      expect(gate).toContain("Only an explicit approval passes the gate");
+      expect(gate).toContain("Every change re-opens the gate");
+      expect(gate).toContain("Nothing downstream starts before the gate passes");
+      expect(skill).toContain("**MUST NOT** start any downstream activity or handoff");
+    },
+  );
+});
