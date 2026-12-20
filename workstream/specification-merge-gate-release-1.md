@@ -1,11 +1,12 @@
 # Specification: merge-gate, release 1
 
-> **Status: draft, awaiting review.**
+> **Status: approved by @llipe on 2026-12-20 (v1.1).**
 
 ## Changelog
 
 | Version | Date       | Summary                                                                                              | Author                    |
 | ------- | ---------- | ---------------------------------------------------------------------------------------------------- | ------------------------- |
+| 1.1 | 2026-12-20 | Approved by @llipe as written. The `/merge <sha>` request form is recorded as D-44. | @llipe / product-engineer |
 | 1.0     | 2026-12-20 | Initial draft from the HOW-phase interview. Decisions D-29 to D-43 in `workstream/decisions-merge-gate.md`. | @llipe / product-engineer |
 
 ## 1. Executive Summary
@@ -429,7 +430,7 @@ None.
 | D-42 | The shadow score is computed on each evaluation and stored nowhere.                               |
 | D-43 | Kiro guard parity is a separate issue (#369).                                                     |
 
-WHAT-phase decisions cited above: D-16, D-18, D-21.
+WHAT-phase decisions cited above: D-16, D-18, D-21. D-44 (the request names its commit: `/merge <sha>`) was recorded at approval and refines D-18.
 
 ## Vocabulary
 

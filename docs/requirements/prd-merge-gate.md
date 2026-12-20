@@ -6,6 +6,7 @@
 
 | Version | Date       | Summary                                                                                                                                                                                                              | Author                    |
 | ------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| 1.2     | 2026-12-20 | Specification approved by @llipe. FR-14 and FR-15: the request is `/merge <sha>` and names its commit (D-44, refines D-18). OQ-2 and OQ-3 closed by D-38, D-39 and D-41. No other requirement changed.               | @llipe / product-engineer |
 | 1.1     | 2026-12-19 | Approved by @llipe on 2026-12-19, as written. OQ-1 closed: the standard door's proposed conditions are confirmed (D-28). Vocabulary rows flipped to `existing` after the glossary append (ubiquitous-language v1.5). | @llipe / product-engineer |
 | 1.0     | 2026-12-19 | Initial draft from the WHAT-phase interview. Decisions D-01 to D-27 in `workstream/decisions-merge-gate.md`.                                                                                                         | @llipe / product-engineer |
 
@@ -116,7 +117,7 @@ sequenceDiagram
 
 ### Request and answer
 
-- **FR-14.** The request is a `/merge` comment on the pull request from an account with write access (D-18). The gate never sweeps open pull requests.
+- **FR-14.** The request is a `/merge <sha>` comment, naming the head commit (D-44), on the pull request from an account with write access (D-18). The gate never sweeps open pull requests.
 - **FR-15.** A request covers the head commit at the time of the comment. A push after the comment voids it; a new request is needed (D-18).
 - **FR-16.** The gate answers every request with one pull-request comment: the door, the commit, each condition checked and its result, the outcome (merged, not merged, would merge, would not merge, no door), and whether the fleet or the local fallback answered (D-18, D-23).
 - **FR-17.** When the default branch has no server-side protection, the gate's comment says so in one line. The line is information; it changes no outcome (D-27).
@@ -264,8 +265,8 @@ There is no screen. The only interfaces are the pull-request comment and the bri
 ## Open Questions
 
 - **OQ-1.** Closed at approval (D-28): the standard door's shadow conditions are FR-9 and FR-11 as written. "Inside an approved plan" (D-11) is not a condition.
-- **OQ-2.** The name and location of the rules file and the name of the local command are left to the specification.
-- **OQ-3.** How the owner records "should not have merged" and "red run unrelated" in shadow (FR-24) is left to the specification; the proposal is a comment on the pull request.
+- **OQ-2.** Closed (D-38, D-39): `.dev-tasks/merge-gate.json` and `dev-tasks merge-gate`.
+- **OQ-3.** Closed (D-41): `/merge miss` and `/merge unrelated` comments.
 
 ## Decisions
 
