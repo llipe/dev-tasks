@@ -274,7 +274,7 @@ The snapshot layer and the command (specification §6, §7, §8.1, §8.5, §13).
 - **Unit Tests:** snapshot assembly from recorded API answers, including paging of files and comments.
 - **Integration Tests:** spawned binary against the fake `gh` for every criterion; assert the call log (no merge call in shadow, `sha` present in the merge call, body passed by file).
 - **Manual/UI Testing:** credential-gated, recorded in the runbook (S-009): path detection with a real App token and a real user token on the first consumer.
-- **Edge-Case Matrix:** `gh` missing; 404 on the rules file versus 500; 301 pages of files; head moved between read and merge (409); hold issue 404; protection endpoint 403 and 404.
+- **Edge-Case Matrix:** `gh` missing; 404 on the rules file versus 500; more than 30 pages of files (over 3,000); head moved between read and merge (409); hold issue 404; protection endpoint 403 and 404.
 - **Acceptance-Criteria Mapping:** each criterion to a named scenario of the fake `gh`.
 
 #### Implementation Steps
