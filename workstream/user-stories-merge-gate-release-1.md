@@ -1,11 +1,12 @@
 # User Stories: merge-gate, release 1
 
-> **Status: draft, awaiting review.**
+> **Status: approved by @llipe on 2026-12-20 (v1.1).**
 
 ## Changelog
 
 | Version | Date       | Summary                                                                 | Author                    |
 | ------- | ---------- | ----------------------------------------------------------------------- | ------------------------- |
+| 1.1 | 2026-12-20 | Approved by @llipe as written. | @llipe / product-engineer |
 | 1.0     | 2026-12-20 | Initial stories from `specification-merge-gate-release-1.md` v1.1. | @llipe / product-engineer |
 
 Source documents: `docs/requirements/prd-merge-gate.md` v1.2, `workstream/specification-merge-gate-release-1.md` v1.1, `workstream/decisions-merge-gate.md`. All stories are in `llipe/dev-tasks`. The fleet's work is specified from `workstream/brief-fleet-merge-gate.md` in its own repository.
