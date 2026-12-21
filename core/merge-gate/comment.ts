@@ -224,19 +224,29 @@ const OUTCOME_WORDS: Record<GateCommentOutcome, string> = {
   error: "error",
 };
 
+/** Bidirectional formatting characters: removed, so no text can reorder what a reader sees. */
+const BIDI = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+const ZWSP = "\u200b";
+
 /**
  * One line of untrusted text, safe inside Markdown and a table cell: line
- * breaks and other control characters become spaces; HTML and Markdown
- * characters are escaped; `@` cannot start a mention.
+ * breaks and other C0 and C1 control characters become spaces;
+ * bidirectional controls are removed; HTML and Markdown characters are
+ * escaped; and a zero-width space after every `@` and `#`, and inside `GH-`,
+ * keeps GitHub from turning a name or a number into a mention or a
+ * cross-reference (`@name`, `owner/repo#N`, `#N`, `GH-N`). An HTML entity
+ * such as `&#64;` is not enough: GitHub decodes it before linking.
  */
 export function escapeInline(text: string): string {
   return text
-    .replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, " ")
+    .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, " ")
+    .replace(BIDI, "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
-    .replace(/@/g, "&#64;")
-    .replace(/([\\`*_[\]|])/g, "\\$1");
+    .replace(/([\\`*_[\]|])/g, "\\$1")
+    .replace(/[@#]/g, `$&${ZWSP}`)
+    .replace(/(G)(H-)/gi, `$1${ZWSP}$2`);
 }
 
 export const PROTECTION_NOTICE =

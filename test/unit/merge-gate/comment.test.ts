@@ -103,7 +103,7 @@ describe("render golden (MU-30, MU-35; §5.3, §8.6)", () => {
         "| state | pass: open, ready and mergeable into main |",
         "| checks | **fail**: check test concluded failure |",
         "| review | pass: no reviewer verdict at 4f9c2e7 |",
-        "| hold | pass: no hold on issue #7 |",
+        "| hold | pass: no hold on issue #\u200b7 |",
         "| request | pass: the request names the head commit 4f9c2e7 |",
         "",
         "Note: no server-side protection found, or not readable with this credential.",
@@ -368,6 +368,51 @@ describe("injection (MU-37, security-negative)", () => {
       expect(row.replace(/\\\|/g, "").split("|").length, row).toBe(4);
     }
     expect(body).not.toMatch(/(^|[^\w&#])@llipe/);
+  });
+});
+
+describe("no mention, no cross-reference, no control character (S-004 hardening)", () => {
+  const render = (detail: string) =>
+    renderGateComment(
+      input({
+        failed: "checks",
+        detail,
+        conditions: [{ name: "checks", pass: false, detail }],
+      }),
+    );
+  const visible = (body: string) => body.split("\n").slice(1).join("\n");
+
+  it.each([
+    ["@llipe please look", /@[A-Za-z0-9]/],
+    ["@org/team", /@[A-Za-z0-9]/],
+    ["see #12", /#\d/],
+    ["see llipe/dev-tasks#375", /#\d/],
+    ["see GH-12 and gh-13", /GH-\d/i],
+  ])("%j renders without a live reference", (detail, live) => {
+    const body = visible(render(detail));
+    expect(body).not.toMatch(live);
+    expect(body).not.toContain("&#64;");
+  });
+
+  it("a mention is broken by a zero-width space, which GitHub does not link", () => {
+    expect(render("check @llipe")).toContain("@\u200bllipe");
+    expect(render("issue #7")).toContain("#\u200b7");
+  });
+
+  it.each([
+    ["bidirectional override", "a\u202eb"],
+    ["bidirectional isolate", "a\u2066b\u2069"],
+    ["left-to-right and right-to-left marks", "a\u200eb\u200f"],
+    ["Arabic letter mark", "a\u061cb"],
+    ["C1 next line", "a\u0085b"],
+    ["C1 control", "a\u009bb"],
+    ["C0 escape", "a\u001bb"],
+  ])("%s is removed from the comment", (_n, detail) => {
+    const body = render(detail);
+    expect(body).not.toMatch(
+      /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069\u061c]/,
+    );
+    expect(parseGateComment(body)).toMatchObject({ known: true });
   });
 });
 
