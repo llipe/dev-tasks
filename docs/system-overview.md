@@ -41,20 +41,21 @@ Layering is one-directional: `bin/` → `core/`.
 
 ### Binary
 
-| Binary      | Entry point        | Responsibility                                                                             | Stability |
-| ----------- | ------------------ | ------------------------------------------------------------------------------------------ | --------- |
-| `dev-tasks` | `bin/dev-tasks.ts` | Bootstrap/distribution: `install`, `update`, `status`, `pin`, `unpin`, `doctor`, `migrate` | Stable    |
+| Binary      | Entry point        | Responsibility                                                                                                                                       | Stability |
+| ----------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| `dev-tasks` | `bin/dev-tasks.ts` | Bootstrap/distribution: `install`, `update`, `status`, `pin`, `unpin`, `doctor`, `migrate`; the merge gate: `merge-gate init`, `merge-gate evaluate` | Stable    |
 
 `bin/parse-args.ts` is the argument parser, and `core/exit-codes.ts` is the exit-code contract; both are dedicated to this one binary.
 
 ### `core/` modules
 
-| Module                  | Responsibility                                                                                                                                                                                    |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `core/distribution`     | Install, update with conflict detection, status, pin/unpin, doctor, legacy migration, backup, SHA-256 hashing, install manifest, profile→path mapping, pinned-version fetch from the npm registry |
-| `core/migrate-projects` | Projects-tracking migration: read repository state, generate reviewable plan, run approved plan batches, record write states, and resume from interruption                                        |
-| `core/reconcile.ts`     | Generic three-way hash reconciliation (local / origin / package) that decides install, skip, overwrite, or conflict for a single managed file. Used by `core/distribution/update.ts`.             |
-| `core/exit-codes.ts`    | Process exit-code contract for the `dev-tasks` binary                                                                                                                                             |
+| Module                  | Responsibility                                                                                                                                                                                                                                                                                                                                     |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `core/distribution`     | Install, update with conflict detection, status, pin/unpin, doctor, legacy migration, backup, SHA-256 hashing, install manifest, profile→path mapping, pinned-version fetch from the npm registry                                                                                                                                                  |
+| `core/migrate-projects` | Projects-tracking migration: read repository state, generate reviewable plan, run approved plan batches, record write states, and resume from interruption                                                                                                                                                                                         |
+| `core/merge-gate`       | The merge gate: the rules file and `init`; a pure decision layer (door selection, the six conditions, request selection, path rules, the gate comment) over a pull-request snapshot; and the snapshot layer (`github.ts`) and `evaluate`, which read GitHub through `gh api`, answer with one marked comment, and merge through a door set to `on` |
+| `core/reconcile.ts`     | Generic three-way hash reconciliation (local / origin / package) that decides install, skip, overwrite, or conflict for a single managed file. Used by `core/distribution/update.ts`.                                                                                                                                                              |
+| `core/exit-codes.ts`    | Process exit-code contract for the `dev-tasks` binary                                                                                                                                                                                                                                                                                              |
 
 ### Harness content
 
