@@ -8,7 +8,8 @@
  * the body of §8.6 follows. Every text that comes from the pull request (a
  * file name in a detail, GitHub's message) is escaped onto one line, so a
  * hostile file name can neither add a second marker nor a table row nor a
- * live mention.
+ * live mention. The gate's own text (the hold condition's detail, with the
+ * hold issue's `#N`) is put on one line but not escaped, so it stays a link.
  *
  * Reading back (D-53, D-67): any first line that starts `<!-- merge-gate:v<N>`
  * answers the request its `request=` names. Only a `v1` marker's fields are
@@ -249,6 +250,28 @@ export function escapeInline(text: string): string {
     .replace(/(G)(H-)/gi, `$1${ZWSP}$2`);
 }
 
+/**
+ * The conditions whose detail is the gate's own text only: fixed words and
+ * the hold issue's number from the rules file (`conditions.ts`, `hold`).
+ * Their `#N` is not escaped, so it stays a link to the hold issue; the
+ * text is still put on one line with its Markdown neutralised. Every other detail may quote a file name, a check
+ * name, a branch or GitHub's message, and is escaped (S-004 review).
+ */
+const OWN_TEXT_CONDITIONS: ReadonlySet<ConditionName> = new Set(["hold"]);
+
+/**
+ * The gate's own text on one line. The structural escapes of `escapeInline`
+ * still apply, since they change nothing a reader sees in the gate's real
+ * text and keep a table row a row; only `#` is left alone, so the hold
+ * issue's `#N` stays a link.
+ */
+function ownInline(text: string): string {
+  return escapeInline(text).replace(new RegExp(`#${ZWSP}`, "g"), "#");
+}
+
+const detailText = (name: ConditionName | null, text: string) =>
+  name !== null && OWN_TEXT_CONDITIONS.has(name) ? ownInline(text) : escapeInline(text);
+
 export const PROTECTION_NOTICE =
   "Note: no server-side protection found, or not readable with this credential.";
 export const FORCED_SHADOW_NOTICE =
@@ -268,13 +291,16 @@ export function renderGateComment(input: GateCommentInput): string {
     renderMarker(m),
     `**Merge gate: ${words}** · ${door} · \`${m.sha.slice(0, 7)}\` · ${path}`,
     "",
-    escapeInline(input.detail),
+    // The headline detail is `<failed>: <that condition's detail>` (decide.ts).
+    detailText(input.failed, input.detail),
   ];
   if (input.forced_shadow) lines.push("", FORCED_SHADOW_NOTICE);
   if (input.conditions.length > 0) {
     lines.push("", "| Condition | Result |", "| --------- | ------ |");
     for (const c of input.conditions) {
-      lines.push(`| ${c.name} | ${c.pass ? "pass" : "**fail**"}: ${escapeInline(c.detail)} |`);
+      lines.push(
+        `| ${c.name} | ${c.pass ? "pass" : "**fail**"}: ${detailText(c.name, c.detail)} |`,
+      );
     }
   }
   const shadow = m.outcome === "would-merge" || m.outcome === "would-not-merge";

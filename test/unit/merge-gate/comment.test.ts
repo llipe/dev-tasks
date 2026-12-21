@@ -103,7 +103,7 @@ describe("render golden (MU-30, MU-35; §5.3, §8.6)", () => {
         "| state | pass: open, ready and mergeable into main |",
         "| checks | **fail**: check test concluded failure |",
         "| review | pass: no reviewer verdict at 4f9c2e7 |",
-        "| hold | pass: no hold on issue #\u200b7 |",
+        "| hold | pass: no hold on issue #7 |",
         "| request | pass: the request names the head commit 4f9c2e7 |",
         "",
         "Note: no server-side protection found, or not readable with this credential.",
@@ -564,5 +564,50 @@ describe("gateCommentFor: the comment a gate decision posts", () => {
     const d = gate({ path: "fallback", now: "2026-12-20T11:40:00Z" });
     expect(d.outcome).toBe("wait");
     expect(() => gateCommentFor(d, "merged", { protection_notice: false })).toThrow();
+  });
+});
+
+describe("the gate's own text (S-005 AC-8, S-004 review)", () => {
+  const hold = (detail: string) =>
+    renderGateComment(
+      input({
+        failed: "hold",
+        detail: `hold: ${detail}`,
+        conditions: [{ name: "hold", pass: false, detail }],
+      }),
+    );
+
+  it("the hold issue's #N is not escaped, in the detail or the table", () => {
+    const body = hold("merge-hold issue #7 is open with the label merge-hold");
+    expect(body).toContain("\nhold: merge-hold issue #7 is open with the label merge-hold\n");
+    expect(body).toContain(
+      "| hold | **fail**: merge-hold issue #7 is open with the label merge-hold |",
+    );
+    expect(body).not.toContain("\u200b");
+  });
+
+  it("own text still loses line breaks, controls, table pipes and mentions", () => {
+    const body = hold("merge-hold issue #7\n| forged | row | @llipe <!-- x -->\u202e");
+    expect(body.split("\n").filter((l) => l.startsWith("| forged"))).toEqual([]);
+    expect(body).not.toMatch(/\u202e/);
+    expect(body).toContain("@\u200bllipe");
+    expect(body.split("\n").filter((l) => l.includes("<!--")).length).toBe(1);
+    expect(body).toContain("issue #7 \\| forged");
+  });
+
+  it("every other condition's detail, and a detail named by another condition, is escaped", () => {
+    const body = renderGateComment(
+      input({
+        failed: "checks",
+        detail: "checks: check see #7 concluded failure",
+        conditions: [
+          { name: "checks", pass: false, detail: "check see #7 concluded failure" },
+          { name: "hold", pass: true, detail: "no hold on issue #7" },
+        ],
+      }),
+    );
+    expect(body).toContain("checks: check see #\u200b7 concluded failure");
+    expect(body).toContain("| checks | **fail**: check see #\u200b7 concluded failure |");
+    expect(body).toContain("| hold | pass: no hold on issue #7 |");
   });
 });
