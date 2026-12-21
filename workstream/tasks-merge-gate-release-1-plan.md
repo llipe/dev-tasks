@@ -77,7 +77,7 @@ Test-first: in every story the tests of a step are written before its code.
   - [x] 1.16 Run quality gates: `pnpm run validate` and `pnpm run audit`; add the `CHANGELOG.md` entry under `[Unreleased]`
   - [x] 1.17 Run the completion gate: `qa-engineer` records `coverage_gate`, then the `verifier` audit
 
-- [ ] 2.0 Implement Story S-002: Door selection and conditions (#373)
+- [x] 2.0 Implement Story S-002: Door selection and conditions (#373)
 
   - [x] 2.1 Define the snapshot and decision types
   - [x] 2.2 Write the fixture cases and the table-driven test
@@ -111,7 +111,7 @@ Test-first: in every story the tests of a step are written before its code.
     - AC-11 (`would-not-merge` in shadow, `not-merged` in on): FX-20, FX-21, FX-22b, FX-58, FX-59b; outcome invariant over every case
     - AC-12 (every result listed, first failure named): FX-57, FX-58, FX-58b; order invariant over every case (MU-44)
   - [x] 2.20 Run quality gates: `pnpm run validate` and `pnpm run audit`; add the `CHANGELOG.md` entry under `[Unreleased]`
-  - [ ] 2.21 Run the completion gate: `qa-engineer` records `coverage_gate`, then the `verifier` audit
+  - [x] 2.21 Run the completion gate: `qa-engineer` records `coverage_gate`, then the `verifier` audit
 
 - [ ] 3.0 Implement Story S-003: Request, gate comment and path rules (#374)
 
