@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * dev-tasks CLI — bootstrap binary.
- * Commands: install, update, status, pin, unpin, doctor, migrate
+ * Commands: install, update, status, pin, unpin, doctor, migrate, merge-gate
  */
 
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -9,8 +9,10 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
   parseArgs,
+  parseMergeGateArgs,
   parseMigrateProjectsArgs,
   validateGlobalArgs,
+  MERGE_GATE_USAGE,
   MIGRATE_PROJECTS_USAGE,
 } from "./parse-args.js";
 import { ExitCode } from "#core/exit-codes.js";
@@ -36,8 +38,18 @@ import {
   runMigrationApply,
   runMigrationPlan,
 } from "#core/migrate-projects/index.js";
+import { formatMergeGateInit, initMergeGate } from "#core/merge-gate/init.js";
 
-const COMMANDS = ["install", "update", "status", "pin", "unpin", "doctor", "migrate"] as const;
+const COMMANDS = [
+  "install",
+  "update",
+  "status",
+  "pin",
+  "unpin",
+  "doctor",
+  "migrate",
+  "merge-gate",
+] as const;
 
 function getVersion(): string {
   // Walk up from bin/ (source) or dist/bin/ (compiled) to find package.json
@@ -100,6 +112,7 @@ Commands:
   unpin      Remove the version pin
   doctor     Check environment prerequisites
   migrate    Migrate from legacy dev-tasks.sh installation
+  merge-gate Set up the merge gate (init writes its rules file)
 
 Sub-commands:
   migrate docs   Report the foundation-document rename
@@ -114,6 +127,10 @@ Sub-commands:
                  Run an approved plan (\`Approved: yes\`): batches 1 to 6 in
                  order, each write's state recorded in the plan file, so a
                  re-run resumes. Never runs the Project batch.
+  merge-gate init
+                 Write .dev-tasks/merge-gate.json with every door off if it
+                 is absent, and print the remaining setup steps. Never
+                 overwrites the file; makes no GitHub call.
 
 Options:
   --profile <p>  Platform profile: copilot, claude, kiro, both, all (default: all)
@@ -378,6 +395,11 @@ async function main(): Promise<void> {
       break;
     }
 
+    case "merge-gate": {
+      mergeGate(args, targetDir);
+      break;
+    }
+
     case "migrate": {
       // `migrate docs` is the foundation-document rename (FR-45). The
       // bare `migrate` below is the legacy shell-install migration and
@@ -464,6 +486,25 @@ async function main(): Promise<void> {
       break;
     }
   }
+}
+
+/**
+ * `merge-gate` (specification §6). `init` writes the rules file when it is
+ * absent and says so when it exists: exit 0 either way, 2 for bad usage.
+ * An existing file that does not parse is named on stderr, never replaced.
+ */
+function mergeGate(args: ReturnType<typeof parseArgs>, targetDir: string): void {
+  const parsed = parseMergeGateArgs(args);
+  if (!parsed.ok) {
+    process.stderr.write(`merge-gate: ${parsed.error}\n${MERGE_GATE_USAGE}\n`);
+    process.exit(ExitCode.InvalidUsage);
+  }
+  const result = initMergeGate(targetDir);
+  process.stdout.write(formatMergeGateInit(result) + "\n");
+  if (!result.created && result.problem !== null) {
+    process.stderr.write(`merge-gate init: the existing file is invalid: ${result.problem}\n`);
+  }
+  process.exit(ExitCode.Success);
 }
 
 /**

@@ -130,11 +130,13 @@ const MIGRATE_PROJECTS_FLAGS = ["--plan", "--apply", "--repo", "--out", "--plan-
  * The checks every command shares: an unknown flag, a value flag with no
  * value, or a `migrate projects` flag without the `projects` sub-verb is an
  * error message for `InvalidUsage` (2); `null` when the arguments are clean.
- * `migrate projects` is left to `parseMigrateProjectsArgs`, which reports
- * the same errors with its own usage line.
+ * `migrate projects` and `merge-gate` are left to `parseMigrateProjectsArgs`
+ * and `parseMergeGateArgs`, which report the same errors with their own
+ * usage line.
  */
 export function validateGlobalArgs(args: ParsedArgs): string | null {
   if (args.command === "migrate" && args.positional[0] === "projects") return null;
+  if (args.command === "merge-gate") return null;
   if (args.unknownFlags.length > 0) return `unknown flag ${args.unknownFlags[0]}`;
   if (args.missingValues.length > 0) return `${args.missingValues[0]} needs a value`;
   const foreign = args.seenFlags.find((f) => MIGRATE_PROJECTS_FLAGS.includes(f));
@@ -203,4 +205,37 @@ export function parseMigrateProjectsArgs(args: ParsedArgs): MigrateProjectsArgs 
     out: args.flags.out ?? DEFAULT_PLAN_FILE,
     json: args.flags.json,
   };
+}
+
+export type MergeGateArgs = { ok: true; verb: "init" } | { ok: false; error: string };
+
+export const MERGE_GATE_USAGE = "Usage: dev-tasks merge-gate init";
+
+/** The `merge-gate` verbs this release ships; S-004 and S-006 add `evaluate` and `after-run`. */
+const MERGE_GATE_VERBS = ["init"] as const;
+
+/**
+ * Validate `merge-gate` arguments (specification §6): a known verb, no
+ * unknown flag, no flag the verb does not take, and no stray argument. Any
+ * violation is `InvalidUsage` (2) for the caller, before any work.
+ */
+export function parseMergeGateArgs(args: ParsedArgs): MergeGateArgs {
+  if (args.unknownFlags.length > 0)
+    return { ok: false, error: `unknown flag ${args.unknownFlags[0]}` };
+  if (args.missingValues.length > 0) {
+    return { ok: false, error: `${args.missingValues[0]} needs a value` };
+  }
+  const verb = args.positional[0];
+  if (verb === undefined) return { ok: false, error: "give a verb: merge-gate init" };
+  if (!(MERGE_GATE_VERBS as readonly string[]).includes(verb)) {
+    return { ok: false, error: `unknown verb ${verb}` };
+  }
+  // `init` takes no flag (specification §6).
+  if (args.seenFlags.length > 0) {
+    return { ok: false, error: `${args.seenFlags[0]} does not apply to merge-gate ${verb}` };
+  }
+  if (args.positional.length > 1) {
+    return { ok: false, error: `unexpected argument ${args.positional[1]}` };
+  }
+  return { ok: true, verb: "init" };
 }
