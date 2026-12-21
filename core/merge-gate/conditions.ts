@@ -1,6 +1,6 @@
 /**
  * The six door conditions (specification §8.4, PRD FR-10 to FR-12; D-15,
- * D-28, D-40, D-49, D-50, D-51). Pure: each reads the snapshot and the rules
+ * D-28, D-40, D-49, D-50, D-51, D-60). Pure: each reads the snapshot and the rules
  * and returns pass or fail with a short detail. All six are always evaluated
  * so a refusal can list every result; the first failure in `CONDITION_ORDER`
  * is the one named.
@@ -75,17 +75,20 @@ function checks(snapshot: Snapshot): ConditionResult {
   return pass("checks", `${runs.length} check runs and ${statuses.length} statuses green`);
 }
 
-export type ReviewVerdict = "clear" | "blocking";
+/** `unrecognised`: a marked comment from the reviewer App whose header is not recognised (D-60). */
+export type ReviewVerdict = "clear" | "blocking" | "unrecognised";
 
 const REVIEW_MARKER =
   /^<!-- code-review-agent:v1 run=\S+ sha=([0-9a-fA-F]{64}|[0-9a-fA-F]{40}) -->$/;
 const REVIEW_HEADER = /^## Code review: \*\*(clear|blocking)\*\*(?: · .*)?$/;
 
 /**
- * The verdict a comment carries, when it is a recognised reviewer comment
- * (§8.4, CT-8): its first line is the marker, its author is
- * `<reviewer_app>[bot]` (D-51), and a line is the header. Anything else is
- * not a verdict, which for the standard door means not reviewed.
+ * The verdict a comment carries, when it is a reviewer comment (§8.4, CT-8):
+ * its author is `<reviewer_app>[bot]` (D-51) and its first line is the
+ * marker. A line that is the header gives `clear` or `blocking`; without one
+ * the comment is still a verdict, `unrecognised`, which fails `review` on
+ * every door (D-60). Anything else is not a verdict, which for the standard
+ * door means not reviewed.
  */
 export function reviewerVerdict(
   comment: IssueComment,
@@ -95,12 +98,12 @@ export function reviewerVerdict(
   const lines = comment.body.split(/\r?\n/);
   const marker = REVIEW_MARKER.exec(lines[0]);
   if (marker === null) return null;
+  const sha = marker[1].toLowerCase();
   for (const line of lines.slice(1)) {
     const header = REVIEW_HEADER.exec(line.trimEnd());
-    if (header !== null)
-      return { sha: marker[1].toLowerCase(), verdict: header[1] as ReviewVerdict };
+    if (header !== null) return { sha, verdict: header[1] as ReviewVerdict };
   }
-  return null;
+  return { sha, verdict: "unrecognised" };
 }
 
 /** Newest first: by creation time, then by id for comments created in the same second. */
@@ -126,6 +129,12 @@ function review(
       : pass("review", `no reviewer verdict ${at}`);
   }
   const verdict = newest.verdict!.verdict;
+  if (verdict === "unrecognised") {
+    return fail(
+      "review",
+      `the newest reviewer comment ${at} has a header that is not recognised (comment ${newest.comment.id})`,
+    );
+  }
   if (verdict === "blocking") {
     return fail(
       "review",

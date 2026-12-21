@@ -353,6 +353,24 @@ describe("review trust negatives (D-49, D-51)", () => {
     expect(decideWith(s).failed).toBeNull();
   });
 
+  it.each([
+    ["**Blocking**", "## Code review: **Blocking** · `4f9c2e7`"],
+    ["a suffix", "## Code review: **clear**ish"],
+    ["no header", "Review in progress"],
+  ])(
+    "D-60: a trusted marked comment at head with %s fails review on the documentation door",
+    (_n, header) => {
+      const s = snapshotOf();
+      s.comments = [verdictComment(1, "clear", { header })];
+      expect(decideWith(s)).toMatchObject({
+        outcome: "not-merged",
+        door: "documentation",
+        failed: "review",
+      });
+      expect(reviewerVerdict(s.comments[0], "code-review-agent")?.verdict).toBe("unrecognised");
+    },
+  );
+
   it("a marker sha in upper case still names the head commit", () => {
     const v = reviewerVerdict(
       verdictComment(1, "clear", { sha: HEAD.toUpperCase() }),

@@ -22,6 +22,10 @@
  * - AC-6 (no checks passes): FX-40, FX-40b, FX-41
  * - AC-7 (standard door review needs the newest trusted verdict `clear` at head):
  *   FX-23, FX-24, FX-25, FX-25b-d, FX-45, FX-45b, FX-46, FX-47, FX-48, FX-48b, FX-49, FX-50
+ *
+ * Hardening of S-003 AC-13 in these modules: D-60 (a marked reviewer comment with an
+ * unrecognised header fails `review` on every door) FX-48, FX-48c-g; D-62 (distinct file
+ * names against `changed_files`) FX-14b, FX-14d-f; D-63 is MU-19 in `rules.test.ts`.
  * - AC-8 (hold active when null, unreadable, or open and labelled): FX-51 to FX-56
  * - AC-9 (standard `on` evaluated as `shadow`, flagged): FX-22, FX-22b
  * - AC-10 (`off` gives `nothing`, a stale request included; `no-door` only when a door is not off):

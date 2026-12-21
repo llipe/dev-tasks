@@ -1,7 +1,9 @@
 {
-  "name": "FX-48: an App comment with header **approved** is not a verdict",
+  "name": "FX-48: an App comment with header **approved** is a verdict that fails review (D-60)",
   "covers": [
-    "S-002/AC-7"
+    "S-002/AC-7",
+    "S-003/AC-13",
+    "D-60"
   ],
   "snapshot": {
     "files": [
@@ -26,6 +28,7 @@
   "expected": {
     "outcome": "would-not-merge",
     "door": "standard",
-    "failed": "review"
+    "failed": "review",
+    "detail": "not recognised"
   }
 }
