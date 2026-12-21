@@ -1,14 +1,15 @@
 # PRD: merge-gate — a deterministic gate that merges two-way-door pull requests without the owner
 
-> **Status: approved by @llipe on 2026-12-19 (v1.1).**
+> **Status: v1.3 approved by @llipe on 2026-12-21.** v1.1 was approved on 2026-12-19; v1.2 was recorded with the specification's approval on 2026-12-20.
 
 ## Changelog
 
-| Version | Date       | Summary                                                                                                                                                                                                              | Author                    |
-| ------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
-| 1.2     | 2026-12-20 | Specification approved by @llipe. FR-14 and FR-15: the request is `/merge <sha>` and names its commit (D-44, refines D-18). OQ-2 and OQ-3 closed by D-38, D-39 and D-41. No other requirement changed.               | @llipe / product-engineer |
-| 1.1     | 2026-12-19 | Approved by @llipe on 2026-12-19, as written. OQ-1 closed: the standard door's proposed conditions are confirmed (D-28). Vocabulary rows flipped to `existing` after the glossary append (ubiquitous-language v1.5). | @llipe / product-engineer |
-| 1.0     | 2026-12-19 | Initial draft from the WHAT-phase interview. Decisions D-01 to D-27 in `workstream/decisions-merge-gate.md`.                                                                                                         | @llipe / product-engineer |
+| Version | Date       | Summary                                                                                                                                                                                                                                                                                          | Author                    |
+| ------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------- |
+| 1.3     | 2026-12-20 | After the verifier's Design Mode findings: FR-33 and AC-16, `git-guard` also blocks a session's raw API merge (D-57, supersedes D-35 in part); AC-17, fleet and fallback agree on documentation-door and pre-door cases (D-55); FR-12 confirmed as the newest verdict (D-49). Awaiting approval. | @llipe / product-engineer |
+| 1.2     | 2026-12-20 | Specification approved by @llipe. FR-14 and FR-15: the request is `/merge <sha>` and names its commit (D-44, refines D-18). OQ-2 and OQ-3 closed by D-38, D-39 and D-41. No other requirement changed.                                                                                           | @llipe / product-engineer |
+| 1.1     | 2026-12-19 | Approved by @llipe on 2026-12-19, as written. OQ-1 closed: the standard door's proposed conditions are confirmed (D-28). Vocabulary rows flipped to `existing` after the glossary append (ubiquitous-language v1.5).                                                                             | @llipe / product-engineer |
+| 1.0     | 2026-12-19 | Initial draft from the WHAT-phase interview. Decisions D-01 to D-27 in `workstream/decisions-merge-gate.md`.                                                                                                                                                                                     | @llipe / product-engineer |
 
 ## Executive Summary
 
@@ -112,7 +113,7 @@ sequenceDiagram
   4. no merge hold is active;
   5. the pull request was requested for merge by name, for this commit.
 - **FR-11.** The standard door uses conditions 2 to 5 and adds one: the fleet reviewer's verdict at the head commit is `clear`. A pull request the reviewer did not review does not pass (D-07, D-08).
-- **FR-12.** A pull request whose latest review verdict at the head commit is `blocking` is never merged through any door (D-05).
+- **FR-12.** A pull request whose latest review verdict at the head commit is `blocking` is never merged through any door (D-05, D-49).
 - **FR-13.** The gate does not judge the content of a change (D-15).
 
 ### Request and answer
@@ -145,7 +146,7 @@ sequenceDiagram
 - **FR-30.** The command never acts after the fleet answered "not merged" or "would not merge" for that commit (D-22).
 - **FR-31.** The command covers the documentation door only. For any other pull request it reports "no door for the local fallback" and does nothing (D-02).
 - **FR-32.** The command posts the same comment as the fleet, marked "local fallback" with the reason it acted (D-22).
-- **FR-33.** `git-guard` allows this one command to merge into the default branch and keeps every other block it has today (D-22).
+- **FR-33.** `git-guard` allows the gate's own command, keeps every block it has today, and also blocks a session's raw API merge of a pull request into the default branch (D-22, D-57).
 
 ### Rules for sessions and the coordinator
 
@@ -167,7 +168,7 @@ sequenceDiagram
 - **BR-2.** The gate never widens its own authority: it does not edit the rules file, change a mode, or clear a hold (D-12, D-19).
 - **BR-3.** One file outside a door sends the whole pull request to the owner. The gate never merges part of a pull request (D-15).
 - **BR-4.** Infrastructure and release steps are not a door. They stay with the owner, one step at a time for anything that modifies or destroys (D-04).
-- **BR-5.** The fleet and the local command give the same answer for the same pull request, commit and rules.
+- **BR-5.** The fleet and the local command give the same answer for the same pull request, commit and rules, in every case the local command covers (D-55).
 - **BR-6.** A door is switched on by the owner only. Meeting an exit bar is evidence, not a switch (D-20).
 
 ## Data Requirements
@@ -221,8 +222,8 @@ There is no screen. The only interfaces are the pull-request comment and the bri
 - **AC-13.** After a gate merge, a failed default-branch run sets the merge-hold label and adds a comment on the merged pull request; the next `/merge` is refused for the hold; no revert pull request exists (FR-21).
 - **AC-14.** The local command, run 10 minutes after an unanswered `/merge`, does nothing and says how long remains; run after 30 minutes, it evaluates and posts a comment marked "local fallback" (FR-29, FR-32).
 - **AC-15.** The local command does nothing when the fleet answered "not merged" for the same commit, and nothing for a standard-door pull request (FR-30, FR-31).
-- **AC-16.** `git-guard` still blocks `gh pr merge` and the MCP merge tools into the default branch from a session, and allows the fallback command (FR-33).
-- **AC-17.** For one fixture set of pull requests, the fleet and the local command produce the same outcome and the same failed condition for each (BR-5).
+- **AC-16.** `git-guard` still blocks `gh pr merge` and the MCP merge tools into the default branch from a session, now also blocks a session's `gh api` merge of a pull request into the default branch, and allows the gate's command (FR-33, D-57).
+- **AC-17.** For one fixture set of pull requests, the fleet and the local command produce the same outcome and the same failed condition for every documentation-door case and every case decided before the door; for standard-door and no-door cases the local command posts nothing (BR-5, FR-31, D-55).
 - **AC-18.** The reworded rule appears verbatim wherever the old rule appeared, on all three platforms and in the templates; the parity tests cover it (FR-34).
 - **AC-19.** The coordinator's brief shows "Merged without you" only when a gate merge happened since the last brief (FR-36).
 
