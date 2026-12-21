@@ -1,11 +1,12 @@
 # User Stories: merge-gate, release 1
 
-> **Status: v1.3, amended during implementation with D-59 to D-64 (2026-12-21).** v1.2 was approved by @llipe on 2026-12-21; v1.1 on 2026-12-20.
+> **Status: v1.4, amended during implementation with D-59 to D-69 (2026-12-21).** v1.2 was approved by @llipe on 2026-12-21; v1.1 on 2026-12-20.
 
 ## Changelog
 
 | Version | Date       | Summary                                                                 | Author                    |
 | ------- | ---------- | ----------------------------------------------------------------------- | ------------------------- |
+| 1.4 | 2026-12-21 | D-65 to D-69 from the S-003 audit: S-004 carries the hardening (rules-refusal dedupe, fallback refusal on `fleet_app: null`, tolerant marker read, case-insensitive keyword, `gateCommentFor` and escaping fixes); S-004, S-008 and S-009 state that requests and fallback runs use a user token. | @llipe / planner |
 | 1.3 | 2026-12-21 | D-59 to D-64 from the S-001 and S-002 audits: S-002 note on condition order; S-003 gains three hardening criteria (reviewer header, distinct files, empty-segment patterns) and a message fix; S-004 reads the combined status endpoint; S-009 asks for the consumer's deploy-script patterns. | @llipe / planner |
 | 1.2 | 2026-12-20 | Acceptance criteria revised for D-45 to D-58 (verifier Design Mode findings), against specification v1.2: S-001 to S-008. S-009 unchanged except the trusted-App check. | @llipe / product-engineer |
 | 1.1 | 2026-12-20 | Approved by @llipe as written. | @llipe / product-engineer |
@@ -255,7 +256,7 @@ So that the fleet and a session run exactly the same gate.
 
 #### Context
 
-The snapshot layer and the command (specification §6, §7, §8.1, §8.5, §13). This is where authority is decided from the credential (D-36).
+The snapshot layer and the command (specification §6, §7, §8.1, §8.5, §13). This is where authority is decided from the credential (D-36). Also the S-003 audit decisions D-65 to D-69.
 
 #### Acceptance Criteria
 
@@ -274,6 +275,15 @@ The snapshot layer and the command (specification §6, §7, §8.1, §8.5, §13).
 - [ ] No environment variable changes the path, the clock or the retry delay (D-54).
 - [ ] Every run that exits 0 or 1 prints exactly one JSON line on stdout with the keys `marker`, `cli`, `outcome`, `door`, `sha`, `path`, `condition`, `detail`, and nothing else on stdout (D-54).
 - [ ] A head branch in a fork is not deleted.
+
+- [ ] Hardening carried from the S-003 audit, in the existing S-003 modules:
+  - to find its earlier rules refusal the fleet accepts a `path=fleet` refusal with condition `rules` for the same request from any `[bot]` account (D-65);
+  - on the fallback path `fleet_app: null` is a `rules` refusal: printed, nothing posted (D-66);
+  - v1 marker fields are read in any order and the sha in any case; the gate writes the canonical form (D-67);
+  - `/merge`, `miss` and `unrelated` are matched without regard to case (D-68);
+  - a `merge` decision reported as `not-merged` must name the failed condition and GitHub's message; extras cannot override the outcome's condition otherwise;
+  - details in the comment cannot create a mention or cross-reference (`@name`, `owner/repo#N`, `#N`) and carry no bidirectional or other control characters.
+- [ ] The user manual's `evaluate` section states that a request, an owner note and a fallback run use a user token; an App token is the fleet's alone.
 
 #### Business Rules
 
@@ -496,7 +506,7 @@ Specification §15.3. Skill text only; Claude Code only.
 #### Acceptance Criteria
 
 - [ ] `SKILL.md` § 5: the merge row reads that the owner merges, or the merge gate through a door set to `on`.
-- [ ] `references/lifecycle.md` L5: after marking a pull request ready, danny posts `/merge <head sha>` when `.dev-tasks/merge-gate.json` exists; the evidence line gains `gate: <outcome>`.
+- [ ] `references/lifecycle.md` L5: after marking a pull request ready, danny posts `/merge <head sha>` when `.dev-tasks/merge-gate.json` exists, with a user token, never an App token (D-68, §7); the evidence line gains `gate: <outcome>`.
 - [ ] `references/coordinator.md`: a "Merged without you" section follows "Waiting on you" in the brief, one line per gate merge since the last brief, omitted when empty (PRD AC-19); a refused or no-door pull request stays under "Waiting on you" with the gate's reason.
 - [ ] `references/coordinator.md`: danny runs `dev-tasks merge-gate evaluate <pr>` once when a request has had no answer for 30 minutes, and never after a refusal; danny reports every hold and every fallback merge, and clears a hold only after diagnosing the red run or on the owner's word.
 - [ ] `references/coordinator.md` and `references/worker.md`: only the owner posts `/merge miss` and `/merge unrelated`; a worker never posts `/merge` on its own pull request and never runs the gate.
@@ -552,7 +562,7 @@ Specification §15.4; PRD FR-38.
 
 - [ ] `docs/runbooks/runbook-operate-merge-gate.md` passes `core/checks/docs-structure.ts` and is linked from `docs/runbooks/README.md`.
 - [ ] It covers: `init`; adding the consumer's own deploy-script and other one-way patterns to `always_outside`, since none ships by default (D-64); setting `fleet_app` and `reviewer_app` and checking that `fleet_app` matches the author of the fleet's first gate comment (D-51); creating and pinning the hold issue and the `merge-hold` label; the fleet rules (pointing to the fleet's documentation); setting a door to `shadow`; reading verdicts and the score; `/merge miss` and `/merge unrelated`; switching a door on and off by pull request; clearing a hold; the local fallback.
-- [ ] It states the limits: single identity, Kiro and Copilot guards including the raw API merge (#369), no server-side protection required, the 90-day score window.
+- [ ] It states the limits: requests and fallback runs need a user token (§7); single identity, Kiro and Copilot guards including the raw API merge (#369), no server-side protection required, the 90-day score window.
 - [ ] It lists the two checks to run on the first consumer before any door is `on` (path detection, App-token merge starts workflows) with a place to record the result.
 - [ ] `CHANGELOG.md` has the release entry; `docs/roadmap.md` row for release 1 is updated by the delivering run.
 

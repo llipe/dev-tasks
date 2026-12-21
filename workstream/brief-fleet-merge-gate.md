@@ -6,6 +6,7 @@ For the `product-engineer` session in `llipe/dev-tasks-agent-fleet`. This is inp
 
 | Version | Date       | Summary                                                                                                                                      | Author                    |
 | ------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| 1.2 | 2026-12-21 | Webhook match is case-insensitive (D-68); answer markers are read in any field order and sha case (D-67); the rules refusal is deduplicated against any `[bot]` fleet refusal (D-65). | @llipe / planner |
 | 1.1     | 2026-12-20 | Rewritten after the HOW phase: one evaluator in the dev-tasks CLI (`merge-gate#D-33`). The fleet runs it; it does not re-implement the rules. | @llipe / product-engineer |
 | 1.0     | 2026-12-19 | `prd-merge-gate` v1.1 approved; brief released. D-28 added.                                                                                  | @llipe / product-engineer |
 | 0.1     | 2026-12-19 | Draft, written with `prd-merge-gate` v1.0 (not yet approved).                                                                                | @llipe / product-engineer |
@@ -21,7 +22,7 @@ For the `product-engineer` session in `llipe/dev-tasks-agent-fleet`. This is inp
 
 | #   | Deliverable                                                                                                                                                                                    | Source                         |
 | --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
-| 1   | A webhook rule: `issue_comment` whose body starts with `/merge `, from `OWNER`, `MEMBER` or `COLLABORATOR`, starts a job that runs `dev-tasks merge-gate evaluate <pr>`.                       | `merge-gate#D-18`, `D-30`      |
+| 1   | A webhook rule: `issue_comment` whose body starts with `/merge ` in any letter case (D-68), from `OWNER`, `MEMBER` or `COLLABORATOR`, starts a job that runs `dev-tasks merge-gate evaluate <pr>`.                       | `merge-gate#D-18`, `D-30`      |
 | 2   | A webhook rule: `workflow_run` completed with conclusion `failure` on the default branch starts a job that runs `dev-tasks merge-gate after-run <head sha> --run-url <url>`.                   | `merge-gate#D-19`, `D-39`      |
 | 3   | A job image with Node and `@llipe.com/dev-tasks` at a pinned version, with the App installation token exported as `GH_TOKEN`.                                                                  | `merge-gate#D-34`, `D-36`      |
 | 4   | When the job fails before the CLI can answer: one pull-request comment in the gate's marker form with `outcome=error path=fleet`, so the local fallback recognises a broken fleet.             | specification §5.3, §9         |

@@ -5,13 +5,14 @@
 | Version | Date       | Summary                                  | Author                    |
 | ------- | ---------- | ---------------------------------------- | ------------------------- |
 | 1.0     | 2026-12-20 | Initial plan, all nine stories selected. | @llipe / product-engineer |
+| 1.3 | 2026-12-21 | S-004, S-008 and S-009 sections regenerated from stories v1.4 (D-65 to D-69); delivered sections kept. | @llipe / planner |
 | 1.2 | 2026-12-21 | S-003, S-004 and S-009 sections regenerated from stories v1.3 (D-59 to D-64); S-001 and S-002 sections kept as delivered. | @llipe / planner |
 | 1.1     | 2026-12-20 | Regenerated from stories v1.2 after the Design Mode findings (D-45 to D-58). | @llipe / product-engineer |
 
-Source: `workstream/user-stories-merge-gate-release-1.md` v1.3 — all 9 stories selected (#372 to #380).
+Source: `workstream/user-stories-merge-gate-release-1.md` v1.4 — all 9 stories selected (#372 to #380).
 Wave issue: #370
-Spec: `workstream/specification-merge-gate-release-1.md` v1.3
-Decisions: `workstream/decisions-merge-gate.md` (D-01 to D-64)
+Spec: `workstream/specification-merge-gate-release-1.md` v1.4
+Decisions: `workstream/decisions-merge-gate.md` (D-01 to D-69)
 Test plan: `workstream/test-plan-merge-gate-release-1.md` and `workstream/traceability-matrix-merge-gate-release-1.md`.
 Repository shape: single-package — package brackets omitted per `docs/tech.md`.
 Order: 1.0 (S-001) → 2.0 (S-002) → 3.0 (S-003) → 4.0 (S-004) → 5.0 (S-005) and 6.0 (S-006); 7.0 (S-007) can start at once; 8.0 (S-008) after 3.0; 9.0 (S-009) last.
@@ -155,7 +156,7 @@ Test-first: in every story the tests of a step are written before its code.
 
   - [ ] 4.1 Record the API answer fixtures and write the fake `gh` scenarios
   - [ ] 4.2 Implement `github.ts` read calls and snapshot assembly
-  - [ ] 4.3 Implement `evaluate`: path, decide, comment, merge, branch delete, JSON line, errors (D-36, D-14, D-54, D-58)
+  - [ ] 4.3 Implement `evaluate`: path, decide, comment, merge, branch delete, JSON line, errors (D-36, D-14, D-54, D-58, D-61, D-65, D-66, D-67, D-68)
   - [ ] 4.4 Verify Acceptance Criterion: With an App installation token the path is `fleet`; with a user token it is `fallback`; with neither the command exits 11 and posts nothing. No flag or environment variable changes the path.
   - [ ] 4.5 Verify Acceptance Criterion: The rules file is read from the default branch; the pull request's copy is never requested (PRD AC-8).
   - [ ] 4.6 Verify Acceptance Criterion: No rules file: the JSON line with outcome `nothing`, no comment, exit 0 (PRD AC-1).
@@ -171,13 +172,15 @@ Test-first: in every story the tests of a step are written before its code.
   - [ ] 4.16 Verify Acceptance Criterion: No environment variable changes the path, the clock or the retry delay (D-54).
   - [ ] 4.17 Verify Acceptance Criterion: Every run that exits 0 or 1 prints exactly one JSON line on stdout with the keys `marker`, `cli`, `outcome`, `door`, `sha`, `path`, `condition`, `detail`, and nothing else on stdout (D-54).
   - [ ] 4.18 Verify Acceptance Criterion: A head branch in a fork is not deleted.
-  - [ ] 4.19 Run Tests (Unit Tests): snapshot assembly from recorded API answers, including paging of files and comments.
-  - [ ] 4.20 Run Tests (Integration Tests): spawned binary against the fake `gh` for every criterion; assert the call log (no merge call in shadow, `sha` present in the merge call, body passed by file).
-  - [ ] 4.21 Run Tests (Manual/UI Testing): credential-gated, recorded in the runbook (S-009): path detection with a real App token and a real user token on the first consumer.
-  - [ ] 4.22 Run Tests (Edge-Case Matrix): `gh` missing; 404 on the rules file versus 500; `changed_files` of 3,000; head moved between read and merge (409); hold issue 404; protection endpoint 403 and 404 (notice line); a failed check run on page 2; an answer that appears between read and merge.
-  - [ ] 4.23 Record the acceptance-criteria-to-test mapping: each criterion to a named scenario of the fake `gh`.
-  - [ ] 4.24 Run quality gates: `pnpm run validate` and `pnpm run audit`; add the `CHANGELOG.md` entry under `[Unreleased]`
-  - [ ] 4.25 Run the completion gate: `qa-engineer` records `coverage_gate`, then the `verifier` audit
+  - [ ] 4.19 Verify Acceptance Criterion: Hardening carried from the S-003 audit, in the existing S-003 modules: - to find its earlier rules refusal the fleet accepts a `path=fleet` refusal with condition `rules` for the same request from any `[bot]` account (D-65); - on the fallback path `fleet_app: null` is a `rules` refusal: printed, nothing posted (D-66); - v1 marker fields are read in any order and the sha in any case; the gate writes the canonical form (D-67); - `/merge`, `miss` and `unrelated` are matched without regard to case (D-68); - a `merge` decision reported as `not-merged` must name the failed condition and GitHub's message; extras cannot override the outcome's condition otherwise; - details in the comment cannot create a mention or cross-reference (`@name`, `owner/repo#N`, `#N`) and carry no bidirectional or other control characters.
+  - [ ] 4.20 Verify Acceptance Criterion: The user manual's `evaluate` section states that a request, an owner note and a fallback run use a user token; an App token is the fleet's alone.
+  - [ ] 4.21 Run Tests (Unit Tests): snapshot assembly from recorded API answers, including paging of files and comments.
+  - [ ] 4.22 Run Tests (Integration Tests): spawned binary against the fake `gh` for every criterion; assert the call log (no merge call in shadow, `sha` present in the merge call, body passed by file).
+  - [ ] 4.23 Run Tests (Manual/UI Testing): credential-gated, recorded in the runbook (S-009): path detection with a real App token and a real user token on the first consumer.
+  - [ ] 4.24 Run Tests (Edge-Case Matrix): `gh` missing; 404 on the rules file versus 500; `changed_files` of 3,000; head moved between read and merge (409); hold issue 404; protection endpoint 403 and 404 (notice line); a failed check run on page 2; an answer that appears between read and merge.
+  - [ ] 4.25 Record the acceptance-criteria-to-test mapping: each criterion to a named scenario of the fake `gh`.
+  - [ ] 4.26 Run quality gates: `pnpm run validate` and `pnpm run audit`; add the `CHANGELOG.md` entry under `[Unreleased]`
+  - [ ] 4.27 Run the completion gate: `qa-engineer` records `coverage_gate`, then the `verifier` audit
 
 - [ ] 5.0 Implement Story S-005: Shadow score (#376)
 
@@ -240,7 +243,7 @@ Test-first: in every story the tests of a step are written before its code.
   - [ ] 8.1 Write the assertions
   - [ ] 8.2 Edit the five files (D-18, D-23, D-56)
   - [ ] 8.3 Verify Acceptance Criterion: `SKILL.md` § 5: the merge row reads that the owner merges, or the merge gate through a door set to `on`.
-  - [ ] 8.4 Verify Acceptance Criterion: `references/lifecycle.md` L5: after marking a pull request ready, danny posts `/merge <head sha>` when `.dev-tasks/merge-gate.json` exists; the evidence line gains `gate: <outcome>`.
+  - [ ] 8.4 Verify Acceptance Criterion: `references/lifecycle.md` L5: after marking a pull request ready, danny posts `/merge <head sha>` when `.dev-tasks/merge-gate.json` exists, with a user token, never an App token (D-68, §7); the evidence line gains `gate: <outcome>`.
   - [ ] 8.5 Verify Acceptance Criterion: `references/coordinator.md`: a "Merged without you" section follows "Waiting on you" in the brief, one line per gate merge since the last brief, omitted when empty (PRD AC-19); a refused or no-door pull request stays under "Waiting on you" with the gate's reason.
   - [ ] 8.6 Verify Acceptance Criterion: `references/coordinator.md`: danny runs `dev-tasks merge-gate evaluate <pr>` once when a request has had no answer for 30 minutes, and never after a refusal; danny reports every hold and every fallback merge, and clears a hold only after diagnosing the red run or on the owner's word.
   - [ ] 8.7 Verify Acceptance Criterion: `references/coordinator.md` and `references/worker.md`: only the owner posts `/merge miss` and `/merge unrelated`; a worker never posts `/merge` on its own pull request and never runs the gate.
@@ -260,7 +263,7 @@ Test-first: in every story the tests of a step are written before its code.
   - [ ] 9.3 Changelog
   - [ ] 9.4 Verify Acceptance Criterion: `docs/runbooks/runbook-operate-merge-gate.md` passes `core/checks/docs-structure.ts` and is linked from `docs/runbooks/README.md`.
   - [ ] 9.5 Verify Acceptance Criterion: It covers: `init`; adding the consumer's own deploy-script and other one-way patterns to `always_outside`, since none ships by default (D-64); setting `fleet_app` and `reviewer_app` and checking that `fleet_app` matches the author of the fleet's first gate comment (D-51); creating and pinning the hold issue and the `merge-hold` label; the fleet rules (pointing to the fleet's documentation); setting a door to `shadow`; reading verdicts and the score; `/merge miss` and `/merge unrelated`; switching a door on and off by pull request; clearing a hold; the local fallback.
-  - [ ] 9.6 Verify Acceptance Criterion: It states the limits: single identity, Kiro and Copilot guards including the raw API merge (#369), no server-side protection required, the 90-day score window.
+  - [ ] 9.6 Verify Acceptance Criterion: It states the limits: requests and fallback runs need a user token (§7); single identity, Kiro and Copilot guards including the raw API merge (#369), no server-side protection required, the 90-day score window.
   - [ ] 9.7 Verify Acceptance Criterion: It lists the two checks to run on the first consumer before any door is `on` (path detection, App-token merge starts workflows) with a place to record the result.
   - [ ] 9.8 Verify Acceptance Criterion: `CHANGELOG.md` has the release entry; `docs/roadmap.md` row for release 1 is updated by the delivering run.
   - [ ] 9.9 Run Tests (Unit Tests): `runbook-coverage-parity.test.ts` index check passes.
@@ -302,7 +305,7 @@ Test-first: in every story the tests of a step are written before its code.
 | D-52 | A miss resets the score when it becomes known; times in UTC. |
 | D-53 | Any marker version counts as an answer; only `v1` fields are read. |
 | D-54 | Fixed condition names and JSON line; no environment clock. |
-| D-55 | Fleet and fallback agree on documentation-door and pre-door cases. |
+| D-55 | Fleet and fallback agree on documentation-door and pre-door cases (superseded by D-69). |
 | D-56 | Rule-text file list, Kiro push rule kept, chore line reworded. |
 | D-57 | `git-guard` blocks the raw merge API call for sessions. |
 | D-58 | Fallback timing, protection notice, `after-run` marker, request form, race re-check. |
@@ -311,3 +314,7 @@ Test-first: in every story the tests of a step are written before its code.
 | D-62 | Distinct file names must equal `changed_files`, or no door. |
 | D-63 | A pattern with an empty segment is invalid. |
 | D-64 | No default deploy-script pattern; the consumer adds its own (FR-9). |
+| D-65 | Rules-refusal dedupe accepts a fleet refusal from any `[bot]` account. |
+| D-66 | The fallback refuses on `rules` when `fleet_app` is `null`. |
+| D-67 | v1 marker fields are read in any order, sha in any case. |
+| D-68 | `/merge`, `miss` and `unrelated` are matched without regard to case. |
