@@ -154,32 +154,50 @@ Test-first: in every story the tests of a step are written before its code.
 
 - [ ] 4.0 Implement Story S-004: `merge-gate evaluate` (#375)
 
-  - [ ] 4.1 Record the API answer fixtures and write the fake `gh` scenarios
-  - [ ] 4.2 Implement `github.ts` read calls and snapshot assembly
-  - [ ] 4.3 Implement `evaluate`: path, decide, comment, merge, branch delete, JSON line, errors (D-36, D-14, D-54, D-58, D-61, D-65, D-66, D-67, D-68)
-  - [ ] 4.4 Verify Acceptance Criterion: With an App installation token the path is `fleet`; with a user token it is `fallback`; with neither the command exits 11 and posts nothing. No flag or environment variable changes the path.
-  - [ ] 4.5 Verify Acceptance Criterion: The rules file is read from the default branch; the pull request's copy is never requested (PRD AC-8).
-  - [ ] 4.6 Verify Acceptance Criterion: No rules file: the JSON line with outcome `nothing`, no comment, exit 0 (PRD AC-1).
-  - [ ] 4.7 Verify Acceptance Criterion: Documentation door `on`, all conditions hold: the merge call uses `merge_method=merge` and the head `sha`, the branch is deleted, and one `merged` comment is posted (PRD AC-4).
-  - [ ] 4.8 Verify Acceptance Criterion: Door `shadow`: one `would-merge` or `would-not-merge` comment, no merge call (PRD AC-9, without the score).
-  - [ ] 4.9 Verify Acceptance Criterion: A pull request that changes the rules file to `on` gets `no-door` and no merge call (PRD AC-8).
-  - [ ] 4.10 Verify Acceptance Criterion: A rejected merge call yields `not-merged: state` with GitHub's message; a failed branch delete is reported in the comment and the outcome stays `merged`.
-  - [ ] 4.11 Verify Acceptance Criterion: `mergeable: null` is re-read up to three times, then fails `state`; the delay is a parameter, tested in process (D-54).
-  - [ ] 4.12 Verify Acceptance Criterion: A GitHub error after the request was identified posts an `error` comment and exits 1; an error on any page of checks or statuses is never treated as "no checks" (D-50). Statuses come from the combined `commits/{sha}/status` endpoint, every page (D-61).
-  - [ ] 4.13 Verify Acceptance Criterion: Write access is read from the collaborator permission endpoint for the request author (D-51).
-  - [ ] 4.14 Verify Acceptance Criterion: Immediately before the merge call the comments are re-read; another trusted answer to the same request ends with `nothing`. A merge call answered "already merged" ends with `nothing` and no comment (D-58).
-  - [ ] 4.15 Verify Acceptance Criterion: With no `--repo`, the repository comes from `gh repo view --json nameWithOwner` in the working directory (D-54).
-  - [ ] 4.16 Verify Acceptance Criterion: No environment variable changes the path, the clock or the retry delay (D-54).
-  - [ ] 4.17 Verify Acceptance Criterion: Every run that exits 0 or 1 prints exactly one JSON line on stdout with the keys `marker`, `cli`, `outcome`, `door`, `sha`, `path`, `condition`, `detail`, and nothing else on stdout (D-54).
-  - [ ] 4.18 Verify Acceptance Criterion: A head branch in a fork is not deleted.
-  - [ ] 4.19 Verify Acceptance Criterion: Hardening carried from the S-003 audit, in the existing S-003 modules: - to find its earlier rules refusal the fleet accepts a `path=fleet` refusal with condition `rules` for the same request from any `[bot]` account (D-65); - on the fallback path `fleet_app: null` is a `rules` refusal: printed, nothing posted (D-66); - v1 marker fields are read in any order and the sha in any case; the gate writes the canonical form (D-67); - `/merge`, `miss` and `unrelated` are matched without regard to case (D-68); - a `merge` decision reported as `not-merged` must name the failed condition and GitHub's message; extras cannot override the outcome's condition otherwise; - details in the comment cannot create a mention or cross-reference (`@name`, `owner/repo#N`, `#N`) and carry no bidirectional or other control characters.
-  - [ ] 4.20 Verify Acceptance Criterion: The user manual's `evaluate` section states that a request, an owner note and a fallback run use a user token; an App token is the fleet's alone.
-  - [ ] 4.21 Run Tests (Unit Tests): snapshot assembly from recorded API answers, including paging of files and comments.
-  - [ ] 4.22 Run Tests (Integration Tests): spawned binary against the fake `gh` for every criterion; assert the call log (no merge call in shadow, `sha` present in the merge call, body passed by file).
+  - [x] 4.1 Record the API answer fixtures and write the fake `gh` scenarios
+  - [x] 4.2 Implement `github.ts` read calls and snapshot assembly
+  - [x] 4.3 Implement `evaluate`: path, decide, comment, merge, branch delete, JSON line, errors (D-36, D-14, D-54, D-58, D-61, D-65, D-66, D-67, D-68)
+  - [x] 4.4 Verify Acceptance Criterion: With an App installation token the path is `fleet`; with a user token it is `fallback`; with neither the command exits 11 and posts nothing. No flag or environment variable changes the path.
+  - [x] 4.5 Verify Acceptance Criterion: The rules file is read from the default branch; the pull request's copy is never requested (PRD AC-8).
+  - [x] 4.6 Verify Acceptance Criterion: No rules file: the JSON line with outcome `nothing`, no comment, exit 0 (PRD AC-1).
+  - [x] 4.7 Verify Acceptance Criterion: Documentation door `on`, all conditions hold: the merge call uses `merge_method=merge` and the head `sha`, the branch is deleted, and one `merged` comment is posted (PRD AC-4).
+  - [x] 4.8 Verify Acceptance Criterion: Door `shadow`: one `would-merge` or `would-not-merge` comment, no merge call (PRD AC-9, without the score).
+  - [x] 4.9 Verify Acceptance Criterion: A pull request that changes the rules file to `on` gets `no-door` and no merge call (PRD AC-8).
+  - [x] 4.10 Verify Acceptance Criterion: A rejected merge call yields `not-merged: state` with GitHub's message; a failed branch delete is reported in the comment and the outcome stays `merged`.
+  - [x] 4.11 Verify Acceptance Criterion: `mergeable: null` is re-read up to three times, then fails `state`; the delay is a parameter, tested in process (D-54).
+  - [x] 4.12 Verify Acceptance Criterion: A GitHub error after the request was identified posts an `error` comment and exits 1; an error on any page of checks or statuses is never treated as "no checks" (D-50). Statuses come from the combined `commits/{sha}/status` endpoint, every page (D-61).
+  - [x] 4.13 Verify Acceptance Criterion: Write access is read from the collaborator permission endpoint for the request author (D-51).
+  - [x] 4.14 Verify Acceptance Criterion: Immediately before the merge call the comments are re-read; another trusted answer to the same request ends with `nothing`. A merge call answered "already merged" ends with `nothing` and no comment (D-58).
+  - [x] 4.15 Verify Acceptance Criterion: With no `--repo`, the repository comes from `gh repo view --json nameWithOwner` in the working directory (D-54).
+  - [x] 4.16 Verify Acceptance Criterion: No environment variable changes the path, the clock or the retry delay (D-54).
+  - [x] 4.17 Verify Acceptance Criterion: Every run that exits 0 or 1 prints exactly one JSON line on stdout with the keys `marker`, `cli`, `outcome`, `door`, `sha`, `path`, `condition`, `detail`, and nothing else on stdout (D-54).
+  - [x] 4.18 Verify Acceptance Criterion: A head branch in a fork is not deleted.
+  - [x] 4.19 Verify Acceptance Criterion: Hardening carried from the S-003 audit, in the existing S-003 modules: - to find its earlier rules refusal the fleet accepts a `path=fleet` refusal with condition `rules` for the same request from any `[bot]` account (D-65); - on the fallback path `fleet_app: null` is a `rules` refusal: printed, nothing posted (D-66); - v1 marker fields are read in any order and the sha in any case; the gate writes the canonical form (D-67); - `/merge`, `miss` and `unrelated` are matched without regard to case (D-68); - a `merge` decision reported as `not-merged` must name the failed condition and GitHub's message; extras cannot override the outcome's condition otherwise; - details in the comment cannot create a mention or cross-reference (`@name`, `owner/repo#N`, `#N`) and carry no bidirectional or other control characters.
+  - [x] 4.20 Verify Acceptance Criterion: The user manual's `evaluate` section states that a request, an owner note and a fallback run use a user token; an App token is the fleet's alone.
+  - [x] 4.21 Run Tests (Unit Tests): snapshot assembly from recorded API answers, including paging of files and comments.
+  - [x] 4.22 Run Tests (Integration Tests): spawned binary against the fake `gh` for every criterion; assert the call log (no merge call in shadow, `sha` present in the merge call, body passed by file).
   - [ ] 4.23 Run Tests (Manual/UI Testing): credential-gated, recorded in the runbook (S-009): path detection with a real App token and a real user token on the first consumer.
-  - [ ] 4.24 Run Tests (Edge-Case Matrix): `gh` missing; 404 on the rules file versus 500; `changed_files` of 3,000; head moved between read and merge (409); hold issue 404; protection endpoint 403 and 404 (notice line); a failed check run on page 2; an answer that appears between read and merge.
-  - [ ] 4.25 Record the acceptance-criteria-to-test mapping: each criterion to a named scenario of the fake `gh`.
-  - [ ] 4.26 Run quality gates: `pnpm run validate` and `pnpm run audit`; add the `CHANGELOG.md` entry under `[Unreleased]`
+  - [x] 4.24 Run Tests (Edge-Case Matrix): `gh` missing; 404 on the rules file versus 500; `changed_files` of 3,000; head moved between read and merge (409); hold issue 404; protection endpoint 403 and 404 (notice line); a failed check run on page 2; an answer that appears between read and merge.
+  - [x] 4.25 Record the acceptance-criteria-to-test mapping: each criterion to a named scenario of the fake `gh`.
+    - AC-1 (path from the credential; exit 11): `evaluate-cli.test.ts` "MC-14, MC-23, E2E-1" (fleet path), "MC-9 fallback", "MC-9 neither", "MC-29", "MC-10"; `github.test.ts` "path from the credential" (MU-70); `evaluate.test.ts` "path from the credential"
+    - AC-2 (rules from the default branch only): `evaluate-cli.test.ts` "MC-11"; `evaluate.test.ts` "the rules are read from the default branch only"; `github.test.ts` "rules file" (MU-67)
+    - AC-3 (no rules file: `nothing`, no comment, exit 0): `evaluate-cli.test.ts` "MC-12" (both tokens); `evaluate.test.ts` "no rules file"
+    - AC-4 (merge with `merge_method=merge` and the head sha, branch deleted, one `merged` comment): `evaluate-cli.test.ts` "MC-14, MC-23, E2E-1"; `evaluate.test.ts` "documentation on, all hold"
+    - AC-5 (shadow: one verdict, no merge call): `evaluate-cli.test.ts` "MC-16" (both verdicts); `evaluate.test.ts` "shadow"
+    - AC-6 (rules-file PR gets `no-door`): `evaluate-cli.test.ts` "MC-17, E2E-4"; `evaluate.test.ts` "a pull request that changes the rules file"
+    - AC-7 (rejected merge is `not-merged: state` with GitHub's message; failed delete reported, still `merged`): `evaluate-cli.test.ts` "MC-18" (405, 409), "MC-19"; `evaluate.test.ts` "a rejected merge" (405, 409, 403), "a failed branch delete"
+    - AC-8 (`mergeable: null` re-read three times, delay a parameter): `evaluate.test.ts` "mergeable re-read" (MC-20, in process); `github.test.ts` "pull request and mergeable re-read"
+    - AC-9 (error comment and exit 1 after identification; every page; combined status): `evaluate-cli.test.ts` "MC-21, E2E-11", "MC-22" (files, comments), "MC-22 statuses"; `evaluate.test.ts` "errors"; `github.test.ts` "paging" (MU-64 to MU-66)
+    - AC-10 (write access from the permission endpoint): `evaluate-cli.test.ts` "MC-34"; `evaluate.test.ts` "write access is read from the permission endpoint"; `github.test.ts` "permissions"
+    - AC-11 (comments re-read before the merge; "already merged" is `nothing`): `evaluate-cli.test.ts` "race", "already merged"; `evaluate.test.ts` "the comments are re-read immediately before the merge call", "another trusted answer", "the fallback acting after a fleet error merges"
+    - AC-12 (`--repo` default from `gh repo view`): `evaluate-cli.test.ts` "MC-43"; `evaluate.test.ts` "repository"; `github.test.ts` "repository"
+    - AC-13 (no environment variable changes path, clock or delay): `evaluate-cli.test.ts` "MC-10, AC-13"
+    - AC-14 (one JSON line with the eight keys, nothing else on stdout): `evaluate-cli.test.ts` `oneLine` in every scenario that exits 0 or 1, "MC-23"
+    - AC-15 (fork head branch kept): `evaluate-cli.test.ts` "MC-24"; `evaluate.test.ts` "a head branch in a fork is not deleted"
+    - AC-16 (hardening): D-65 FX-78h to FX-78k; D-66 FX-78d, `path-rules.test.ts` "fleet_app null is a refusal on both paths", `evaluate-cli.test.ts` "D-66"; D-67 `comment.test.ts` "is read as a known v1 marker (D-67)"; D-68 `request.test.ts` "classifyMergeComment" rows and "reads the keyword without regard to case", RT-6 reference; `gateCommentFor` `comment.test.ts` "a merge reported as not-merged", "extras cannot override"; escaping `comment.test.ts` "no mention, no cross-reference, no control character"
+    - AC-17 (user manual token rule): `evaluate.test.ts` "the user manual's evaluate section"
+    - Call-log negatives after every spawned scenario (MC-15, MC-25, MC-30): `evaluate-cli.test.ts` `afterEach`
+  - [x] 4.26 Run quality gates: `pnpm run validate` and `pnpm run audit`; add the `CHANGELOG.md` entry under `[Unreleased]`
   - [ ] 4.27 Run the completion gate: `qa-engineer` records `coverage_gate`, then the `verifier` audit
 
 - [ ] 5.0 Implement Story S-005: Shadow score (#376)
