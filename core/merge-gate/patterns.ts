@@ -11,13 +11,15 @@
  * braces and `?`, which this contract reads as literal characters.
  */
 
-/** Why a pattern is invalid, or `null` when it is valid (D-46). */
+/** Why a pattern is invalid, or `null` when it is valid (D-46, D-63). */
 export function invalidPatternReason(pattern: string): string | null {
   if (pattern === "") return "is empty";
   if (pattern.startsWith("/")) return "starts with /";
   if (pattern.endsWith("/")) return "ends with /";
   if (pattern.includes("\\")) return "contains a backslash";
   for (const segment of pattern.split("/")) {
+    // An empty segment (`docs//x`) matches no path, so a typo would silently exclude nothing (D-63).
+    if (segment === "") return "has an empty segment";
     if (segment === "." || segment === "..") return `has a ${segment} segment`;
   }
   return null;

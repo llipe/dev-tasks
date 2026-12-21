@@ -286,6 +286,8 @@ describe("parseRules rejects, naming the first error (D-46)", () => {
     ["docs\\a.md", "backslash"],
     ["docs/./a.md", ". segment"],
     ["../docs/**", ".. segment"],
+    ["docs//x", "empty segment (D-63)"],
+    ["**//CHANGELOG.md", "empty segment (D-63)"],
   ])("MU-19: an invalid pattern %j (%s) is rejected in include and always_outside", (pattern) => {
     const inc = base();
     inc.doors.documentation.include = ["docs/**", pattern];

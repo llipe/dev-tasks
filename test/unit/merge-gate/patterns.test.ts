@@ -124,8 +124,15 @@ describe("invalidPatternReason (MU-19, D-46)", () => {
     ["docs/./a.md", ". segment"],
     ["docs/../a.md", ".. segment"],
     ["..", ".. segment"],
+    ["docs//x", "empty segment (D-63)"],
+    ["docs///x", "empty segment (D-63)"],
+    ["a//**", "empty segment (D-63)"],
   ])("%j is invalid (%s)", (pattern) => {
     expect(invalidPatternReason(pattern)).not.toBeNull();
+  });
+
+  it("names the empty segment (D-63)", () => {
+    expect(invalidPatternReason("docs//x")).toBe("has an empty segment");
   });
 
   it.each([
