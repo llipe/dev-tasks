@@ -5,6 +5,9 @@
  * the injected delay (S-004 AC-8, MC-20) and the finer call-log assertions.
  * Every result about tokens and permissions is verified against a double
  * only; real GitHub is MN-1.
+ *
+ * S-005 (#376): "fixes from the S-004 review" (D-54, D-70, D-71, the default-branch
+ * guard, the gate's own text left unescaped; S-005 AC-8).
  */
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
@@ -12,7 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runEvaluate, type EvaluateResult } from "#core/merge-gate/evaluate.js";
 import { parseGateComment } from "#core/merge-gate/comment.js";
-import { GhNotFoundError } from "#core/migrate-projects/gh.js";
+import { GhNotFoundError, type GhRunner } from "#core/migrate-projects/gh.js";
 import {
   argv,
   baseRules,
@@ -53,13 +56,14 @@ interface Run extends EvaluateResult {
 
 async function run(
   scenario: Scenario,
-  opts: { repo?: string | undefined; now?: number } = {},
+  opts: { repo?: string | undefined; now?: number; wrap?: (r: GhRunner) => GhRunner } = {},
 ): Promise<Run> {
   const log: Call[] = [];
   const stderr: string[] = [];
   const sleeps: number[] = [];
+  const replay = replayRunner(scenario, log);
   const result = await runEvaluate({
-    runner: replayRunner(scenario, log),
+    runner: opts.wrap === undefined ? replay : opts.wrap(replay),
     pr: 12,
     repo: "repo" in opts ? opts.repo : REPO,
     cli: "9.9.9",
@@ -547,12 +551,33 @@ describe("errors (S-004 AC-9; D-50, §13)", () => {
     });
   });
 
-  it("a failed comment post exits 1 and posts nothing else", async () => {
+  it("a failed comment post after a merge stays merged, exit 0, and posts nothing else (D-70)", async () => {
     const s = scenario();
     s.responses[argv.post()] = fail(500);
     const r = await run(s);
+    expect(r.exitCode).toBe(0);
+    expect(r.line).toMatchObject({
+      outcome: "merged",
+      detail: expect.stringContaining("the comment was not posted"),
+    });
+    expect(callsMatching(r.log, /-X POST/).length).toBe(1);
+    expect(r.stderr.join("\n")).toMatch(/could not be posted/);
+  });
+
+  it("a failed comment post for a verdict exits 1 and posts nothing else", async () => {
+    const s = scenario({
+      rules: {
+        ...baseRules(),
+        doors: {
+          ...(baseRules().doors as object),
+          documentation: { mode: "shadow", include: ["docs/**"] },
+        },
+      },
+    });
+    s.responses[argv.post()] = fail(500);
+    const r = await run(s);
     expect(r.exitCode).toBe(1);
-    expect(r.line).toMatchObject({ outcome: "merged" });
+    expect(r.line).toMatchObject({ outcome: "would-merge" });
     expect(callsMatching(r.log, /-X POST/).length).toBe(1);
   });
 
@@ -667,5 +692,213 @@ describe("the user manual's evaluate section (S-004 AC-17)", () => {
       /A request \(`\/merge <sha>`\), an owner note .* and a fallback run use a \*\*user\*\* token/,
     );
     expect(section).toContain("An App token is the fleet's alone.");
+  });
+});
+
+/** A runner that throws, like a killed or unreachable `gh`, for argv matching `pattern`. */
+const throwingOn =
+  (pattern: RegExp, message = "socket hang up") =>
+  (inner: GhRunner): GhRunner =>
+  async (args) => {
+    if (pattern.test(args.join(" "))) {
+      await inner(args);
+      throw new Error(message);
+    }
+    return inner(args);
+  };
+
+describe("fixes from the S-004 review (S-005 AC-8; D-54, D-70)", () => {
+  const mergedAtHead = () => ({
+    ...recorded("pull"),
+    state: "closed",
+    merged: true,
+    mergeable: null,
+  });
+
+  it.each<[string, (s: Scenario) => GhRunner | undefined, (s: Scenario) => void]>([
+    ["the runner throws", () => undefined, () => {}],
+    [
+      "gh exits 1 with no HTTP status",
+      () => undefined,
+      (s) => {
+        s.responses[argv.merge()] = {
+          stderr: 'Post "https://api.github.com/...": EOF\n',
+          exitCode: 1,
+        };
+      },
+    ],
+    [
+      "GitHub answers 502",
+      () => undefined,
+      (s) => {
+        s.responses[argv.merge()] = fail(502);
+      },
+    ],
+  ])(
+    "D-70: a merge call with no answer (%s), then a re-read merged at the sha sent, is merged",
+    async (name, _unused, arrange) => {
+      const s = scenario();
+      arrange(s);
+      s.responses[argv.pull()] = [ok(recorded("pull")), ok(mergedAtHead())];
+      const r = await run(s, {
+        wrap: name === "the runner throws" ? throwingOn(/pulls\/12\/merge/) : undefined,
+      });
+      expect(r.exitCode).toBe(0);
+      expect(r.line).toMatchObject({ outcome: "merged", condition: null });
+      expect(callsMatching(r.log, /-X DELETE/).map((c) => c.argv.join(" "))).toEqual([
+        argv.deleteRef(),
+      ]);
+      expect(r.posts.length).toBe(1);
+      expect(parseGateComment(r.posts[0])).toMatchObject({ marker: { outcome: "merged" } });
+    },
+  );
+
+  it("D-70: a merge call with no answer and a re-read that is not merged is not-merged: state", async () => {
+    const r = await run(scenario(), { wrap: throwingOn(/pulls\/12\/merge/) });
+    expect(r.exitCode).toBe(0);
+    expect(r.line).toMatchObject({ outcome: "not-merged", condition: "state" });
+    expect(r.line?.detail).toContain("socket hang up");
+    expect(callsMatching(r.log, /-X DELETE/)).toEqual([]);
+  });
+
+  it("D-70: a merge call with no answer, merged at another commit, is nothing", async () => {
+    const s = scenario();
+    s.responses[argv.pull()] = [
+      ok(recorded("pull")),
+      ok({ ...mergedAtHead(), head: { ...recorded("pull").head, sha: "b".repeat(40) } }),
+    ];
+    const r = await run(s, { wrap: throwingOn(/pulls\/12\/merge/) });
+    expect(r.line).toMatchObject({ outcome: "nothing" });
+    expect(r.posts).toEqual([]);
+  });
+
+  it("D-70: GitHub's 'already merged' (405) stays nothing", async () => {
+    const s = scenario({
+      merge: fail(405, { message: "Pull Request is already merged" }),
+    });
+    s.responses[argv.pull()] = [ok(recorded("pull")), ok(mergedAtHead())];
+    const r = await run(s);
+    expect(r.line).toMatchObject({ outcome: "nothing" });
+    expect(r.posts).toEqual([]);
+  });
+
+  it("D-70: a branch delete that throws after a merge is reported; the outcome stays merged, no error comment", async () => {
+    const r = await run(scenario(), { wrap: throwingOn(/-X DELETE/) });
+    expect(r.exitCode).toBe(0);
+    expect(r.line).toMatchObject({ outcome: "merged" });
+    expect(r.posts.length).toBe(1);
+    expect(parseGateComment(r.posts[0])).toMatchObject({ marker: { outcome: "merged" } });
+    expect(r.posts[0]).toContain("the head branch was not deleted: socket hang up");
+    expect(r.stderr.join("\n")).toMatch(/head branch was not deleted/);
+  });
+
+  it("D-70: a protection read that throws after a merge is reported; the outcome stays merged", async () => {
+    const r = await run(scenario(), { wrap: throwingOn(/protection$/) });
+    expect(r.exitCode).toBe(0);
+    expect(r.line).toMatchObject({ outcome: "merged" });
+    expect(r.posts.length).toBe(1);
+    expect(r.posts[0]).not.toContain("no server-side protection");
+    expect(r.stderr.join("\n")).toMatch(/protection read failed/);
+  });
+
+  it("D-70: a comment post that throws after a merge is reported; the outcome stays merged, exit 0", async () => {
+    const r = await run(scenario(), { wrap: throwingOn(/-X POST/) });
+    expect(r.exitCode).toBe(0);
+    expect(r.line).toMatchObject({ outcome: "merged" });
+    expect(callsMatching(r.log, /-X POST/).length).toBe(1);
+  });
+
+  it("the default branch is never deleted, even as a pull request's head in the same repository", async () => {
+    const pull = recorded("pull");
+    pull.head.ref = "main";
+    const r = await run(scenario({ pull }));
+    expect(r.line).toMatchObject({ outcome: "merged" });
+    expect(callsMatching(r.log, /-X DELETE/)).toEqual([]);
+    expect(r.posts[0]).toContain("the head branch was not deleted");
+    expect(r.posts[0]).toContain("default branch");
+  });
+
+  it("D-54: a runner that throws during path detection still prints one JSON line, outcome error, exit 1", async () => {
+    const r = await run(scenario(), { wrap: throwingOn(/installation/, "spawn gh EACCES") });
+    expect(r.exitCode).toBe(1);
+    expect(Object.keys(r.line!)).toEqual(KEYS);
+    expect(r.line).toMatchObject({
+      marker: "merge-gate:v1",
+      outcome: "error",
+      path: null,
+      door: null,
+      sha: null,
+      detail: expect.stringContaining("spawn gh EACCES"),
+    });
+    expect(r.posts).toEqual([]);
+  });
+
+  it("D-54: a runner that throws before the request is identified: one JSON line, error, no comment", async () => {
+    const r = await run(scenario(), { wrap: throwingOn(/contents/) });
+    expect(r.exitCode).toBe(1);
+    expect(r.line).toMatchObject({ outcome: "error", path: "fleet" });
+    expect(r.posts).toEqual([]);
+  });
+
+  it("D-54: a log sink that throws neither escapes nor changes the outcome", async () => {
+    let calls = 0;
+    const result = await runEvaluate({
+      runner: replayRunner(scenario(), []),
+      pr: 12,
+      repo: REPO,
+      cli: "9.9.9",
+      now: () => new Date(NOW),
+      retry: { sleep: async () => {}, delayMs: 0 },
+      tmpDir: tmp,
+      log: () => {
+        calls++;
+        throw new Error("stderr closed");
+      },
+    });
+    expect(calls).toBeGreaterThan(0);
+    expect(result.exitCode).toBe(0);
+    expect(result.line).toMatchObject({ outcome: "merged" });
+  });
+});
+
+describe("the gate's own text is not escaped (S-005 AC-8)", () => {
+  it("the hold issue's #N stays a link in the detail and the table", async () => {
+    const r = await run(scenario({ hold: { state: "open", labels: ["merge-hold"] } }));
+    expect(r.line).toMatchObject({ outcome: "not-merged", condition: "hold" });
+    expect(r.posts[0]).toContain("hold: merge-hold issue #7 is open with the label merge-hold");
+    expect(r.posts[0]).toContain("| hold | **fail**: merge-hold issue #7 is open");
+    expect(r.posts[0]).not.toContain("#\u200b7");
+  });
+
+  it("untrusted text next to it is still escaped", async () => {
+    const r = await run(
+      scenario({
+        hold: { state: "open", labels: ["merge-hold"] },
+        checkRunPages: [[{ name: "see #12 @llipe", status: "completed", conclusion: "failure" }]],
+      }),
+    );
+    expect(r.posts[0]).toContain("#\u200b12 @\u200bllipe");
+    expect(r.posts[0]).toContain("issue #7 is open");
+  });
+});
+
+describe("the user manual (S-005 AC-8; D-71)", () => {
+  const manual = readFileSync(
+    join(import.meta.dirname, "../../../docs/dev-tasks-user-manual.md"),
+    "utf-8",
+  );
+  const table = manual.slice(manual.indexOf("## Exit Codes"), manual.indexOf("## File Layout"));
+  const row = (code: number) => table.split("\n").find((l) => l.startsWith(`| ${code} `)) ?? "";
+
+  it("the exit-code table covers merge-gate evaluate in rows 1, 2 and 11", () => {
+    for (const code of [1, 2, 11]) expect(row(code), String(code)).toContain("merge-gate evaluate");
+  });
+
+  it("says never to run evaluate with a workflow's GITHUB_TOKEN", () => {
+    const section = manual.slice(
+      manual.indexOf("### `dev-tasks merge-gate evaluate`"),
+      manual.indexOf("## Exit Codes"),
+    );
+    expect(section).toMatch(/[Nn]ever run `evaluate` with a workflow's `GITHUB_TOKEN`/);
   });
 });

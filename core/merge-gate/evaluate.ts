@@ -17,16 +17,27 @@
  * 5. `merge`: the comments are re-read and another trusted answer to the
  *    request ends with `nothing`; the merge call carries the judged sha;
  *    "already merged" ends with `nothing`; a rejected merge is
- *    `not-merged: state` with GitHub's message; on success the head branch
- *    is deleted when it lives in the repository.
+ *    `not-merged: state` with GitHub's message. A call that gets no answer
+ *    (no HTTP status, a 5xx, or a runner that throws) is followed by a
+ *    re-read: merged at the sha sent is `merged` (D-70). On success the head
+ *    branch is deleted when it lives in the repository, and never when it is
+ *    the default branch.
  *
  * A GitHub error after the request was identified posts an `error` comment
- * and exits 1; before that, it exits 1 with no comment. Every run that exits
- * 0 or 1 returns exactly one JSON line (D-54). The clock and the retry delay
- * are parameters; no environment variable is read.
+ * and exits 1; before that, it exits 1 with no comment. Once a merge has
+ * succeeded nothing turns the outcome into `error`: a failed branch delete,
+ * protection read or comment post is reported on stderr and the run exits 0
+ * as `merged` (D-70). Every run that exits 0 or 1 returns exactly one JSON
+ * line, an unexpected exception included (D-54). The clock and the retry
+ * delay are parameters; no environment variable is read.
  */
 import { GhNotFoundError, type GhRunner } from "../migrate-projects/gh.js";
-import { answersTo, gateCommentFor, renderGateComment, type GateCommentExtras } from "./comment.js";
+import {
+  answersTo,
+  gateCommentFor,
+  renderGateComment,
+  type GateCommentExtras,
+} from "./comment.js";
 import { decideGate, decidePreDoor } from "./decide.js";
 import {
   deleteBranch,
@@ -45,6 +56,7 @@ import {
   readRulesSource,
   readStatusPages,
   resolveRepo,
+  type MergeAnswer,
   type RetryOptions,
 } from "./github.js";
 import { loginsToCheck } from "./request.js";
@@ -75,9 +87,33 @@ export interface EvaluateLine {
   door: DoorName | "none" | null;
   /** The head commit, or `null` when the pull request was not read. */
   sha: string | null;
-  path: GatePath;
+  /** `null` only when the run failed before the path could be read (D-54). */
+  path: GatePath | null;
   condition: ConditionName | null;
   detail: string;
+}
+
+/**
+ * The JSON line for an exception no step expected (D-54): outcome `error`,
+ * with the path, door and sha as far as they were known. `bin/dev-tasks.ts`
+ * uses it too, for a failure outside `runEvaluate` (the temporary directory).
+ */
+export function unexpectedErrorLine(
+  cli: string,
+  err: unknown,
+  known: { path?: GatePath | null; door?: EvaluateLine["door"]; sha?: string | null } = {},
+): EvaluateLine {
+  const message = err instanceof Error ? err.message : String(err);
+  return {
+    marker: "merge-gate:v1",
+    cli,
+    outcome: "error",
+    door: known.door ?? null,
+    sha: known.sha ?? null,
+    path: known.path ?? null,
+    condition: null,
+    detail: `unexpected error: ${message}`,
+  };
 }
 
 export interface EvaluateResult {
@@ -111,7 +147,39 @@ interface Answering {
   door: DoorName | "none" | null;
 }
 
-export async function runEvaluate(o: EvaluateOptions): Promise<EvaluateResult> {
+/** What the run knew when an exception escaped, for the JSON line (D-54). */
+interface Known {
+  path: GatePath | null;
+  door: EvaluateLine["door"];
+  sha: string | null;
+}
+
+/**
+ * `evaluate`. Never throws: an exception no step expected still returns the
+ * one JSON line with outcome `error` and exit 1 (D-54), and a log sink that
+ * fails is ignored, since a lost stderr line changes no outcome.
+ */
+export async function runEvaluate(options: EvaluateOptions): Promise<EvaluateResult> {
+  const log = (line: string) => {
+    try {
+      options.log(line);
+    } catch {
+      // stderr is gone; the JSON line still reports the outcome.
+    }
+  };
+  const o: EvaluateOptions = { ...options, log };
+  const known: Known = { path: null, door: null, sha: null };
+  try {
+    return await evaluate(o, known);
+  } catch (err) {
+    log(
+      `merge-gate evaluate: error: unexpected: ${err instanceof Error ? err.message : String(err)}`,
+    );
+    return { exitCode: 1, line: unexpectedErrorLine(o.cli, err, known) };
+  }
+}
+
+async function evaluate(o: EvaluateOptions, known: Known): Promise<EvaluateResult> {
   let path: GatePath | null;
   try {
     path = await detectPath(o.runner);
@@ -130,6 +198,7 @@ export async function runEvaluate(o: EvaluateOptions): Promise<EvaluateResult> {
     return { exitCode: 11, line: null };
   }
   const gatePath: GatePath = path;
+  known.path = gatePath;
   o.log(`merge-gate evaluate: path ${gatePath}`);
 
   const line = (
@@ -147,6 +216,8 @@ export async function runEvaluate(o: EvaluateOptions): Promise<EvaluateResult> {
 
   let sha: string | null = null;
   let answering: Answering | null = null;
+  /** Set once GitHub has merged: from then on nothing is an `error` (D-70). */
+  let mergedLine: EvaluateLine | null = null;
   try {
     const repo = o.repo ?? (await resolveRepo(o.runner));
     const defaultBranch = await readDefaultBranch(o.runner, repo);
@@ -159,6 +230,7 @@ export async function runEvaluate(o: EvaluateOptions): Promise<EvaluateResult> {
 
     const read = await readPullRequest(o.runner, repo, o.pr);
     sha = read.snapshot.head_sha;
+    known.sha = sha;
     const comments = await readComments(o.runner, repo, o.pr);
     const checked = new Set(loginsToCheck(comments));
     let permissions: Permissions = await readPermissions(o.runner, repo, [...checked]);
@@ -186,12 +258,21 @@ export async function runEvaluate(o: EvaluateOptions): Promise<EvaluateResult> {
         condition: extras.failed !== undefined ? extras.failed : decision.failed,
         detail: extras.detail ?? decision.detail,
       });
-      const protection = await readProtection(o.runner, repo, defaultBranch);
-      if (protection.error !== null) {
-        o.log(`merge-gate evaluate: the protection read failed (${protection.error}); no notice`);
+      // An informational read: it never decides an outcome, even when it throws.
+      let notice = false;
+      try {
+        const protection = await readProtection(o.runner, repo, defaultBranch);
+        notice = protection.notice;
+        if (protection.error !== null) {
+          o.log(`merge-gate evaluate: the protection read failed (${protection.error}); no notice`);
+        }
+      } catch (err) {
+        o.log(
+          `merge-gate evaluate: the protection read failed (${(err as Error).message}); no notice`,
+        );
       }
       const body = renderGateComment(
-        gateCommentFor(decision, outcome, { ...extras, protection_notice: protection.notice }),
+        gateCommentFor(decision, outcome, { ...extras, protection_notice: notice }),
       );
       try {
         await postComment(o.runner, repo, o.pr, body, o.tmpDir);
@@ -199,7 +280,8 @@ export async function runEvaluate(o: EvaluateOptions): Promise<EvaluateResult> {
         const why = (err as Error).message;
         o.log(`merge-gate evaluate: ${outcome}, but the comment could not be posted: ${why}`);
         return {
-          exitCode: 1,
+          // After a merge the job is done; an unposted comment is reported, not an error (D-70).
+          exitCode: outcome === "merged" ? 0 : 1,
           line: { ...reported, detail: `${reported.detail}; the comment was not posted: ${why}` },
         };
       }
@@ -254,6 +336,7 @@ export async function runEvaluate(o: EvaluateOptions): Promise<EvaluateResult> {
       now,
     });
     answering.door = decision.door;
+    known.door = decision.door;
     for (const c of decision.conditions) {
       o.log(`merge-gate evaluate: ${c.name}: ${c.pass ? "pass" : "fail"}: ${c.detail}`);
     }
@@ -281,9 +364,9 @@ export async function runEvaluate(o: EvaluateOptions): Promise<EvaluateResult> {
     }
     // Only an answer that was not there at the first read is new: the fleet
     // `error` the fallback acts on is still there.
-    const known = new Set(comments.map((c) => c.id));
+    const firstRead = new Set(comments.map((c) => c.id));
     const other = answersTo(pre.request.id, again, pre.rules.fleet_app, permissions).filter(
-      (a) => !known.has(a.comment.id),
+      (a) => !firstRead.has(a.comment.id),
     );
     if (other.length > 0) {
       const detail = `request ${pre.request.id} was answered (comment ${other[0].comment.id}) before the merge; nothing to do`;
@@ -294,30 +377,70 @@ export async function runEvaluate(o: EvaluateOptions): Promise<EvaluateResult> {
       };
     }
 
-    const merged = await mergePullRequest(o.runner, repo, o.pr, sha);
+    let merged: MergeAnswer;
+    try {
+      merged = await mergePullRequest(o.runner, repo, o.pr, sha);
+    } catch (err) {
+      // No answer at all: GitHub may still have merged (D-70).
+      merged = { ok: false, status: null, message: (err as Error).message, answered: false };
+    }
     if (!merged.ok) {
-      if (await alreadyMerged(o.runner, repo, o.pr, merged.message)) {
-        const detail = "the pull request is already merged; nothing to do";
-        o.log(`merge-gate evaluate: nothing: ${detail}`);
-        return {
-          exitCode: 0,
-          line: line({ outcome: "nothing", door: decision.door, sha, detail }),
-        };
+      if (!merged.answered) {
+        const after = (await readPullRequest(o.runner, repo, o.pr)).snapshot;
+        if (after.merged && after.head_sha === sha) {
+          o.log(
+            `merge-gate evaluate: the merge call got no answer (${merged.message}), ` +
+              `but the pull request is merged at ${sha.slice(0, 7)}`,
+          );
+        } else if (after.merged) {
+          const detail = "the pull request is already merged; nothing to do";
+          o.log(`merge-gate evaluate: nothing: ${detail}`);
+          return {
+            exitCode: 0,
+            line: line({ outcome: "nothing", door: decision.door, sha, detail }),
+          };
+        } else {
+          return await answer(decision, "not-merged", {
+            failed: "state",
+            detail: `GitHub did not answer the merge call and the pull request is not merged: ${merged.message}`,
+          });
+        }
+      } else {
+        if (await alreadyMerged(o.runner, repo, o.pr, merged.message)) {
+          const detail = "the pull request is already merged; nothing to do";
+          o.log(`merge-gate evaluate: nothing: ${detail}`);
+          return {
+            exitCode: 0,
+            line: line({ outcome: "nothing", door: decision.door, sha, detail }),
+          };
+        }
+        return await answer(decision, "not-merged", {
+          failed: "state",
+          detail: `GitHub refused the merge: ${merged.message}`,
+        });
       }
-      return await answer(decision, "not-merged", {
-        failed: "state",
-        detail: `GitHub refused the merge: ${merged.message}`,
-      });
     }
 
+    // Merged. From here a failure is reported, never an `error` (D-70).
+    mergedLine = line({ outcome: "merged", door: decision.door, sha, detail: decision.detail });
     let branchDeleteError: string | null = null;
     const sameRepo = read.head_repo !== null && read.head_repo.toLowerCase() === repo.toLowerCase();
-    if (sameRepo) branchDeleteError = await deleteBranch(o.runner, repo, read.head_ref);
+    if (sameRepo) {
+      branchDeleteError = await deleteBranch(o.runner, repo, read.head_ref, defaultBranch);
+    }
     if (branchDeleteError !== null) {
       o.log(`merge-gate evaluate: the head branch was not deleted: ${branchDeleteError}`);
     }
     return await answer(decision, "merged", { branch_delete_error: branchDeleteError });
   } catch (err) {
+    if (mergedLine !== null) {
+      const why = (err as Error).message;
+      o.log(`merge-gate evaluate: merged, but reporting it failed: ${why}`);
+      return {
+        exitCode: 0,
+        line: { ...mergedLine, detail: `${mergedLine.detail}; the comment was not posted: ${why}` },
+      };
+    }
     const detail = `GitHub error: ${(err as Error).message}`;
     o.log(`merge-gate evaluate: error: ${detail}`);
     const reported = line({ outcome: "error", door: answering?.door ?? null, sha, detail });

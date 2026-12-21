@@ -402,7 +402,14 @@ export async function readProtection(
   };
 }
 
-export type MergeAnswer = { ok: true } | { ok: false; status: number | null; message: string };
+/**
+ * `answered` is false when GitHub's answer is unknown: no HTTP status (a
+ * network failure) or a 5xx. The merge may then have happened, so the
+ * caller re-reads the pull request (D-70).
+ */
+export type MergeAnswer =
+  | { ok: true }
+  | { ok: false; status: number | null; message: string; answered: boolean };
 
 /**
  * The merge (§8.5, D-14): a merge commit, at the head that was judged. No
@@ -425,25 +432,44 @@ export async function mergePullRequest(
     "-f",
     `sha=${sha}`,
   ]);
-  if (!a.ok) return { ok: false, status: a.status, message: a.message };
+  if (!a.ok) {
+    const answered = a.status !== null && a.status < 500;
+    return { ok: false, status: a.status, message: a.message, answered };
+  }
   if (isObject(a.json) && a.json.merged === true) return { ok: true };
   const message =
     isObject(a.json) && typeof a.json.message === "string" ? a.json.message : "not merged";
-  return { ok: false, status: null, message };
+  return { ok: false, status: null, message, answered: true };
 }
 
-/** Delete the head branch after a merge; GitHub's message when it fails. */
+/**
+ * Delete the head branch after a merge; the reason when it was not deleted.
+ * Never the repository's default branch, compared without regard to case
+ * and with or without `refs/heads/` (defence in depth: a pull request's head
+ * is never its base, but a delete of the default branch must be impossible
+ * here, not merely unlikely). Never throws: the merge has already happened,
+ * so a failure here is reported, not an error (D-70).
+ */
 export async function deleteBranch(
   runner: GhRunner,
   repo: string,
   ref: string,
+  defaultBranch: string,
 ): Promise<string | null> {
-  const a = await call(
-    runner,
-    ["api", "-X", "DELETE", `repos/${repo}/git/refs/heads/${segments(ref)}`],
-    false,
-  );
-  return a.ok ? null : `HTTP ${a.status ?? "?"}: ${a.message}`;
+  const bare = (name: string) => name.replace(/^refs\/heads\//i, "").toLowerCase();
+  if (bare(ref) === bare(defaultBranch)) {
+    return `the head branch ${ref} is the default branch, which the gate never deletes`;
+  }
+  try {
+    const a = await call(
+      runner,
+      ["api", "-X", "DELETE", `repos/${repo}/git/refs/heads/${segments(ref)}`],
+      false,
+    );
+    return a.ok ? null : `HTTP ${a.status ?? "?"}: ${a.message}`;
+  } catch (err) {
+    return (err as Error).message;
+  }
 }
 
 /** Post a comment, its body passed as a JSON file, never inline (§12). */

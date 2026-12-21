@@ -22,6 +22,9 @@
  * - AC-13 no environment variable: "MC-10"
  * - AC-14 one JSON line: every scenario (`oneLine`), "MC-23"
  * - AC-15 fork branch kept: "MC-24"
+ *
+ * S-005 (#376) end to end: "D-54 spawned" (a `gh` that cannot run still prints one JSON line), and
+ * "D-70 spawned" (a delete that fails after a merge stays `merged`).
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { spawnSync } from "node:child_process";
@@ -500,5 +503,26 @@ describe("dev-tasks merge-gate evaluate (S-004)", () => {
     const r = evaluate(scenario(), { TMPDIR: own });
     expect(oneLine(r)).toMatchObject({ outcome: "merged" });
     expect(readdirSync(own).filter((f) => f.startsWith("dev-tasks-merge-gate"))).toEqual([]);
+  });
+});
+
+describe("dev-tasks merge-gate evaluate: fixes from the S-004 review (S-005)", () => {
+  it("D-54 spawned: a gh that cannot run prints one JSON line, outcome error, exit 1, never 'Fatal error:'", () => {
+    const s = scenario();
+    rmSync(join(pathDir, "gh"));
+    writeFileSync(join(pathDir, "gh"), "#!/bin/sh\nexit 0\n", { mode: 0o644 });
+    const r = evaluate(s);
+    expect(r.exitCode, r.stderr).toBe(1);
+    expect(oneLine(r)).toMatchObject({ outcome: "error", path: null, sha: null });
+    expect(r.stderr).not.toMatch(/Fatal error/);
+  });
+
+  it("D-70 spawned: a failed comment post after a merge stays merged, exit 0", () => {
+    const s = scenario();
+    s.responses[argv.post()] = fail(502);
+    const r = evaluate(s);
+    expect(r.exitCode, r.stderr).toBe(0);
+    expect(oneLine(r)).toMatchObject({ outcome: "merged" });
+    expect(r.posts.length).toBe(1);
   });
 });

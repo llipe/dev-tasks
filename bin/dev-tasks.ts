@@ -39,7 +39,7 @@ import {
   runMigrationPlan,
 } from "#core/migrate-projects/index.js";
 import { formatMergeGateInit, initMergeGate } from "#core/merge-gate/init.js";
-import { runEvaluate } from "#core/merge-gate/evaluate.js";
+import { runEvaluate, unexpectedErrorLine } from "#core/merge-gate/evaluate.js";
 
 const COMMANDS = [
   "install",
@@ -517,9 +517,12 @@ async function mergeGate(
     process.exit(ExitCode.InvalidUsage);
   }
   if (parsed.verb === "evaluate") {
-    const tmp = mkdtempSync(join(tmpdir(), "dev-tasks-merge-gate-"));
+    // D-54: even a failure outside `runEvaluate` (the temporary directory)
+    // prints the one JSON line and exits 1, never only `Fatal error:`.
     let result;
+    let tmp: string | null = null;
     try {
+      tmp = mkdtempSync(join(tmpdir(), "dev-tasks-merge-gate-"));
       result = await runEvaluate({
         runner: createGhRunner({ cwd: targetDir }),
         pr: parsed.pr,
@@ -533,8 +536,13 @@ async function mergeGate(
         tmpDir: tmp,
         log: (line) => process.stderr.write(line + "\n"),
       });
+    } catch (err) {
+      process.stderr.write(
+        `merge-gate evaluate: unexpected error: ${err instanceof Error ? err.message : String(err)}\n`,
+      );
+      result = { exitCode: ExitCode.GeneralError, line: unexpectedErrorLine(version, err) };
     } finally {
-      rmSync(tmp, { recursive: true, force: true });
+      if (tmp !== null) rmSync(tmp, { recursive: true, force: true });
     }
     if (result.line !== null) process.stdout.write(JSON.stringify(result.line) + "\n");
     process.exit(result.exitCode);

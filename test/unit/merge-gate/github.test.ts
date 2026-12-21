@@ -13,9 +13,13 @@
  * - AC-8 (`mergeable: null` re-read, delay a parameter): "mergeable re-read"
  * - AC-9 (every page; an error on any page is an error): "paging" (MU-64 to MU-66)
  * - AC-10 (write access from the permission endpoint): "permissions"
+ *
+ * S-005 (#376), carried from the S-004 review: "branch delete" (never the
+ * default branch).
  */
 import { describe, it, expect } from "vitest";
 import {
+  deleteBranch,
   detectPath,
   GitHubError,
   readCheckRunPages,
@@ -415,5 +419,29 @@ describe("hold and protection (MU-68, MU-69; §5.5, D-40, D-58)", () => {
       notice: false,
       error: expect.stringContaining("500"),
     });
+  });
+});
+
+describe("branch delete (S-005 AC review fix; §8.5)", () => {
+  it("deletes the head branch", async () => {
+    const { runner, log } = runnerFor(only(argv.deleteRef(), ok(null)));
+    expect(await deleteBranch(runner, REPO, HEAD_REF, "main")).toBeNull();
+    expect(log.length).toBe(1);
+  });
+
+  it.each(["main", "MAIN", "refs/heads/main"])(
+    "never deletes the default branch (%s): no call, a reason instead",
+    async (ref) => {
+      const { runner, log } = runnerFor({ responses: {} });
+      expect(await deleteBranch(runner, REPO, ref, "main")).toMatch(/default branch/);
+      expect(log).toEqual([]);
+    },
+  );
+
+  it("a runner that throws is reported as a reason, never thrown", async () => {
+    const runner = async () => {
+      throw new Error("socket hang up");
+    };
+    expect(await deleteBranch(runner, REPO, HEAD_REF, "main")).toMatch(/socket hang up/);
   });
 });
