@@ -79,26 +79,38 @@ Test-first: in every story the tests of a step are written before its code.
 
 - [ ] 2.0 Implement Story S-002: Door selection and conditions (#373)
 
-  - [ ] 2.1 Define the snapshot and decision types
-  - [ ] 2.2 Write the fixture cases and the table-driven test
-  - [ ] 2.3 Implement door selection, then conditions, then `decide` (D-15, D-28, D-40, D-47, D-48, D-49, D-50)
-  - [ ] 2.4 Verify Acceptance Criterion: A snapshot changing only `docs/guide.md` and `CHANGELOG.md` gets the documentation door; adding `docs/runbooks/x.md`, `docs/adr/x.md`, `CLAUDE.md` or the rules file gives no door and names the first such file (PRD AC-2).
-  - [ ] 2.5 Verify Acceptance Criterion: A rename from `docs/runbooks/a.md` to `docs/a.md` gives no door (PRD AC-3).
-  - [ ] 2.6 Verify Acceptance Criterion: Any other file set gets the standard door. A pull request whose `changed_files` is 0, or 3,000 or more, gets no door; a rename counts once and both its paths are checked (D-47).
-  - [ ] 2.7 Verify Acceptance Criterion: Each of these alone fails the named condition: draft, closed, base not the default branch, `mergeable` false or unknown (`state`); a failed, pending or running check (`checks`); the newest trusted reviewer comment at the head commit saying `blocking` (`review`); an active hold (`hold`); a stale, bare or malformed request (`request`) (PRD AC-5, D-48, D-49).
-  - [ ] 2.8 Verify Acceptance Criterion: `checks` reads every page: a failed check run on the second page fails the condition (D-50).
-  - [ ] 2.9 Verify Acceptance Criterion: No checks at all passes `checks` (PRD AC-6).
-  - [ ] 2.10 Verify Acceptance Criterion: The standard door passes `review` only when the newest trusted reviewer comment at the head commit says `clear`; none, one at an earlier commit, or one from an App other than `reviewer_app` fails (PRD AC-11, D-49, D-51).
-  - [ ] 2.11 Verify Acceptance Criterion: A hold is active when `merge_hold_issue` is null, the issue is unreadable, or it is open with the label `merge-hold`; a closed issue or an unlabelled open issue is no hold.
-  - [ ] 2.12 Verify Acceptance Criterion: A standard door with mode `on` is evaluated as `shadow`, flagged in the decision (PRD AC-12).
-  - [ ] 2.13 Verify Acceptance Criterion: A door with mode `off` produces `nothing` for every reason, a stale request included. A no-door pull request produces `no-door` only when at least one door is not `off` (PRD AC-1, D-48).
-  - [ ] 2.14 Verify Acceptance Criterion: In `shadow`, a failed condition is `would-not-merge: <condition>`; in `on`, `not-merged: <condition>` (D-48).
-  - [ ] 2.15 Verify Acceptance Criterion: The decision lists every condition's result and names the first failure in the fixed order.
-  - [ ] 2.16 Run Tests (Unit Tests): one table-driven test over the fixture cases.
-  - [ ] 2.17 Run Tests (Integration Tests): none (no I/O).
-  - [ ] 2.18 Run Tests (Edge-Case Matrix): zero changed files; check conclusion `neutral`, `skipped`, `cancelled`, `timed_out`; commit status `error`; `blocking` then `clear` at the same commit (passes: newest wins); `clear` then `blocking` (fails); reviewer comment from `github-actions[bot]`; exactly 3,000 changed files.
-  - [ ] 2.19 Record the acceptance-criteria-to-test mapping: each criterion to named fixture cases, listed in the test file header.
-  - [ ] 2.20 Run quality gates: `pnpm run validate` and `pnpm run audit`; add the `CHANGELOG.md` entry under `[Unreleased]`
+  - [x] 2.1 Define the snapshot and decision types
+  - [x] 2.2 Write the fixture cases and the table-driven test
+  - [x] 2.3 Implement door selection, then conditions, then `decide` (D-15, D-28, D-40, D-47, D-48, D-49, D-50)
+  - [x] 2.4 Verify Acceptance Criterion: A snapshot changing only `docs/guide.md` and `CHANGELOG.md` gets the documentation door; adding `docs/runbooks/x.md`, `docs/adr/x.md`, `CLAUDE.md` or the rules file gives no door and names the first such file (PRD AC-2).
+  - [x] 2.5 Verify Acceptance Criterion: A rename from `docs/runbooks/a.md` to `docs/a.md` gives no door (PRD AC-3).
+  - [x] 2.6 Verify Acceptance Criterion: Any other file set gets the standard door. A pull request whose `changed_files` is 0, or 3,000 or more, gets no door; a rename counts once and both its paths are checked (D-47).
+  - [x] 2.7 Verify Acceptance Criterion: Each of these alone fails the named condition: draft, closed, base not the default branch, `mergeable` false or unknown (`state`); a failed, pending or running check (`checks`); the newest trusted reviewer comment at the head commit saying `blocking` (`review`); an active hold (`hold`); a stale, bare or malformed request (`request`) (PRD AC-5, D-48, D-49).
+  - [x] 2.8 Verify Acceptance Criterion: `checks` reads every page: a failed check run on the second page fails the condition (D-50).
+  - [x] 2.9 Verify Acceptance Criterion: No checks at all passes `checks` (PRD AC-6).
+  - [x] 2.10 Verify Acceptance Criterion: The standard door passes `review` only when the newest trusted reviewer comment at the head commit says `clear`; none, one at an earlier commit, or one from an App other than `reviewer_app` fails (PRD AC-11, D-49, D-51).
+  - [x] 2.11 Verify Acceptance Criterion: A hold is active when `merge_hold_issue` is null, the issue is unreadable, or it is open with the label `merge-hold`; a closed issue or an unlabelled open issue is no hold.
+  - [x] 2.12 Verify Acceptance Criterion: A standard door with mode `on` is evaluated as `shadow`, flagged in the decision (PRD AC-12).
+  - [x] 2.13 Verify Acceptance Criterion: A door with mode `off` produces `nothing` for every reason, a stale request included. A no-door pull request produces `no-door` only when at least one door is not `off` (PRD AC-1, D-48).
+  - [x] 2.14 Verify Acceptance Criterion: In `shadow`, a failed condition is `would-not-merge: <condition>`; in `on`, `not-merged: <condition>` (D-48).
+  - [x] 2.15 Verify Acceptance Criterion: The decision lists every condition's result and names the first failure in the fixed order.
+  - [x] 2.16 Run Tests (Unit Tests): one table-driven test over the fixture cases.
+  - [x] 2.17 Run Tests (Integration Tests): none (no I/O).
+  - [x] 2.18 Run Tests (Edge-Case Matrix): zero changed files; check conclusion `neutral`, `skipped`, `cancelled`, `timed_out`; commit status `error`; `blocking` then `clear` at the same commit (passes: newest wins); `clear` then `blocking` (fails); reviewer comment from `github-actions[bot]`; exactly 3,000 changed files.
+  - [x] 2.19 Record the acceptance-criteria-to-test mapping: each criterion to named fixture cases, listed in the test file header.
+    - AC-1 (documentation door; runbook, ADR, CLAUDE.md, rules file give no door, first named): `decide.test.ts` cases FX-01 to FX-06, FX-15a-c, FX-16, FX-16b, FX-17, FX-18
+    - AC-2 (rename out of `docs/runbooks/`): FX-07, FX-08
+    - AC-3 (standard door; 0 or 3,000+ files no door; rename counts once, both paths checked): FX-09 to FX-14c, FX-18b, FX-18c; "door selection limits" (2,999 vs 3,000)
+    - AC-4 (each condition fails alone): state FX-28 to FX-33; checks FX-34 to FX-39, FX-42a-d; review FX-43, FX-46; hold FX-53; request FX-59, FX-59b, FX-60, FX-60b-f
+    - AC-5 (every page of checks): FX-42e, FX-39b
+    - AC-6 (no checks passes): FX-40, FX-40b, FX-41
+    - AC-7 (standard door needs the newest trusted `clear` at head): FX-23 to FX-25d, FX-45 to FX-50
+    - AC-8 (hold): FX-51 to FX-56
+    - AC-9 (standard `on` as `shadow`, flagged): FX-22, FX-22b
+    - AC-10 (`off` silent; `no-door` only when a door is not off): FX-19 to FX-19c, FX-26, FX-27a-c
+    - AC-11 (`would-not-merge` in shadow, `not-merged` in on): FX-20, FX-21, FX-22b, FX-58, FX-59b; outcome invariant over every case
+    - AC-12 (every result listed, first failure named): FX-57, FX-58, FX-58b; order invariant over every case (MU-44)
+  - [x] 2.20 Run quality gates: `pnpm run validate` and `pnpm run audit`; add the `CHANGELOG.md` entry under `[Unreleased]`
   - [ ] 2.21 Run the completion gate: `qa-engineer` records `coverage_gate`, then the `verifier` audit
 
 - [ ] 3.0 Implement Story S-003: Request, gate comment and path rules (#374)
