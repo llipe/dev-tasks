@@ -1,6 +1,6 @@
 # Specification: merge-gate, release 1
 
-> **Status: revised after Design Mode (v1.2), awaiting approval.** v1.1 was approved by @llipe on 2026-12-20.
+> **Status: v1.2 approved by @llipe on 2026-12-21.** v1.1 was approved on 2026-12-20.
 
 ## Changelog
 

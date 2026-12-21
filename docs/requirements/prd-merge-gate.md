@@ -1,6 +1,6 @@
 # PRD: merge-gate — a deterministic gate that merges two-way-door pull requests without the owner
 
-> **Status: v1.3 awaiting approval.** v1.1 was approved by @llipe on 2026-12-19; v1.2 was recorded with the specification's approval on 2026-12-20.
+> **Status: v1.3 approved by @llipe on 2026-12-21.** v1.1 was approved on 2026-12-19; v1.2 was recorded with the specification's approval on 2026-12-20.
 
 ## Changelog
 
