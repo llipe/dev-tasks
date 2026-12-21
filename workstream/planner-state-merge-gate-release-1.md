@@ -1,0 +1,39 @@
+# Planner State: merge-gate-release-1
+
+## Run Info
+
+- Task source: `workstream/tasks-merge-gate-release-1-plan.md`
+- Integration branch: `claude/parallel-lanes-decision-automation-g9gl19` (session constraint; no story branches or story PRs, approved by @llipe on 2026-12-21)
+- Repository: llipe/dev-tasks
+- Wave issue: #370
+- Test plan: `workstream/test-plan-merge-gate-release-1.md`
+- Decision log: `workstream/decisions-merge-gate.md`
+- Started: 2026-12-21
+- Last updated: 2026-12-21
+
+## Story Status
+
+| Sequence | Story ID | Issue # | Status     | Commits | Gates |
+| -------- | -------- | ------- | ---------- | ------- | ----- |
+| 0        | audit    | —       | 🔄 In Progress | —       | —     |
+| 1        | S-001    | #372    | ⏳ Pending | —       | —     |
+| 2        | S-002    | #373    | ⏳ Pending | —       | —     |
+| 3        | S-003    | #374    | ⏳ Pending | —       | —     |
+| 4        | S-004    | #375    | ⏳ Pending | —       | —     |
+| 5        | S-005    | #376    | ⏳ Pending | —       | —     |
+| 6        | S-006    | #377    | ⏳ Pending | —       | —     |
+| 7        | S-007    | #378    | ⏳ Pending | —       | —     |
+| 8        | S-008    | #379    | ⏳ Pending | —       | —     |
+| 9        | S-009    | #380    | ⏳ Pending | —       | —     |
+
+## Current Position
+
+- Next story: S-001
+- Integration branch HEAD: 45ffb5d
+
+## Decisions Log
+
+- 2026-12-21: Stories and order approved by @llipe. Commits go directly on the session branch; per-story gates (quality, `qa-engineer`, `verifier` audit) run before the next story; audit summaries are posted on each story issue; one consolidated PR to `main` at the end.
+- 2026-12-21: @llipe asked to fix the audit dependency first (sequence 0): `cross-spawn` override to `^7.1.1`.
+- 2026-12-21: Four root-only local test failures (unwritable-path tests) are accepted; CI is the reference.
+- memo-cli: `memo.config.json` exists but the binary is not installed; memo writes are `skipped(memo-unavailable)`.

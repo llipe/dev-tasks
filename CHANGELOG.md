@@ -46,6 +46,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - docs(skills): apply audit fixes to lesson and recall guidance (#345)
 - docs(memo): teach lesson writes and a workable recall budget (#345)
 
+### Security
+
+- fix(deps): raise `cross-spawn` (through `execa`) to 7.1.2 with a pnpm override, clearing one critical and two high advisories; `pnpm run audit` passes again (#370)
+
 ## [0.17.2] - 2026-11-06
 
 ### Fixed
