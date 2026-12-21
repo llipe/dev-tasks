@@ -28,6 +28,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - fix(merge-gate): a `v1` gate marker is read with its fields in any order and its sha in any case; the gate still writes the canonical form (#375)
 - fix(merge-gate): details in a gate comment can no longer create a mention or a cross-reference (`@name`, `owner/repo#N`, `#N`, `GH-N`) and carry no bidirectional or other control characters (#375)
 - fix(merge-gate): a merge reported as `not-merged` must name `state` and GitHub's message, and no other answer can have its condition or detail overridden (#375)
+- fix(merge-gate): a merge call that gets no answer (a network failure or a `5xx`) is followed by a re-read, and a pull request merged at the commit the gate sent is reported `merged`, with its comment and branch delete; GitHub's "already merged" stays `nothing` (#375)
+- fix(merge-gate): once a merge has succeeded, a failed branch delete, protection read or comment post is reported on stderr and the run stays `merged` with exit `0`, instead of posting an `error` answer on a merged pull request (#375)
+- fix(merge-gate): any unexpected failure in `merge-gate evaluate` still prints the one JSON line with outcome `error` and exits `1`, instead of only `Fatal error:` with nothing on stdout (#375)
+- fix(merge-gate): the head-branch delete after a merge refuses the repository's default branch (#375)
+- fix(merge-gate): the gate's own text in a comment, such as the hold issue's `#N`, is no longer escaped, so it stays a link; text from the pull request still is (#375)
 
 ### Changed
 
