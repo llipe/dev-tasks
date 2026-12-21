@@ -1,11 +1,12 @@
 # Specification: merge-gate, release 1
 
-> **Status: v1.2 approved by @llipe on 2026-12-21.** v1.1 was approved on 2026-12-20.
+> **Status: v1.3, amended during implementation with the owner's decisions D-59 to D-64 (2026-12-21).** v1.2 was approved by @llipe on 2026-12-21; v1.1 on 2026-12-20.
 
 ## Changelog
 
 | Version | Date       | Summary                                                                                              | Author                    |
 | ------- | ---------- | ---------------------------------------------------------------------------------------------------- | ------------------------- |
+| 1.3 | 2026-12-21 | Implementation findings resolved with D-59 to D-64: condition order is §8.4 (§8.4, D-59); a marked reviewer comment with an unrecognised header fails `review` (§8.4, D-60); statuses from the combined endpoint (§6, §8.4, D-61); distinct file names counted (§8.3, D-62); empty-segment patterns invalid (§5.1, D-63); no default deploy-script pattern (§5.1, D-64). | @llipe / planner |
 | 1.2 | 2026-12-20 | Resolves the verifier's Design Mode findings A-1 to A-27 (`workstream/test-plan-merge-gate-release-1.md`) with D-45 to D-58: floor at any depth (§5.1), pattern and validation rules (§5.1), named trusted Apps and write permission (§5.1, §5.3, §7), decision order (§8.1, §8.2), empty and very large pull requests (§8.3), newest review verdict and paged checks (§8.4), race re-check (§8.5), score timing (§8.7), `after-run` marker (§8.8), output contract (§6), `git-guard` blocks the raw merge API (§12, §15.2), rule-text files (§15.2). | @llipe / product-engineer |
 | 1.1 | 2026-12-20 | Approved by @llipe as written. The `/merge <sha>` request form is recorded as D-44. | @llipe / product-engineer |
 | 1.0     | 2026-12-20 | Initial draft from the HOW-phase interview. Decisions D-29 to D-43 in `workstream/decisions-merge-gate.md`. | @llipe / product-engineer |
@@ -138,8 +139,9 @@ Rules:
 - **Layout.** `init` writes this object serialised with two-space indentation and a final newline; the block above shows its meaning, not its byte layout (D-46).
 - **Built-in floor.** The evaluator always treats these as outside every door, whatever the file says, at any depth: a path with a segment named `CLAUDE.md` or `AGENTS.md`, or with a segment `.claude`, `.github`, `.kiro` or `.dev-tasks` (PRD FR-4, FR-8; D-45). The floor is code, not data, so no edit to the file can remove it.
 - **One list.** One-way paths (PRD FR-9) are entries of `always_outside`. There is no second list.
-- **Patterns.** Repository-relative, `/`-separated. `*` matches within one path segment, `**` matches zero or more whole segments, everything else is literal (D-46). Matching that keeps a file out of a door (the floor and `always_outside`) ignores case; matching that lets a file in (`include`) respects case (D-45). A pattern is invalid when it is empty, starts or ends with `/`, contains a backslash, or has a `.` or `..` segment. The matcher is about 30 lines in `core/merge-gate/patterns.ts`; no dependency is added (`SIMPLICITY.md`).
+- **Patterns.** Repository-relative, `/`-separated. `*` matches within one path segment, `**` matches zero or more whole segments, everything else is literal (D-46). Matching that keeps a file out of a door (the floor and `always_outside`) ignores case; matching that lets a file in (`include`) respects case (D-45). A pattern is invalid when it is empty, starts or ends with `/`, contains a backslash, or has an empty, `.` or `..` segment (D-46, D-63). The matcher is about 30 lines in `core/merge-gate/patterns.ts`; no dependency is added (`SIMPLICITY.md`).
 - **Validation (D-46).** Every key is required. `version` is the integer `1`; each `mode` is `off`, `shadow` or `on`; `include` and `always_outside` are arrays of valid patterns; `fleet_silence_minutes` is an integer from 5 to 1440; `merge_hold_issue` is `null` or a positive integer; `fleet_app` and `reviewer_app` are `null` or a GitHub App slug. Errors are reported in key order (`version`, `doors`, `always_outside`, `fleet_silence_minutes`, `merge_hold_issue`, `fleet_app`, `reviewer_app`), then unknown keys; the first is named. Duplicate keys follow `JSON.parse`: the last wins. An invalid file is never replaced by defaults; how it is answered is §8.1.
+- **Deploy scripts.** No default pattern names deploy scripts; layouts differ too much. PRD FR-9 is met by the consumer adding its own patterns to `always_outside`, which the runbook asks for (D-64).
 - **Trusted Apps (D-51).** `fleet_app` names the App whose `[bot]` account may post fleet answers; `reviewer_app` names the App whose `[bot]` account may post review verdicts. `null` trusts no App for that role. On the fleet path, `fleet_app: null` is a `rules` refusal.
 - **Absent file.** No gate: `evaluate` prints its JSON line with outcome `nothing`, writes no comment, exits 0 (PRD FR-2, AC-1).
 - **`merge_hold_issue: null`.** Counts as an active hold (D-40). A door cannot merge until the owner has created the issue.
@@ -209,7 +211,7 @@ GitHub endpoints used, all REST through `gh api`:
 | Pull request           | `GET /repos/{o}/{r}/pulls/{n}`, `.../pulls/{n}/files` (paged, 100 per page)                 |
 | Write permission       | `GET /repos/{o}/{r}/collaborators/{user}/permission`                                        |
 | Comments               | `GET /repos/{o}/{r}/issues/{n}/comments` (paged)                                           |
-| Checks                 | `GET /repos/{o}/{r}/commits/{sha}/check-runs?per_page=100` and `.../commits/{sha}/statuses?per_page=100`, every page (D-50) |
+| Checks                 | `GET /repos/{o}/{r}/commits/{sha}/check-runs?per_page=100` and `.../commits/{sha}/status?per_page=100` (combined: newest status per context), every page (D-50, D-61) |
 | Hold                   | `GET /repos/{o}/{r}/issues/{h}`; `POST .../issues/{h}/labels`; `PATCH .../issues/{h}`       |
 | Protection notice      | `GET /repos/{o}/{r}/branches/{default}/protection`                                          |
 | Merge                  | `PUT /repos/{o}/{r}/pulls/{n}/merge` with `merge_method=merge` and `sha=<head>`             |
@@ -277,7 +279,7 @@ stateDiagram-v2
 
 Changed files are the `filename` of every entry, plus `previous_filename` for renames; a rename counts once toward the limit. In order:
 
-1. the pull request's `changed_files` is 0, or 3,000 or more (the files API stops at 3,000): no door;
+1. the pull request's `changed_files` is 0, or 3,000 or more (the files API stops at 3,000), or the number of distinct `filename` values read differs from `changed_files`: no door, naming the reason (D-62);
 2. any file matching the floor or `always_outside`: no door, naming the first such file;
 3. every file matching `doors.documentation.include`: documentation door;
 4. otherwise: standard door.
@@ -286,18 +288,18 @@ Then apply the mode (§8.1). In release 1 a standard door set to `on` is evaluat
 
 ### 8.4 Conditions (PRD FR-10 to FR-12)
 
-Checked in this order; the first failure is the named one, and the comment lists all results. A `rules` refusal (§8.1) comes before all of them.
+Checked in this order (D-59); the first failure is the named one, and the comment lists all results. A `rules` refusal (§8.1) comes before all of them.
 
 | #   | Name      | Passes when                                                                                                                                                                              |
 | --- | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1   | `files`   | Door selection assigned a door.                                                                                                                                                          |
 | 2   | `state`   | The pull request is open, not a draft, its base is the default branch, and `mergeable` is `true`. `null` is re-read up to three times, five seconds apart, then fails.                  |
-| 3   | `checks`  | Every check run on the head commit, over every page, is `completed` with conclusion `success`, `neutral` or `skipped`, and no commit status is `pending`, `failure` or `error`. No checks at all passes. An error reading any page is an `error` answer (D-50). |
+| 3   | `checks`  | Every check run on the head commit, over every page, is `completed` with conclusion `success`, `neutral` or `skipped`, and the newest status of every context (combined endpoint) is `success` (D-61). No checks at all passes. An error reading any page is an `error` answer (D-50). |
 | 4   | `review`  | The newest trusted reviewer comment for the head commit does not say `blocking`. For the standard door it must exist and say `clear` (D-49).                                            |
 | 5   | `hold`    | No merge hold is active (§5.5).                                                                                                                                                          |
 | 6   | `request` | The request is well formed and its sha is a prefix of the head commit, without regard to case (§5.2). A bare `/merge` fails with the form to use.                                       |
 
-The reviewer's comment is recognised by its marker `<!-- code-review-agent:v1 run=… sha=… -->`, the author `<reviewer_app>[bot]` (D-51), and its header `## Code review: **clear|blocking**` (research Q7). `review` is listed as its own condition so a refusal can name it; for the documentation door it is the PRD's FR-12 and adds nothing to FR-10's five.
+The reviewer's comment is recognised by its marker `<!-- code-review-agent:v1 run=… sha=… -->`, the author `<reviewer_app>[bot]` (D-51), and its header `## Code review: **clear|blocking**` (research Q7). A comment with that author and the marker for the head commit is a verdict even when its header is not recognised; as the newest verdict it fails `review` on every door (D-60). `review` is listed as its own condition so a refusal can name it; for the documentation door it is the PRD's FR-12 and adds nothing to FR-10's five.
 
 ### 8.5 Merge (PRD FR-18)
 
@@ -473,6 +475,12 @@ None.
 | D-56 | Rule-text file list, Kiro push rule kept, chore line reworded.                                    |
 | D-57 | `git-guard` blocks the raw merge API call for sessions.                                           |
 | D-58 | Fallback timing, protection notice, `after-run` marker, request form, race re-check.              |
+| D-59 | Condition order is §8.4; D-54 lists names only. |
+| D-60 | A marked reviewer comment with an unrecognised header fails `review`. |
+| D-61 | Statuses come from the combined endpoint; only `success` passes. |
+| D-62 | Distinct file names must equal `changed_files`, or no door. |
+| D-63 | A pattern with an empty segment is invalid. |
+| D-64 | No default deploy-script pattern; the consumer adds its own (FR-9). |
 
 WHAT-phase decisions cited above: D-16, D-18, D-21. D-44 (the request names its commit: `/merge <sha>`) was recorded at approval and refines D-18.
 

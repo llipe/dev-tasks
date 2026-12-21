@@ -1,11 +1,12 @@
 # User Stories: merge-gate, release 1
 
-> **Status: v1.2 approved by @llipe on 2026-12-21.** v1.1 was approved on 2026-12-20.
+> **Status: v1.3, amended during implementation with D-59 to D-64 (2026-12-21).** v1.2 was approved by @llipe on 2026-12-21; v1.1 on 2026-12-20.
 
 ## Changelog
 
 | Version | Date       | Summary                                                                 | Author                    |
 | ------- | ---------- | ----------------------------------------------------------------------- | ------------------------- |
+| 1.3 | 2026-12-21 | D-59 to D-64 from the S-001 and S-002 audits: S-002 note on condition order; S-003 gains three hardening criteria (reviewer header, distinct files, empty-segment patterns) and a message fix; S-004 reads the combined status endpoint; S-009 asks for the consumer's deploy-script patterns. | @llipe / planner |
 | 1.2 | 2026-12-20 | Acceptance criteria revised for D-45 to D-58 (verifier Design Mode findings), against specification v1.2: S-001 to S-008. S-009 unchanged except the trusted-App check. | @llipe / product-engineer |
 | 1.1 | 2026-12-20 | Approved by @llipe as written. | @llipe / product-engineer |
 | 1.0     | 2026-12-20 | Initial stories from `specification-merge-gate-release-1.md` v1.1. | @llipe / product-engineer |
@@ -147,7 +148,7 @@ The decision layer: pure functions over a snapshot (specification §4, §8.3, §
 
 - `core/merge-gate/doors.ts`, `conditions.ts`, `decide.ts`, `snapshot.ts` (the snapshot type).
 - Reviewer comment recognition: marker `<!-- code-review-agent:v1 run=… sha=… -->`, author `<reviewer_app>[bot]`, header `## Code review: **clear|blocking**`. Unrecognised means not reviewed (D-51).
-- Condition order and names: `rules`, `request`, `files`, `state`, `checks`, `review`, `hold` (D-54).
+- Condition names: `rules`, `request`, `files`, `state`, `checks`, `review`, `hold` (D-54); order: `rules` refusal, then `files`, `state`, `checks`, `review`, `hold`, `request` (specification §8.4, D-59).
 - Fixture cases: `test/fixtures/merge-gate/cases/*.json`, one per case, with the expected outcome and failed condition.
 
 #### Testing Requirements
@@ -186,7 +187,7 @@ So that I know which commit was judged, by which path, and whether the fallback 
 
 #### Context
 
-Still pure: which comment is the request, whether it is answered, what the fallback may do, and how the answer is rendered and read back (specification §5.2 to §5.4, §8.2, §8.6).
+Still pure: which comment is the request, whether it is answered, what the fallback may do, and how the answer is rendered and read back (specification §5.2 to §5.4, §8.2, §8.6). Also the hardening decided during implementation (D-60, D-62, D-63).
 
 #### Acceptance Criteria
 
@@ -202,6 +203,11 @@ Still pure: which comment is the request, whether it is answered, what the fallb
 - [ ] An invalid rules file is answered once on the fleet path as `not-merged` with condition `rules` and door `none`; on the fallback path it is printed and nothing is posted. On the fleet path `fleet_app: null` is the same refusal (D-48, D-51).
 - [ ] The comment states the path and, for the fallback, the reason it acted; it carries the protection notice when the protection read returned 403 or 404 (D-58).
 - [ ] `/merge miss <reason>` and `/merge unrelated <reason>` are parsed as owner notes, not requests; one without a reason is ignored.
+
+- [ ] Hardening carried from the S-001 and S-002 audits, in the existing S-001/S-002 modules:
+  - a comment by `<reviewer_app>[bot]` whose first line is the reviewer marker for the head commit counts as a verdict even when its header is not recognised, and fails `review` on every door (D-60);
+  - door selection counts distinct `filename` values; a count that differs from `changed_files` gives no door, and the detail names the mismatch instead of "no changed files" (D-62);
+  - a pattern with an empty segment (`docs//x`) is invalid (D-63).
 
 #### Business Rules
 
@@ -261,7 +267,7 @@ The snapshot layer and the command (specification §6, §7, §8.1, §8.5, §13).
 - [ ] A pull request that changes the rules file to `on` gets `no-door` and no merge call (PRD AC-8).
 - [ ] A rejected merge call yields `not-merged: state` with GitHub's message; a failed branch delete is reported in the comment and the outcome stays `merged`.
 - [ ] `mergeable: null` is re-read up to three times, then fails `state`; the delay is a parameter, tested in process (D-54).
-- [ ] A GitHub error after the request was identified posts an `error` comment and exits 1; an error on any page of checks or statuses is never treated as "no checks" (D-50).
+- [ ] A GitHub error after the request was identified posts an `error` comment and exits 1; an error on any page of checks or statuses is never treated as "no checks" (D-50). Statuses come from the combined `commits/{sha}/status` endpoint, every page (D-61).
 - [ ] Write access is read from the collaborator permission endpoint for the request author (D-51).
 - [ ] Immediately before the merge call the comments are re-read; another trusted answer to the same request ends with `nothing`. A merge call answered "already merged" ends with `nothing` and no comment (D-58).
 - [ ] With no `--repo`, the repository comes from `gh repo view --json nameWithOwner` in the working directory (D-54).
@@ -545,7 +551,7 @@ Specification §15.4; PRD FR-38.
 #### Acceptance Criteria
 
 - [ ] `docs/runbooks/runbook-operate-merge-gate.md` passes `core/checks/docs-structure.ts` and is linked from `docs/runbooks/README.md`.
-- [ ] It covers: `init`; setting `fleet_app` and `reviewer_app` and checking that `fleet_app` matches the author of the fleet's first gate comment (D-51); creating and pinning the hold issue and the `merge-hold` label; the fleet rules (pointing to the fleet's documentation); setting a door to `shadow`; reading verdicts and the score; `/merge miss` and `/merge unrelated`; switching a door on and off by pull request; clearing a hold; the local fallback.
+- [ ] It covers: `init`; adding the consumer's own deploy-script and other one-way patterns to `always_outside`, since none ships by default (D-64); setting `fleet_app` and `reviewer_app` and checking that `fleet_app` matches the author of the fleet's first gate comment (D-51); creating and pinning the hold issue and the `merge-hold` label; the fleet rules (pointing to the fleet's documentation); setting a door to `shadow`; reading verdicts and the score; `/merge miss` and `/merge unrelated`; switching a door on and off by pull request; clearing a hold; the local fallback.
 - [ ] It states the limits: single identity, Kiro and Copilot guards including the raw API merge (#369), no server-side protection required, the 90-day score window.
 - [ ] It lists the two checks to run on the first consumer before any door is `on` (path detection, App-token merge starts workflows) with a place to record the result.
 - [ ] `CHANGELOG.md` has the release entry; `docs/roadmap.md` row for release 1 is updated by the delivering run.
