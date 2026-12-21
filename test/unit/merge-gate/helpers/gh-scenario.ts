@@ -29,6 +29,12 @@ export interface Answer {
 export type Entry = Answer | Answer[];
 export interface Scenario {
   responses: Record<string, Entry>;
+  /**
+   * Answers for an argv that has no exact entry, by the longest key that
+   * starts it: the score scan's `since=` carries the real clock in the
+   * spawned tests (S-005). Still argv only, no logic (RV-3).
+   */
+  prefixes?: Record<string, Entry>;
 }
 
 /** A 2xx answer whose body is `body` (an empty body for `null`). */
@@ -118,6 +124,10 @@ export const argv = {
     `api -X PUT repos/${r}/pulls/${n}/merge -f merge_method=merge -f sha=${sha}`,
   deleteRef: (ref = HEAD_REF, r = REPO) => `api -X DELETE repos/${r}/git/refs/heads/${ref}`,
   post: (r = REPO, n = PR) => `api -X POST repos/${r}/issues/${n}/comments --input <file>`,
+  /** The score's repository-wide scan (§6 "Score", D-52); `since` is ISO-8601 UTC. */
+  scan: (since: string, r = REPO) =>
+    `api --paginate repos/${r}/issues/comments?since=${since}&per_page=100`,
+  scanPrefix: (r = REPO) => `api --paginate repos/${r}/issues/comments?since=`,
 };
 
 export interface ScenarioOptions {
@@ -138,7 +148,22 @@ export interface ScenarioOptions {
   protection?: 200 | 403 | 404;
   merge?: Answer;
   deleteRef?: Answer;
+  /** The score scan's comments (S-005); answered by prefix, whatever `since` is. */
+  scan?: ScanComment[];
+  /** `GET /pulls/{n}` for earlier verdicts' pull requests, by number. */
+  pulls?: Record<number, Record<string, unknown> | Answer>;
+  /** Check runs on merge commits, by sha: one page each. */
+  mergeRuns?: Record<string, unknown[]>;
 }
+
+/** A comment of the repository-wide scan: a comment plus the number it is on. */
+export type ScanComment = Comment & { issue: number };
+
+/** The scan's API shape: `issue_url` names the issue or pull request. */
+export const scanned = (c: ScanComment, r = REPO): Record<string, unknown> => {
+  const { issue, ...rest } = c;
+  return { ...rest, issue_url: `https://api.github.com/repos/${r}/issues/${issue}` };
+};
 
 export const minutesAgo = (now: number, minutes: number) =>
   new Date(now - minutes * 60_000).toISOString();
@@ -189,6 +214,7 @@ export function buildScenario(o: ScenarioOptions = {}): Scenario {
   r[argv.comments()] = pages(comments);
   const perms = o.permissions ?? { coordinator: "write", owner: "admin" };
   const logins = new Set(comments.map((c) => c.user?.login ?? "ghost"));
+  for (const c of o.scan ?? []) logins.add(c.user?.login ?? "ghost");
   for (const login of Object.keys(perms)) logins.add(login);
   for (const login of logins) {
     if (login.endsWith("[bot]")) continue;
@@ -226,7 +252,17 @@ export function buildScenario(o: ScenarioOptions = {}): Scenario {
   r[argv.merge()] = o.merge ?? ok(recorded("merge-200"));
   r[argv.deleteRef()] = o.deleteRef ?? ok(null);
   r[argv.post()] = ok(recorded("comment-created"));
-  return { responses: r };
+  for (const [n, pull] of Object.entries(o.pulls ?? {})) {
+    r[argv.pull(REPO, Number(n))] =
+      "exitCode" in pull || "stdout" in pull ? (pull as Answer) : ok(pull);
+  }
+  for (const [sha, runs] of Object.entries(o.mergeRuns ?? {})) {
+    r[argv.checkRuns(sha)] = pages({ total_count: runs.length, check_runs: runs });
+  }
+  return {
+    responses: r,
+    prefixes: { [argv.scanPrefix()]: pages((o.scan ?? []).map((c) => scanned(c))) },
+  };
 }
 
 export interface Call {
@@ -249,13 +285,21 @@ export function replayRunner(scenario: Scenario, log: Call[]): GhRunner {
     };
     const seen = log.filter((c) => keyOf(c) === key).length;
     log.push({ argv: [...args], input });
-    const entry = scenario.responses[key];
+    const entry = scenario.responses[key] ?? byPrefix(scenario, key);
     if (entry === undefined) {
       return { stdout: "", stderr: `FAKE_GH_UNHANDLED ${args.join(" ")}\n`, exitCode: 1 };
     }
     const a = Array.isArray(entry) ? entry[Math.min(seen, entry.length - 1)] : entry;
     return { stdout: a.stdout ?? "", stderr: a.stderr ?? "", exitCode: a.exitCode ?? 0 };
   };
+}
+
+/** The entry of the longest prefix key that starts `key`, as the fake `gh` reads it. */
+function byPrefix(scenario: Scenario, key: string): Entry | undefined {
+  const match = Object.keys(scenario.prefixes ?? {})
+    .filter((p) => key.startsWith(p))
+    .sort((a, b) => b.length - a.length)[0];
+  return match === undefined ? undefined : scenario.prefixes![match];
 }
 
 /** The calls whose argv joined by spaces matches `pattern`. */

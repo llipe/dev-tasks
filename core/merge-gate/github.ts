@@ -26,6 +26,7 @@ import {
 } from "../migrate-projects/gh.js";
 import type { RulesSource } from "./path-rules.js";
 import { RULES_FILE_PATH } from "./rules.js";
+import type { MergeCommitRun, PullFate, ScannedComment } from "./score.js";
 import type {
   ChangedFile,
   CheckRun,
@@ -470,6 +471,114 @@ export async function deleteBranch(
   } catch (err) {
     return (err as Error).message;
   }
+}
+
+/**
+ * The score's scan (§6 "Score", D-52): every comment in the repository
+ * updated since `since`, every page, with the number of the issue or pull
+ * request it is on. GitHub's `since` filters by update time; the score
+ * filters by creation time itself. A comment whose `issue_url` names no
+ * number is left out.
+ */
+export async function readRecentComments(
+  runner: GhRunner,
+  repo: string,
+  since: Date,
+): Promise<ScannedComment[]> {
+  const what = `the comments of ${repo} since ${since.toISOString()}`;
+  const items = (
+    await paged(
+      runner,
+      `repos/${repo}/issues/comments?since=${since.toISOString()}&per_page=100`,
+      what,
+    )
+  ).flatMap((page) => (Array.isArray(page) ? page : shape(what, "a page is not a list")));
+  return items.flatMap((c) => {
+    if (!isObject(c) || typeof c.id !== "number" || typeof c.created_at !== "string") {
+      shape(what, "a comment without id or created_at");
+    }
+    const issue =
+      typeof c.issue_url === "string" ? /\/issues\/([1-9][0-9]{0,15})$/.exec(c.issue_url) : null;
+    if (issue === null) return [];
+    const login = isObject(c.user) && typeof c.user.login === "string" ? c.user.login : "ghost";
+    return [
+      {
+        id: c.id,
+        issue: Number(issue[1]),
+        user: { login },
+        body: typeof c.body === "string" ? c.body : "",
+        created_at: c.created_at,
+        ...(typeof c.updated_at === "string" ? { updated_at: c.updated_at } : {}),
+      },
+    ];
+  });
+}
+
+/**
+ * What became of an earlier verdict's pull request (§8.7): its state, merge
+ * time, head and merge commit. `null` on 404 (the number is not a pull
+ * request). The merge commit is read only for a merged pull request, and
+ * only as hexadecimal, since it is put in a URL next.
+ */
+export async function readPullFate(
+  runner: GhRunner,
+  repo: string,
+  n: number,
+): Promise<PullFate | null> {
+  const what = `pull request #${n} (score)`;
+  const a = await call(runner, ["api", `repos/${repo}/pulls/${n}`]);
+  if (!a.ok) {
+    if (a.status === 404) return null;
+    throw new GitHubError(what, a.status, a.message);
+  }
+  const p = a.json;
+  if (!isObject(p) || !isObject(p.head)) shape(what, "no head");
+  const head = typeof p.head.sha === "string" ? p.head.sha.toLowerCase() : "";
+  if (!SHA.test(head)) shape(what, "head.sha is not 40 or 64 hexadecimal characters");
+  if (p.state !== "open" && p.state !== "closed") shape(what, "state");
+  const merged = p.merged === true;
+  let mergeCommit: string | null = null;
+  if (merged) {
+    mergeCommit = typeof p.merge_commit_sha === "string" ? p.merge_commit_sha.toLowerCase() : "";
+    if (!SHA.test(mergeCommit)) shape(what, "merge_commit_sha is not hexadecimal");
+  }
+  const time = (v: unknown) => (typeof v === "string" ? v : null);
+  return {
+    number: n,
+    state: p.state,
+    merged,
+    merged_at: time(p.merged_at),
+    closed_at: time(p.closed_at),
+    head_sha: head,
+    merge_commit_sha: mergeCommit,
+  };
+}
+
+/** Every check run on a merge commit, with its conclusion and completion time (§8.7). */
+export async function readMergeCommitRuns(
+  runner: GhRunner,
+  repo: string,
+  sha: string,
+): Promise<MergeCommitRun[]> {
+  const what = `the check runs on the merge commit ${sha.slice(0, 7)}`;
+  if (!SHA.test(sha)) shape(what, "the merge commit is not hexadecimal");
+  const list = await paged(
+    runner,
+    `repos/${repo}/commits/${sha}/check-runs?per_page=100&filter=latest`,
+    what,
+  );
+  return list.flatMap((page) => {
+    if (!isObject(page) || !Array.isArray(page.check_runs))
+      shape(what, "a page without check_runs");
+    return page.check_runs.map((r: unknown) => {
+      if (!isObject(r) || typeof r.name !== "string") shape(what, "a check run without name");
+      return {
+        name: r.name,
+        conclusion: typeof r.conclusion === "string" ? r.conclusion : null,
+        completed_at: typeof r.completed_at === "string" ? r.completed_at : null,
+      };
+    });
+  });
 }
 
 /** Post a comment, its body passed as a JSON file, never inline (§12). */

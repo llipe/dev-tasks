@@ -355,6 +355,7 @@ describe("purity (MU-45, S-002 business rule)", () => {
       "request.ts",
       "comment.ts",
       "path-rules.ts",
+      "score.ts",
     ]) {
       const text = readFileSync(join(CORE_DIR, file), "utf8");
       expect(text, file).not.toMatch(/from "node:(child_process|fs|fs\/promises|net|http|https)"/);

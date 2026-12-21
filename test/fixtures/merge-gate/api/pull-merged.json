@@ -1,0 +1,31 @@
+{
+  "url": "https://api.github.com/repos/llipe/riel/pulls/3",
+  "number": 3,
+  "state": "closed",
+  "draft": false,
+  "merged": true,
+  "mergeable": null,
+  "changed_files": 1,
+  "title": "docs: install notes",
+  "user": {
+    "login": "coordinator"
+  },
+  "created_at": "2026-12-10T08:00:00Z",
+  "closed_at": "2026-12-10T12:00:00Z",
+  "merged_at": "2026-12-10T12:00:00Z",
+  "merge_commit_sha": "3edddddddddddddddddddddddddddddddddddddd",
+  "head": {
+    "ref": "docs/install",
+    "sha": "3f0ccccccccccccccccccccccccccccccccccccc",
+    "repo": {
+      "full_name": "llipe/riel"
+    }
+  },
+  "base": {
+    "ref": "main",
+    "sha": "1111111111111111111111111111111111111111",
+    "repo": {
+      "full_name": "llipe/riel"
+    }
+  }
+}

@@ -23,7 +23,9 @@
  * - AC-14 one JSON line: every scenario (`oneLine`), "MC-23"
  * - AC-15 fork branch kept: "MC-24"
  *
- * S-005 (#376) end to end: "D-54 spawned" (a `gh` that cannot run still prints one JSON line), and
+ * S-005 (#376) end to end: "MC-44, E2E-2" (the score over earlier verdicts
+ * on three pull requests, the scan's `since`), "MC-45" (own door only),
+ * "D-54 spawned" (a `gh` that cannot run still prints one JSON line), and
  * "D-70 spawned" (a delete that fails after a merge stays `merged`).
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
@@ -56,6 +58,7 @@ import {
   recorded,
   REPO,
   request,
+  type ScanComment,
   type Scenario,
   type ScenarioOptions,
 } from "./helpers/gh-scenario.js";
@@ -503,6 +506,86 @@ describe("dev-tasks merge-gate evaluate (S-004)", () => {
     const r = evaluate(scenario(), { TMPDIR: own });
     expect(oneLine(r)).toMatchObject({ outcome: "merged" });
     expect(readdirSync(own).filter((f) => f.startsWith("dev-tasks-merge-gate"))).toEqual([]);
+  });
+});
+
+describe("dev-tasks merge-gate evaluate: shadow score (S-005)", () => {
+  const DAY = 24 * 60 * 60_000;
+  const iso = (t: number) => new Date(t).toISOString();
+  const headOf = (n: number) => `${n}`.padStart(4, "0").padEnd(40, "a");
+  const mergeOf = (n: number) => `${n}`.padStart(4, "0").padEnd(40, "e");
+  const verdictOn = (n: number, at: number, door = "documentation"): ScanComment => ({
+    id: 70_000 + n,
+    issue: n,
+    user: { login: `${FLEET}[bot]` },
+    body: `<!-- merge-gate:v1 request=${69_000 + n} door=${door} sha=${headOf(n)} outcome=would-merge path=fleet -->\n**Merge gate: would merge**\n`,
+    created_at: iso(at),
+    updated_at: iso(at),
+  });
+  const pullOf = (n: number, mergedAt: number | null) => {
+    const p = recorded("pull-merged");
+    p.number = n;
+    p.head.sha = headOf(n);
+    if (mergedAt === null) {
+      Object.assign(p, { state: "open", merged: false, merged_at: null, closed_at: null });
+    } else {
+      Object.assign(p, {
+        merged_at: iso(mergedAt),
+        closed_at: iso(mergedAt),
+        merge_commit_sha: mergeOf(n),
+      });
+    }
+    return p;
+  };
+  const shadow = {
+    ...baseRules(),
+    doors: {
+      ...(baseRules().doors as object),
+      documentation: { mode: "shadow", include: ["docs/**"] },
+    },
+  };
+
+  it("MC-44, E2E-2: earlier verdicts on #3, #4 (merged at their commit) and #5 (open): 2 clean, no merge call", () => {
+    const t = now();
+    const start = Date.now();
+    const r = evaluate(
+      scenario({
+        rules: shadow,
+        scan: [verdictOn(3, t - 6 * DAY), verdictOn(4, t - 4 * DAY), verdictOn(5, t - 2 * DAY)],
+        pulls: { 3: pullOf(3, t - 5 * DAY), 4: pullOf(4, t - 3 * DAY), 5: pullOf(5, null) },
+        mergeRuns: { [mergeOf(3)]: [], [mergeOf(4)]: [] },
+      }),
+    );
+    const end = Date.now();
+    expect(r.exitCode, r.stderr).toBe(0);
+    expect(oneLine(r)).toMatchObject({ outcome: "would-merge", door: "documentation" });
+    expect(has(r, /pulls\/12\/merge|-X DELETE/)).toEqual([]);
+    expect(r.posts.length).toBe(1);
+    expect(r.posts[0]).toContain(
+      `Score, documentation door: 2 clean since ${iso(t - 5 * DAY).slice(0, 10)}. Bar: 30 clean over 14 days. not met.`,
+    );
+    const scans = has(r, /issues\/comments\?since=/);
+    expect(scans.length).toBe(1);
+    const since = Date.parse(/since=([^&]+)&per_page=100$/.exec(scans[0])![1]);
+    expect(since).toBeGreaterThanOrEqual(start - 90 * DAY);
+    expect(since).toBeLessThanOrEqual(end - 90 * DAY);
+    expect(scans[0]).toMatch(/since=\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z&/);
+  });
+
+  it("MC-45: the shadow comment carries the score line for its own door only", () => {
+    const t = now();
+    const r = evaluate(
+      scenario({
+        rules: shadow,
+        scan: [verdictOn(3, t - 6 * DAY, "standard"), verdictOn(4, t - 4 * DAY)],
+        pulls: { 4: pullOf(4, t - 3 * DAY) },
+        mergeRuns: { [mergeOf(4)]: [] },
+      }),
+    );
+    expect(oneLine(r)).toMatchObject({ outcome: "would-merge", door: "documentation" });
+    expect(r.posts[0]).toContain("Score, documentation door: 1 clean since");
+    expect(r.posts[0]).not.toContain("Score, standard door");
+    expect(has(r, /pulls\/3$/)).toEqual([]);
   });
 });
 

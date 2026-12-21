@@ -18,4 +18,7 @@ Hand-written for S-004 (#375) from GitHub's REST documentation for the endpoints
 | `protection*.json` | `GET /repos/{o}/{r}/branches/{b}/protection`: protected, 404 "Branch not protected", 403 |
 | `merge-*.json` | `PUT /repos/{o}/{r}/pulls/{n}/merge`: success, 405, 409 |
 | `ref-delete-422.json` | `DELETE /repos/{o}/{r}/git/refs/heads/{b}` failing |
+| `repo-comments-page.json` | one page of `GET /repos/{o}/{r}/issues/comments?since=<90 days ago>` (S-005): each comment carries `issue_url` |
+| `pull-merged.json` | `GET /repos/{o}/{r}/pulls/{n}` for a merged pull request, with `merged_at`, `closed_at` and `merge_commit_sha` (S-005) |
+| `check-runs-merge-commit.json` | one page of `.../commits/{merge sha}/check-runs`, with `completed_at` and a failed deploy run (S-005) |
 | `comment-created.json` | `POST /repos/{o}/{r}/issues/{n}/comments` |

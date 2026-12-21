@@ -8,6 +8,9 @@
 //   where an answer is `{ "stdout"?: string, "stderr"?: string, "exitCode"?: number }`.
 //   A list answers its n-th matching call with its n-th entry, and its last
 //   entry after that. `--input <path>` is keyed as `--input <file>`.
+//   An optional `"prefixes"` table answers an argv with no exact entry by the
+//   longest key that starts it (the score scan's `since=` follows the real
+//   clock, S-005). The count for a list answer is still by the exact argv.
 // FAKE_GH_LOG: path to a file that receives one JSON object per call,
 //   `{ "argv": [...], "input": <content of the --input file, or null> }`.
 //   Needed for list answers: the call count is read from it.
@@ -38,7 +41,13 @@ if (log !== undefined && log !== "") {
 }
 
 const scenario = JSON.parse(readFileSync(process.env.FAKE_GH_SCENARIO, "utf-8"));
-const entry = scenario.responses[key];
+let entry = scenario.responses[key];
+if (entry === undefined && scenario.prefixes !== undefined) {
+  const match = Object.keys(scenario.prefixes)
+    .filter((p) => key.startsWith(p))
+    .sort((a, b) => b.length - a.length)[0];
+  if (match !== undefined) entry = scenario.prefixes[match];
+}
 if (entry === undefined) {
   process.stderr.write(`FAKE_GH_UNHANDLED ${argv.join(" ")}\n`);
   process.exit(1);

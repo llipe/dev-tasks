@@ -6,7 +6,8 @@
  * Every result about tokens and permissions is verified against a double
  * only; real GitHub is MN-1.
  *
- * S-005 (#376): "fixes from the S-004 review" (D-54, D-70, D-71, the default-branch
+ * S-005 (#376): "shadow score" (S-005 AC-5 to AC-7 end to end, MU-60) and
+ * "fixes from the S-004 review" (D-54, D-70, D-71, the default-branch
  * guard, the gate's own text left unescaped; S-005 AC-8).
  */
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
@@ -33,6 +34,7 @@ import {
   replayRunner,
   REPO,
   request,
+  type ScanComment,
   type Scenario,
   type ScenarioOptions,
 } from "./helpers/gh-scenario.js";
@@ -706,6 +708,195 @@ const throwingOn =
     }
     return inner(args);
   };
+
+const DAY = 24 * 60 * 60_000;
+const iso = (t: number) => new Date(t).toISOString();
+/** A 40-hex head commit and merge commit for an earlier pull request `n`. */
+const headOf = (n: number) => `${n}`.padStart(4, "0").padEnd(40, "a");
+const mergeOf = (n: number) => `${n}`.padStart(4, "0").padEnd(40, "e");
+
+/** A trusted `would-merge` verdict on pull request `n`, as the scan returns it. */
+function verdictOn(
+  n: number,
+  at: number,
+  o: { door?: string; login?: string; path?: string; outcome?: string; id?: number } = {},
+): ScanComment {
+  const id = o.id ?? 70_000 + n;
+  return {
+    id,
+    issue: n,
+    user: { login: o.login ?? `${FLEET}[bot]` },
+    body:
+      `<!-- merge-gate:v1 request=${id - 1} door=${o.door ?? "documentation"} sha=${headOf(n)} ` +
+      `outcome=${o.outcome ?? "would-merge"} path=${o.path ?? "fleet"} -->\n**Merge gate: would merge**\n`,
+    created_at: iso(at),
+    updated_at: iso(at),
+  };
+}
+
+/** The pull-request answer for an earlier verdict's pull request. */
+function pullOf(n: number, fate: "merged" | "open" | "closed", at = 0) {
+  const p = recorded("pull-merged");
+  p.number = n;
+  p.head.sha = headOf(n);
+  if (fate === "merged") {
+    Object.assign(p, { merged_at: iso(at), closed_at: iso(at), merge_commit_sha: mergeOf(n) });
+  } else if (fate === "open") {
+    Object.assign(p, { state: "open", merged: false, merged_at: null, closed_at: null });
+  } else {
+    Object.assign(p, { merged: false, merged_at: null, closed_at: iso(at) });
+  }
+  return p;
+}
+
+const shadowRules = (door: "documentation" | "standard" = "documentation") => ({
+  ...baseRules(),
+  doors:
+    door === "documentation"
+      ? {
+          ...(baseRules().doors as object),
+          documentation: { mode: "shadow", include: ["docs/**"] },
+        }
+      : { documentation: { mode: "on", include: ["docs/**"] }, standard: { mode: "shadow" } },
+});
+
+describe("shadow score (S-005 AC-5 to AC-7; §8.6, §8.7, D-52)", () => {
+  /** Earlier verdicts on #3 and #4 (merged at their commit) and #5 (open). */
+  const earlier = (): ScenarioOptions => ({
+    rules: shadowRules(),
+    scan: [verdictOn(3, NOW - 6 * DAY), verdictOn(4, NOW - 4 * DAY), verdictOn(5, NOW - 2 * DAY)],
+    pulls: {
+      3: pullOf(3, "merged", NOW - 6 * DAY + 3_600_000),
+      4: pullOf(4, "merged", NOW - 4 * DAY + 3_600_000),
+      5: pullOf(5, "open"),
+    },
+    mergeRuns: { [mergeOf(3)]: [], [mergeOf(4)]: [] },
+  });
+
+  it("a would-merge carries the door's score: scan since now minus 90 days, each verdict's pull request read", async () => {
+    const r = await run(scenario(earlier()));
+    expect(r.exitCode).toBe(0);
+    expect(r.line).toMatchObject({ outcome: "would-merge", door: "documentation" });
+    expect(callsMatching(r.log, /issues\/comments\?since=/).map((c) => c.argv.join(" "))).toEqual([
+      argv.scan(iso(NOW - 90 * DAY)),
+    ]);
+    for (const n of [3, 4, 5])
+      expect(callsMatching(r.log, new RegExp(`pulls/${n}$`)).length).toBe(1);
+    expect(callsMatching(r.log, new RegExp(mergeOf(5)))).toEqual([]);
+    expect(r.posts.length).toBe(1);
+    expect(r.posts[0]).toContain(
+      `Score, documentation door: 2 clean since ${iso(NOW - 6 * DAY).slice(0, 10)}. Bar: 30 clean over 14 days. not met.`,
+    );
+    expect(r.stderr.join("\n")).toMatch(/score, documentation door: 2 clean/);
+  });
+
+  it("a would-not-merge carries the score line too", async () => {
+    const r = await run(
+      scenario({
+        ...earlier(),
+        checkRunPages: [[{ name: "test", status: "completed", conclusion: "failure" }]],
+      }),
+    );
+    expect(r.line).toMatchObject({ outcome: "would-not-merge", condition: "checks" });
+    expect(r.posts[0]).toContain("Score, documentation door: 2 clean since");
+  });
+
+  it("no earlier verdicts: 0 clean, no date", async () => {
+    const r = await run(scenario({ rules: shadowRules() }));
+    expect(r.posts[0]).toContain(
+      "Score, documentation door: 0 clean. Bar: 30 clean over 14 days. not met.",
+    );
+  });
+
+  it("MC-45: the score line is for the comment's own door only", async () => {
+    const r = await run(
+      scenario({
+        rules: shadowRules("standard"),
+        files: ["src/index.ts"],
+        scan: [
+          verdictOn(3, NOW - 6 * DAY, { door: "standard" }),
+          verdictOn(4, NOW - 4 * DAY, { door: "documentation" }),
+        ],
+        pulls: { 3: pullOf(3, "merged", NOW - 5 * DAY) },
+        mergeRuns: { [mergeOf(3)]: [] },
+      }),
+    );
+    expect(r.line).toMatchObject({ door: "standard" });
+    expect(r.posts[0]).toContain(
+      `Score, standard door: 1 clean since ${iso(NOW - 5 * DAY).slice(0, 10)}.`,
+    );
+    expect(r.posts[0]).not.toContain("Score, documentation door");
+    expect(callsMatching(r.log, /pulls\/4$/)).toEqual([]);
+  });
+
+  it("a forged verdict from github-actions[bot] or a read-only collaborator is not read", async () => {
+    const r = await run(
+      scenario({
+        rules: shadowRules(),
+        scan: [
+          verdictOn(3, NOW - 6 * DAY, { login: "github-actions[bot]" }),
+          verdictOn(4, NOW - 4 * DAY, { login: "reader", path: "fallback" }),
+        ],
+        permissions: { coordinator: "write", owner: "admin", reader: "read" },
+      }),
+    );
+    expect(r.posts[0]).toContain("Score, documentation door: 0 clean.");
+    expect(callsMatching(r.log, /pulls\/[34]$/)).toEqual([]);
+    expect(callsMatching(r.log, /collaborators\/reader\/permission/).length).toBe(1);
+  });
+
+  it("an owner's /merge miss found in the scan resets the score", async () => {
+    const s = earlier();
+    s.scan!.push({
+      id: 71_000,
+      issue: 3,
+      user: { login: "owner" },
+      body: "/merge miss the guide linked a page that does not exist",
+      created_at: iso(NOW - DAY),
+    });
+    const r = await run(scenario(s));
+    expect(r.posts[0]).toContain("Score, documentation door: 0 clean.");
+  });
+
+  it("MU-60: 30 clean over 15 days meets the bar and changes nothing: no merge, no rules write", async () => {
+    const scan: ScanComment[] = [];
+    const pulls: Record<number, Record<string, unknown>> = {};
+    const mergeRuns: Record<string, unknown[]> = {};
+    for (let i = 0; i < 30; i++) {
+      const n = 100 + i;
+      const mergedAt = NOW - 15 * DAY + i * 6 * 3_600_000;
+      scan.push(verdictOn(n, mergedAt - 3_600_000));
+      pulls[n] = pullOf(n, "merged", mergedAt);
+      mergeRuns[mergeOf(n)] = [];
+    }
+    const r = await run(scenario({ rules: shadowRules(), scan, pulls, mergeRuns }));
+    expect(r.exitCode).toBe(0);
+    expect(r.line).toMatchObject({ outcome: "would-merge" });
+    expect(r.posts[0]).toContain(
+      `Score, documentation door: 30 clean since ${iso(NOW - 15 * DAY).slice(0, 10)}. Bar: 30 clean over 14 days. met.`,
+    );
+    expect(callsMatching(r.log, /pulls\/12\/merge|-X (DELETE|PUT|PATCH)|contents/)).toEqual(
+      callsMatching(r.log, /contents/).filter((c) => c.argv.join(" ") === argv.rules()),
+    );
+  });
+
+  it("a merged or not-merged answer reads no score", async () => {
+    for (const s of [scenario(), scenario({ hold: fail(404) })]) {
+      const r = await run(s);
+      expect(callsMatching(r.log, /issues\/comments\?since=/)).toEqual([]);
+      expect(r.posts[0]).not.toContain("Score,");
+    }
+  });
+
+  it("an error reading the score is an error comment, exit 1, never a score of 0 (D-50)", async () => {
+    const s = scenario({ rules: shadowRules() });
+    s.prefixes![argv.scanPrefix()] = fail(502);
+    const r = await run(s);
+    expect(r.exitCode).toBe(1);
+    expect(r.line).toMatchObject({ outcome: "error", door: "documentation" });
+    expect(parseGateComment(r.posts[0])).toMatchObject({ marker: { outcome: "error" } });
+  });
+});
 
 describe("fixes from the S-004 review (S-005 AC-8; D-54, D-70)", () => {
   const mergedAtHead = () => ({

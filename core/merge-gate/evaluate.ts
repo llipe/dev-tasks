@@ -22,6 +22,10 @@
  *    re-read: merged at the sha sent is `merged` (D-70). On success the head
  *    branch is deleted when it lives in the repository, and never when it is
  *    the default branch.
+ * 6. A shadow verdict carries its door's score (§8.7, S-005): the
+ *    repository's comments of the last 90 days, then each earlier verdict's
+ *    pull request and, when merged at the verdict's commit, the check runs
+ *    on its merge commit.
  *
  * A GitHub error after the request was identified posts an `error` comment
  * and exits 1; before that, it exits 1 with no comment. Once a merge has
@@ -37,6 +41,7 @@ import {
   gateCommentFor,
   renderGateComment,
   type GateCommentExtras,
+  type ScoreLine,
 } from "./comment.js";
 import { decideGate, decidePreDoor } from "./decide.js";
 import {
@@ -50,7 +55,10 @@ import {
   readFiles,
   readHold,
   readMergeable,
+  readMergeCommitRuns,
   readPermissions,
+  readPullFate,
+  readRecentComments,
   readProtection,
   readPullRequest,
   readRulesSource,
@@ -60,6 +68,14 @@ import {
   type RetryOptions,
 } from "./github.js";
 import { loginsToCheck } from "./request.js";
+import type { MergeGateRules } from "./rules.js";
+import {
+  computeScore,
+  scoreWindowStart,
+  shadowVerdicts,
+  type MergeCommitRun,
+  type PullFate,
+} from "./score.js";
 import type {
   ConditionName,
   DoorName,
@@ -354,7 +370,21 @@ async function evaluate(o: EvaluateOptions, known: Known): Promise<EvaluateResul
         }),
       };
     }
-    if (decision.outcome !== "merge") return await answer(decision, decision.outcome);
+    if (decision.outcome !== "merge") {
+      const shadow = decision.outcome === "would-merge" || decision.outcome === "would-not-merge";
+      if (shadow && (decision.door === "documentation" || decision.door === "standard")) {
+        const score = await readScore(o, {
+          repo,
+          door: decision.door,
+          rules: pre.rules,
+          permissions,
+          checked,
+          now,
+        });
+        return await answer(decision, decision.outcome, { score });
+      }
+      return await answer(decision, decision.outcome);
+    }
 
     // §8.5, D-58: another trusted answer may have appeared since the first read.
     const again = await readComments(o.runner, repo, o.pr);
@@ -473,6 +503,65 @@ async function evaluate(o: EvaluateOptions, known: Known): Promise<EvaluateResul
     }
     return { exitCode: 1, line: reported };
   }
+}
+
+interface ScoreContext {
+  repo: string;
+  door: DoorName;
+  rules: MergeGateRules;
+  /** The permissions read so far; the scan's new authors are added. */
+  permissions: Permissions;
+  /** The logins whose permission was already asked for. */
+  checked: Set<string>;
+  now: Date;
+}
+
+/**
+ * The door's score (§8.7, D-52): the repository's comments of the last 90
+ * days, the permission of their authors not yet read, then for each earlier
+ * verdict its pull request and, when it merged at the verdict's commit, the
+ * check runs on its merge commit. Any read error is an error, never a score
+ * of 0 (D-50).
+ */
+async function readScore(o: EvaluateOptions, c: ScoreContext): Promise<ScoreLine> {
+  const comments = await readRecentComments(o.runner, c.repo, scoreWindowStart(c.now));
+  const fresh = loginsToCheck(comments).filter((l) => !c.checked.has(l));
+  for (const login of fresh) c.checked.add(login);
+  const permissions =
+    fresh.length > 0
+      ? { ...c.permissions, ...(await readPermissions(o.runner, c.repo, fresh)) }
+      : c.permissions;
+  const base = {
+    door: c.door,
+    now: c.now,
+    comments,
+    fleet_app: c.rules.fleet_app,
+    permissions,
+  };
+  const verdicts = shadowVerdicts(base);
+  const pulls = new Map<number, PullFate | null>();
+  for (const v of verdicts) {
+    if (!pulls.has(v.pr)) pulls.set(v.pr, await readPullFate(o.runner, c.repo, v.pr));
+  }
+  const runs = new Map<string, MergeCommitRun[]>();
+  for (const v of verdicts) {
+    const fate = pulls.get(v.pr);
+    if (!fate?.merged || fate.merge_commit_sha === null || fate.head_sha !== v.sha) continue;
+    if (!runs.has(fate.merge_commit_sha)) {
+      runs.set(
+        fate.merge_commit_sha,
+        await readMergeCommitRuns(o.runner, c.repo, fate.merge_commit_sha),
+      );
+    }
+  }
+  const score = computeScore({ ...base, pulls, merge_runs: runs });
+  const misses = score.verdicts.filter((v) => v.kind === "miss").length;
+  o.log(
+    `merge-gate evaluate: score, ${c.door} door: ${score.clean} clean` +
+      (score.since === null ? "" : ` since ${score.since}`) +
+      ` (${score.verdicts.length} verdicts, ${misses} misses); bar ${score.met ? "met" : "not met"}`,
+  );
+  return { clean: score.clean, since: score.since, met: score.met };
 }
 
 /** Whether a rejected merge call means the pull request is already merged (D-58). */

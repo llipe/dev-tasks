@@ -14,7 +14,8 @@
  * - AC-9 (every page; an error on any page is an error): "paging" (MU-64 to MU-66)
  * - AC-10 (write access from the permission endpoint): "permissions"
  *
- * S-005 (#376), carried from the S-004 review: "branch delete" (never the
+ * S-005 (#376): "the score's reads" (the 90-day scan by creation time, the
+ * pull request and merge-commit lookups) and "branch delete" (never the
  * default branch).
  */
 import { describe, it, expect } from "vitest";
@@ -22,6 +23,9 @@ import {
   deleteBranch,
   detectPath,
   GitHubError,
+  readMergeCommitRuns,
+  readPullFate,
+  readRecentComments,
   readCheckRunPages,
   readComments,
   readDefaultBranch,
@@ -419,6 +423,97 @@ describe("hold and protection (MU-68, MU-69; §5.5, D-40, D-58)", () => {
       notice: false,
       error: expect.stringContaining("500"),
     });
+  });
+});
+
+describe("the score's reads (S-005; §6 Score, D-52)", () => {
+  const SINCE = new Date("2026-09-21T12:00:00.000Z");
+
+  it("scans the repository's comments since the window start, every page, with the issue number", async () => {
+    const page = recorded("repo-comments-page");
+    const key = argv.scan(SINCE.toISOString());
+    const { runner, log } = runnerFor(only(key, pages(page.slice(0, 1), page.slice(1))));
+    const comments = await readRecentComments(runner, REPO, SINCE);
+    expect(log.map((c) => c.argv.join(" "))).toEqual([key]);
+    expect(comments.map((c) => [c.id, c.issue, c.user.login])).toEqual([
+      [8101, 3, "dev-tasks-fleet[bot]"],
+      [8102, 3, "owner"],
+    ]);
+    expect(comments[0].created_at).toBe("2026-12-10T09:00:00Z");
+  });
+
+  it("a scanned comment without a readable issue_url is left out", async () => {
+    const page = recorded("repo-comments-page");
+    page[0].issue_url = "https://api.github.com/repos/llipe/riel/pulls/comments/3";
+    const { runner } = runnerFor(only(argv.scan(SINCE.toISOString()), pages(page)));
+    expect((await readRecentComments(runner, REPO, SINCE)).map((c) => c.id)).toEqual([8102]);
+  });
+
+  it("an error on any page of the scan is an error, never an empty history (D-50)", async () => {
+    const { runner } = runnerFor(
+      only(argv.scan(SINCE.toISOString()), {
+        stdout: JSON.stringify(recorded("repo-comments-page")),
+        stderr: "gh: Server Error (HTTP 502)\n",
+        exitCode: 1,
+      }),
+    );
+    await expect(readRecentComments(runner, REPO, SINCE)).rejects.toBeInstanceOf(GitHubError);
+  });
+
+  it("reads a pull request's fate: state, merge time, head and merge commit", async () => {
+    const { runner } = runnerFor(only(argv.pull(REPO, 3), ok(recorded("pull-merged"))));
+    expect(await readPullFate(runner, REPO, 3)).toEqual({
+      number: 3,
+      state: "closed",
+      merged: true,
+      merged_at: "2026-12-10T12:00:00Z",
+      closed_at: "2026-12-10T12:00:00Z",
+      head_sha: "3f0ccccccccccccccccccccccccccccccccccccc",
+      merge_commit_sha: "3edddddddddddddddddddddddddddddddddddddd",
+    });
+  });
+
+  it("an open pull request has no merge commit, whatever GitHub's test merge says", async () => {
+    const pull = recorded("pull");
+    pull.merge_commit_sha = "9".repeat(40);
+    const { runner } = runnerFor(only(argv.pull(REPO, 12), ok(pull)));
+    expect(await readPullFate(runner, REPO, 12)).toMatchObject({
+      state: "open",
+      merged: false,
+      merge_commit_sha: null,
+    });
+  });
+
+  it("404 is not a pull request (null); any other failure is an error", async () => {
+    expect(await readPullFate(runnerFor(only(argv.pull(REPO, 4), fail(404))).runner, REPO, 4)).toBe(
+      null,
+    );
+    await expect(
+      readPullFate(runnerFor(only(argv.pull(REPO, 4), fail(500))).runner, REPO, 4),
+    ).rejects.toBeInstanceOf(GitHubError);
+  });
+
+  it("a merge commit that is not hexadecimal is never put in a URL", async () => {
+    const pull = recorded("pull-merged");
+    pull.merge_commit_sha = "main; rm -rf";
+    const { runner } = runnerFor(only(argv.pull(REPO, 3), ok(pull)));
+    await expect(readPullFate(runner, REPO, 3)).rejects.toBeInstanceOf(GitHubError);
+  });
+
+  it("reads every check run on a merge commit with its completion time", async () => {
+    const sha = "3edddddddddddddddddddddddddddddddddddddd";
+    const { runner, log } = runnerFor(
+      only(argv.checkRuns(sha), pages(recorded("check-runs-merge-commit"))),
+    );
+    expect(await readMergeCommitRuns(runner, REPO, sha)).toEqual([
+      { name: "test", conclusion: "success", completed_at: "2026-12-10T12:09:00Z" },
+      {
+        name: "deploy / production",
+        conclusion: "failure",
+        completed_at: "2026-12-10T12:14:00Z",
+      },
+    ]);
+    expect(log.map((c) => c.argv.join(" "))).toEqual([argv.checkRuns(sha)]);
   });
 });
 
