@@ -1,0 +1,12 @@
+{
+  "number": 7,
+  "state": "open",
+  "title": "Merge hold",
+  "labels": [
+    {
+      "id": 1,
+      "name": "pinned",
+      "color": "ededed"
+    }
+  ]
+}

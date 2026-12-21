@@ -1,0 +1,8 @@
+{
+  "type": "symlink",
+  "target": "../elsewhere.json",
+  "size": 17,
+  "name": "merge-gate.json",
+  "path": ".dev-tasks/merge-gate.json",
+  "sha": "bb"
+}
