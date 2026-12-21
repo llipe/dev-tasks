@@ -1,11 +1,12 @@
 # User Stories: merge-gate, release 1
 
-> **Status: v1.4, amended during implementation with D-59 to D-69 (2026-12-21).** v1.2 was approved by @llipe on 2026-12-21; v1.1 on 2026-12-20.
+> **Status: v1.5, amended during implementation with D-59 to D-72 (2026-12-21).** v1.2 was approved by @llipe on 2026-12-21; v1.1 on 2026-12-20.
 
 ## Changelog
 
 | Version | Date       | Summary                                                                 | Author                    |
 | ------- | ---------- | ----------------------------------------------------------------------- | ------------------------- |
+| 1.5 | 2026-12-21 | D-70 to D-72 from the S-004 audit: S-005 carries the `evaluate` fixes (merge after a lost answer, no `error` after a merge, JSON line on any exception, default-branch delete guard, hold-issue link, exit-code table); S-009 warns against `GITHUB_TOKEN` and lists the URL limitation. | @llipe / planner |
 | 1.4 | 2026-12-21 | D-65 to D-69 from the S-003 audit: S-004 carries the hardening (rules-refusal dedupe, fallback refusal on `fleet_app: null`, tolerant marker read, case-insensitive keyword, `gateCommentFor` and escaping fixes); S-004, S-008 and S-009 state that requests and fallback runs use a user token. | @llipe / planner |
 | 1.3 | 2026-12-21 | D-59 to D-64 from the S-001 and S-002 audits: S-002 note on condition order; S-003 gains three hardening criteria (reviewer header, distinct files, empty-segment patterns) and a message fix; S-004 reads the combined status endpoint; S-009 asks for the consumer's deploy-script patterns. | @llipe / planner |
 | 1.2 | 2026-12-20 | Acceptance criteria revised for D-45 to D-58 (verifier Design Mode findings), against specification v1.2: S-001 to S-008. S-009 unchanged except the trusted-App check. | @llipe / product-engineer |
@@ -332,7 +333,7 @@ So that I switch a door on from evidence.
 
 #### Context
 
-Specification §8.7. The score is derived from comments and pull-request state and stored nowhere (D-42).
+Specification §8.7. The score is derived from comments and pull-request state and stored nowhere (D-42). Also the S-004 review fixes (D-54, D-70, D-71).
 
 #### Acceptance Criteria
 
@@ -343,6 +344,14 @@ Specification §8.7. The score is derived from comments and pull-request state a
 - [ ] Each shadow comment carries the score line of specification §8.6 for its own door only; a score of 0 reads "0 clean" with no date (PRD AC-9, D-52).
 - [ ] Meeting the bar changes no mode and merges nothing.
 - [ ] Only comments created in the last 90 days count; an old verdict edited recently is excluded (D-52).
+
+- [ ] Fixes carried from the S-004 review, in `core/merge-gate/evaluate.ts` and `comment.ts`:
+  - a merge call with no answer, followed by a re-read showing the pull request merged at the sha sent, is `merged`, with the comment posted and the branch deleted; GitHub's "already merged" (405) stays `nothing` (D-70);
+  - once a merge has succeeded, a failure to delete the branch, read protection or post the comment is reported on stderr and never turns the outcome into `error` (D-70);
+  - any unexpected exception during `evaluate` still prints the one JSON line, outcome `error`, and exits 1 (D-54);
+  - the branch delete never targets the repository's default branch;
+  - the gate's own text, such as the hold issue's `#N` link, is not escaped; only untrusted text is;
+  - the user manual's exit-code table covers `merge-gate evaluate`, and the manual says never to run it with `GITHUB_TOKEN` (D-71).
 
 #### Business Rules
 
@@ -562,7 +571,7 @@ Specification §15.4; PRD FR-38.
 
 - [ ] `docs/runbooks/runbook-operate-merge-gate.md` passes `core/checks/docs-structure.ts` and is linked from `docs/runbooks/README.md`.
 - [ ] It covers: `init`; adding the consumer's own deploy-script and other one-way patterns to `always_outside`, since none ships by default (D-64); setting `fleet_app` and `reviewer_app` and checking that `fleet_app` matches the author of the fleet's first gate comment (D-51); creating and pinning the hold issue and the `merge-hold` label; the fleet rules (pointing to the fleet's documentation); setting a door to `shadow`; reading verdicts and the score; `/merge miss` and `/merge unrelated`; switching a door on and off by pull request; clearing a hold; the local fallback.
-- [ ] It states the limits: requests and fallback runs need a user token (§7); single identity, Kiro and Copilot guards including the raw API merge (#369), no server-side protection required, the 90-day score window.
+- [ ] It states the limits: requests and fallback runs need a user token (§7); never run `evaluate` with a workflow's `GITHUB_TOKEN` (D-71); a GitHub issue URL in a file name can create a cross-reference (D-72); when posting the answer fails, the JSON line's outcome is the one to trust; single identity, Kiro and Copilot guards including the raw API merge (#369), no server-side protection required, the 90-day score window.
 - [ ] It lists the two checks to run on the first consumer before any door is `on` (path detection, App-token merge starts workflows) with a place to record the result.
 - [ ] `CHANGELOG.md` has the release entry; `docs/roadmap.md` row for release 1 is updated by the delivering run.
 

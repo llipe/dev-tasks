@@ -6,6 +6,7 @@ For the `product-engineer` session in `llipe/dev-tasks-agent-fleet`. This is inp
 
 | Version | Date       | Summary                                                                                                                                      | Author                    |
 | ------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| 1.3 | 2026-12-21 | v1 marker has exactly five fields; never `GITHUB_TOKEN` (D-67, D-71). | @llipe / planner |
 | 1.2 | 2026-12-21 | Webhook match is case-insensitive (D-68); answer markers are read in any field order and sha case (D-67); the rules refusal is deduplicated against any `[bot]` fleet refusal (D-65). | @llipe / planner |
 | 1.1     | 2026-12-20 | Rewritten after the HOW phase: one evaluator in the dev-tasks CLI (`merge-gate#D-33`). The fleet runs it; it does not re-implement the rules. | @llipe / product-engineer |
 | 1.0     | 2026-12-19 | `prd-merge-gate` v1.1 approved; brief released. D-28 added.                                                                                  | @llipe / product-engineer |
@@ -35,6 +36,9 @@ For the `product-engineer` session in `llipe/dev-tasks-agent-fleet`. This is inp
 - **Never widen authority.** The fleet does not edit `.dev-tasks/merge-gate.json`, change a mode, or clear a merge hold.
 - **Pin the CLI version.** A rule change ships as a dev-tasks release; the fleet moves its pin deliberately.
 - **Vocabulary.** merge gate, door, merge hold, shadow mode. Not: auto-merge, merge bot, tier, risk level, freeze, lock, dry run (`merge-gate#D-26`).
+
+- **Marker v1 has exactly five fields** (`request`, `door`, `sha`, `outcome`, `path`). They may appear in any order and the sha in any case (D-67); a new field means a `v2` marker, which the CLI reads as "answered, outcome unknown".
+- **Token:** the fleet job uses its own App installation token, never a workflow's `GITHUB_TOKEN` (D-71).
 
 ## Open for the fleet to decide
 

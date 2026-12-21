@@ -1,11 +1,12 @@
 # Specification: merge-gate, release 1
 
-> **Status: v1.4, amended during implementation with the owner's decisions D-59 to D-69 (2026-12-21).** v1.2 was approved by @llipe on 2026-12-21; v1.1 on 2026-12-20.
+> **Status: v1.5, amended during implementation with the owner's decisions D-59 to D-72 (2026-12-21).** v1.2 was approved by @llipe on 2026-12-21; v1.1 on 2026-12-20.
 
 ## Changelog
 
 | Version | Date       | Summary                                                                                              | Author                    |
 | ------- | ---------- | ---------------------------------------------------------------------------------------------------- | ------------------------- |
+| 1.5 | 2026-12-21 | S-004 audit resolved with D-70 to D-72: merge reported after a lost answer (§8.5, D-70); `GITHUB_TOKEN` and issue-URL risks recorded (§16, D-71, D-72). | @llipe / planner |
 | 1.4 | 2026-12-21 | S-003 audit resolved with D-65 to D-69: rules refusal dedupe (§8.1, D-65); fallback refuses on `fleet_app: null` (§5.1, D-66); tolerant v1 marker read (§5.3, D-67); `/merge` keyword without regard to case (§5.2, §5.4, D-68); parity scope (§14, D-69); requests and fallback runs use a user token (§7). | @llipe / planner |
 | 1.3 | 2026-12-21 | Implementation findings resolved with D-59 to D-64: condition order is §8.4 (§8.4, D-59); a marked reviewer comment with an unrecognised header fails `review` (§8.4, D-60); statuses from the combined endpoint (§6, §8.4, D-61); distinct file names counted (§8.3, D-62); empty-segment patterns invalid (§5.1, D-63); no default deploy-script pattern (§5.1, D-64). | @llipe / planner |
 | 1.2 | 2026-12-20 | Resolves the verifier's Design Mode findings A-1 to A-27 (`workstream/test-plan-merge-gate-release-1.md`) with D-45 to D-58: floor at any depth (§5.1), pattern and validation rules (§5.1), named trusted Apps and write permission (§5.1, §5.3, §7), decision order (§8.1, §8.2), empty and very large pull requests (§8.3), newest review verdict and paged checks (§8.4), race re-check (§8.5), score timing (§8.7), `after-run` marker (§8.8), output contract (§6), `git-guard` blocks the raw merge API (§12, §15.2), rule-text files (§15.2). | @llipe / product-engineer |
@@ -305,7 +306,7 @@ The reviewer's comment is recognised by its marker `<!-- code-review-agent:v1 ru
 
 ### 8.5 Merge (PRD FR-18)
 
-Immediately before the call, re-read the pull request's comments; if another trusted answer to the same request has appeared, end with `nothing` (D-58). Then `PUT .../merge` with `merge_method=merge` and `sha=<head>`. GitHub rejects the call if the head moved, which closes the gap between reading and merging. A call answered "already merged" ends with `nothing` and no comment. On success, delete the head branch when it lives in the same repository. A rejected merge is `not-merged: state` with GitHub's message. A failed branch delete is reported in the comment and does not change the outcome.
+Immediately before the call, re-read the pull request's comments; if another trusted answer to the same request has appeared, end with `nothing` (D-58). Then `PUT .../merge` with `merge_method=merge` and `sha=<head>`. GitHub rejects the call if the head moved, which closes the gap between reading and merging. A call answered "already merged" (405) ends with `nothing` and no comment. A call that gets no answer is followed by a re-read; if the pull request is merged at the sha the gate sent, the outcome is `merged` (D-70). Once the merge succeeded, a failure to delete the branch, read protection or post the comment is reported but never changes the outcome to `error` (D-70). On success, delete the head branch when it lives in the same repository. A rejected merge is `not-merged: state` with GitHub's message. A failed branch delete is reported in the comment and does not change the outcome.
 
 ### 8.6 Comment body
 
@@ -438,6 +439,8 @@ The D-21 paragraph replaces the rule in: `CLAUDE.md`, `CLAUDE.md.template`, `AGE
 | The fleet pins an old CLI version after a rule change.                                    | The gate comment's marker version and the CLI version are printed in the JSON line; the runbook lists the check. |
 | The reviewer changes its comment format.                                                  | `review` fails closed: an unrecognised comment is "not reviewed". A fixture holds the current format.         |
 | 90-day score window hides older verdicts.                                                 | The bar needs 14 days; 90 is ample. Stated in the runbook.                                                    |
+| `evaluate` runs in a workflow with `GITHUB_TOKEN`, which takes the fleet path and answers as `github-actions[bot]`. | Documented in the manual and runbook as never to do; checked on the first consumer (D-71). |
+| A file name containing a GitHub issue URL creates a cross-reference from the gate comment. | Accepted (D-72). |
 | `fleet_app` names the wrong App, so fleet answers are not trusted.                        | The fallback would then act after 30 minutes and a second answer appears. The runbook's first-consumer check compares the fleet's comment author with `fleet_app`. |
 
 ## 17. Open Questions
@@ -488,6 +491,9 @@ None.
 | D-67 | v1 marker fields are read in any order, sha in any case. |
 | D-68 | `/merge`, `miss` and `unrelated` are matched without regard to case. |
 | D-69 | Fleet and fallback agree except on rules refusals and timing. |
+| D-70 | A lost merge answer confirmed by re-read is `merged`; later failures never make it `error`. |
+| D-71 | Never run `evaluate` with `GITHUB_TOKEN`; documented, checked on the first consumer. |
+| D-72 | Issue URLs in details are not escaped; accepted limitation. |
 
 WHAT-phase decisions cited above: D-16, D-18, D-21. D-44 (the request names its commit: `/merge <sha>`) was recorded at approval and refines D-18.
 
