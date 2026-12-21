@@ -20,8 +20,16 @@ import { selectDoor } from "./doors.js";
 import { answersTo, isFleetRulesRefusal } from "./comment.js";
 import { routeRequest, rulesStep } from "./path-rules.js";
 import { selectRequest } from "./request.js";
-import type { DoorMode } from "./rules.js";
-import type { DecideInput, Decision, GateDecision, GateInput } from "./snapshot.js";
+import type { DoorMode, MergeGateRules } from "./rules.js";
+import type {
+  DecideInput,
+  Decision,
+  GateDecision,
+  GateInput,
+  GatePath,
+  GateSnapshot,
+  IssueComment,
+} from "./snapshot.js";
 
 export function decide(input: DecideInput): Decision {
   const { rules, snapshot } = input;
@@ -103,15 +111,43 @@ function nothing(
 /** The fallback acts through the documentation door only (D-22, D-55, PRD FR-31). */
 export const FALLBACK_NO_DOOR = "no door for the local fallback";
 
+/** What the steps before the door read: no files, checks or hold yet (§8.1, §8.2). */
+export interface PreDoorInput {
+  rules_text: GateInput["rules_text"];
+  path: GatePath;
+  /** Every comment on the pull request, the requests included. */
+  comments: GateSnapshot["comments"];
+  permissions: GateSnapshot["permissions"];
+  /** The head commit. */
+  sha: string;
+  now: Date;
+}
+
 /**
- * The whole pure sequence of §8.1 for one pull request (D-48): rules, then
- * the request and the path rules, then the door and its conditions. Reads
- * nothing but its input; `now` is the only clock.
+ * The steps before the door (§8.1, §8.2): either a decision that ends the
+ * sequence (no gate, a rules refusal, no request, an answered request,
+ * `wait`), or the parsed rules and the request the door must judge. The
+ * snapshot layer runs this first, so it reads files, checks and the hold
+ * only for a request it will answer; `decideGate` runs it again over the
+ * whole snapshot.
  */
-export function decideGate(input: GateInput): GateDecision {
-  const { path, snapshot, now } = input;
-  const sha = snapshot.pull_request.head_sha;
-  const stop = (detail: string, over: Partial<GateDecision> = {}): GateDecision => ({
+export type PreDoor =
+  | { kind: "stop"; decision: GateDecision }
+  | {
+      kind: "door";
+      rules: MergeGateRules;
+      request: IssueComment;
+      fallback_reason: string | null;
+    };
+
+/** A decision that stops the sequence: `nothing` unless `over` says otherwise. */
+function stopDecision(
+  path: GatePath,
+  sha: string,
+  detail: string,
+  over: Partial<GateDecision> = {},
+): GateDecision {
+  return {
     outcome: "nothing",
     path,
     door: null,
@@ -125,12 +161,20 @@ export function decideGate(input: GateInput): GateDecision {
     fallback_reason: null,
     minutes_remaining: null,
     ...over,
+  };
+}
+
+export function decidePreDoor(input: PreDoorInput): PreDoor {
+  const { path, comments, permissions, sha, now } = input;
+  const stop = (detail: string, over: Partial<GateDecision> = {}): PreDoor => ({
+    kind: "stop",
+    decision: stopDecision(path, sha, detail, over),
   });
 
   const rules = rulesStep(input.rules_text, path);
   if (rules.kind === "no-gate") return stop("no rules file at .dev-tasks/merge-gate.json: no gate");
 
-  const request = selectRequest(snapshot.comments, snapshot.permissions);
+  const request = selectRequest(comments, permissions);
 
   if (rules.kind === "refusal") {
     // The fallback prints a rules refusal and posts nothing (D-48).
@@ -139,10 +183,8 @@ export function decideGate(input: GateInput): GateDecision {
     // D-65: the fleet's own earlier refusal counts from any `[bot]` account,
     // since an unreadable file may not name `fleet_app`.
     const earlier = [
-      ...answersTo(request.id, snapshot.comments, rules.fleet_app, snapshot.permissions).map(
-        (a) => a.comment,
-      ),
-      ...snapshot.comments.filter((c) => isFleetRulesRefusal(c, request.id)),
+      ...answersTo(request.id, comments, rules.fleet_app, permissions).map((a) => a.comment),
+      ...comments.filter((c) => isFleetRulesRefusal(c, request.id)),
     ];
     if (earlier.length > 0) {
       return stop(
@@ -158,8 +200,8 @@ export function decideGate(input: GateInput): GateDecision {
   const route = routeRequest({
     path,
     request,
-    comments: snapshot.comments,
-    permissions: snapshot.permissions,
+    comments,
+    permissions,
     fleet_app: rules.rules.fleet_app,
     fleet_silence_minutes: rules.rules.fleet_silence_minutes,
     now,
@@ -172,17 +214,36 @@ export function decideGate(input: GateInput): GateDecision {
       minutes_remaining: route.minutes_remaining,
     });
   }
+  return { kind: "door", rules: rules.rules, request, fallback_reason: route.fallback_reason };
+}
 
-  const decision = decide({ rules: rules.rules, snapshot: { ...snapshot, request }, now });
-  const reached: GateDecision = {
+/**
+ * The whole pure sequence of §8.1 for one pull request (D-48): rules, then
+ * the request and the path rules, then the door and its conditions. Reads
+ * nothing but its input; `now` is the only clock.
+ */
+export function decideGate(input: GateInput): GateDecision {
+  const { path, snapshot, now } = input;
+  const pre = decidePreDoor({
+    rules_text: input.rules_text,
+    path,
+    comments: snapshot.comments,
+    permissions: snapshot.permissions,
+    sha: snapshot.pull_request.head_sha,
+    now,
+  });
+  if (pre.kind === "stop") return pre.decision;
+  const { request } = pre;
+
+  const decision = decide({ rules: pre.rules, snapshot: { ...snapshot, request }, now });
+  if (path === "fallback" && decision.door !== "documentation" && decision.outcome !== "nothing") {
+    return stopDecision(path, decision.sha, FALLBACK_NO_DOOR, { door: decision.door, request });
+  }
+  return {
     ...decision,
     path,
     request,
-    fallback_reason: decision.outcome === "nothing" ? null : route.fallback_reason,
+    fallback_reason: decision.outcome === "nothing" ? null : pre.fallback_reason,
     minutes_remaining: null,
   };
-  if (path === "fallback" && decision.door !== "documentation" && decision.outcome !== "nothing") {
-    return stop(FALLBACK_NO_DOOR, { door: decision.door, request });
-  }
-  return reached;
 }

@@ -58,7 +58,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { decide, decideGate } from "#core/merge-gate/decide.js";
+import { decide, decideGate, decidePreDoor } from "#core/merge-gate/decide.js";
 import { selectDoor } from "#core/merge-gate/doors.js";
 import { parseRules, serializeRules, type MergeGateRules } from "#core/merge-gate/rules.js";
 import {
@@ -391,5 +391,28 @@ describe("purity (MU-45, S-002 business rule)", () => {
     const copy = structuredClone(input);
     decide(input);
     expect(input).toEqual(copy);
+  });
+});
+
+// S-004: the snapshot layer runs the steps before the door first, on comments
+// alone, and reads files, checks and the hold only when they reach the door.
+describe("decidePreDoor agrees with decideGate (S-004)", () => {
+  it.each(cases.map((c) => [c.name, c] as const))("%s", (_name, c) => {
+    const g = gateInputFor(c);
+    const pre = decidePreDoor({
+      rules_text: g.rules_text,
+      path: g.path,
+      comments: g.snapshot.comments,
+      permissions: g.snapshot.permissions,
+      sha: g.snapshot.pull_request.head_sha,
+      now: g.now,
+    });
+    const whole = decideGate(g);
+    if (pre.kind === "stop") {
+      expect(pre.decision).toEqual(whole);
+    } else {
+      expect(whole.request?.id).toBe(pre.request.id);
+      expect(whole.door).not.toBeNull();
+    }
   });
 });
