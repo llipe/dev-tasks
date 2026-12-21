@@ -37,6 +37,10 @@ Test-first: in every story the tests of a step are written before its code.
 - `core/merge-gate/score.ts` - new (S-005)
 - `core/merge-gate/github.ts`, `evaluate.ts`, `comment.ts` - scan and score line (S-005)
 - `test/unit/merge-gate/score.test.ts` - tests (S-005)
+- `test/unit/merge-gate/helpers/oracle-score.ts` - the score's reference oracle for RT-4 (S-005)
+- `test/fixtures/merge-gate/api/repo-comments-page.json`, `pull-merged.json`, `check-runs-merge-commit.json` - recorded answers for the score's reads (S-005)
+- `test/fixtures/merge-gate/fake-gh/gh`, `test/unit/merge-gate/helpers/gh-scenario.ts` - prefix answers for the score scan's `since` (S-005)
+- `bin/dev-tasks.ts`, `docs/dev-tasks-user-manual.md` - D-54 guard around `evaluate`; exit codes and `GITHUB_TOKEN` (S-005, S-004 review)
 - `core/merge-gate/after-run.ts` - new (S-006)
 - `bin/dev-tasks.ts`, `bin/parse-args.ts` - `after-run`, `--run-url` (S-006)
 - `test/unit/merge-gate/after-run-cli.test.ts` - tests (S-006)
@@ -203,22 +207,32 @@ Test-first: in every story the tests of a step are written before its code.
 
 - [ ] 5.0 Implement Story S-005: Shadow score (#376)
 
-  - [ ] 5.1 Tests and implementation for classification and score (D-20, D-42, D-52, D-70)
-  - [ ] 5.2 The comment scan and per-pull-request lookups
-  - [ ] 5.3 The score line in the comment
-  - [ ] 5.4 Verify Acceptance Criterion: A `would-merge` verdict is clean when its pull request merged at the same commit; a miss when the pull request was closed unmerged, merged at another commit, carries `/merge miss`, or its merge commit has a failed check run (a deploy workflow included) with no `/merge unrelated`. A miss is dated when it became known (D-52).
-  - [ ] 5.5 Verify Acceptance Criterion: The score counts clean verdicts whose merge came after the newest miss became known, with the date of the first such merge; several verdicts for one pull request and commit count once (D-52).
-  - [ ] 5.6 Verify Acceptance Criterion: After 29 clean verdicts a miss sets the score to zero, including a `/merge miss` posted late on an old verdict (PRD AC-10, D-52).
-  - [ ] 5.7 Verify Acceptance Criterion: 30 clean verdicts whose first is 10 days old: bar not met; exactly 14 times 24 hours: met; 15 days: met. Times are UTC (PRD AC-10, D-52).
-  - [ ] 5.8 Verify Acceptance Criterion: Each shadow comment carries the score line of specification §8.6 for its own door only; a score of 0 reads "0 clean" with no date (PRD AC-9, D-52).
-  - [ ] 5.9 Verify Acceptance Criterion: Meeting the bar changes no mode and merges nothing.
-  - [ ] 5.10 Verify Acceptance Criterion: Only comments created in the last 90 days count; an old verdict edited recently is excluded (D-52).
-  - [ ] 5.11 Verify Acceptance Criterion: Fixes carried from the S-004 review, in `core/merge-gate/evaluate.ts` and `comment.ts`: - a merge call with no answer, followed by a re-read showing the pull request merged at the sha sent, is `merged`, with the comment posted and the branch deleted; GitHub's "already merged" (405) stays `nothing` (D-70); - once a merge has succeeded, a failure to delete the branch, read protection or post the comment is reported on stderr and never turns the outcome into `error` (D-70); - any unexpected exception during `evaluate` still prints the one JSON line, outcome `error`, and exits 1 (D-54); - the branch delete never targets the repository's default branch; - the gate's own text, such as the hold issue's `#N` link, is not escaped; only untrusted text is; - the user manual's exit-code table covers `merge-gate evaluate`, and the manual says never to run it with `GITHUB_TOKEN` (D-71).
-  - [ ] 5.12 Run Tests (Unit Tests): classification table; ordering; reset; the two-week rule at 13, 14 and 15 days.
-  - [ ] 5.13 Run Tests (Integration Tests): fake `gh`: a shadow evaluation with earlier verdicts across three pull requests.
-  - [ ] 5.14 Run Tests (Edge-Case Matrix): no earlier verdicts; a miss note and an unrelated note on the same pull request (miss wins); verdicts for both doors interleaved; a forged verdict from `github-actions[bot]` or a read-only collaborator.
-  - [ ] 5.15 Record the acceptance-criteria-to-test mapping: each criterion to named cases in `score.test.ts`.
-  - [ ] 5.16 Run quality gates: `pnpm run validate` and `pnpm run audit`; add the `CHANGELOG.md` entry under `[Unreleased]`
+  - [x] 5.1 Tests and implementation for classification and score (D-20, D-42, D-52, D-70)
+  - [x] 5.2 The comment scan and per-pull-request lookups
+  - [x] 5.3 The score line in the comment
+  - [x] 5.4 Verify Acceptance Criterion: A `would-merge` verdict is clean when its pull request merged at the same commit; a miss when the pull request was closed unmerged, merged at another commit, carries `/merge miss`, or its merge commit has a failed check run (a deploy workflow included) with no `/merge unrelated`. A miss is dated when it became known (D-52).
+  - [x] 5.5 Verify Acceptance Criterion: The score counts clean verdicts whose merge came after the newest miss became known, with the date of the first such merge; several verdicts for one pull request and commit count once (D-52).
+  - [x] 5.6 Verify Acceptance Criterion: After 29 clean verdicts a miss sets the score to zero, including a `/merge miss` posted late on an old verdict (PRD AC-10, D-52).
+  - [x] 5.7 Verify Acceptance Criterion: 30 clean verdicts whose first is 10 days old: bar not met; exactly 14 times 24 hours: met; 15 days: met. Times are UTC (PRD AC-10, D-52).
+  - [x] 5.8 Verify Acceptance Criterion: Each shadow comment carries the score line of specification §8.6 for its own door only; a score of 0 reads "0 clean" with no date (PRD AC-9, D-52).
+  - [x] 5.9 Verify Acceptance Criterion: Meeting the bar changes no mode and merges nothing.
+  - [x] 5.10 Verify Acceptance Criterion: Only comments created in the last 90 days count; an old verdict edited recently is excluded (D-52).
+  - [x] 5.11 Verify Acceptance Criterion: Fixes carried from the S-004 review, in `core/merge-gate/evaluate.ts` and `comment.ts`: - a merge call with no answer, followed by a re-read showing the pull request merged at the sha sent, is `merged`, with the comment posted and the branch deleted; GitHub's "already merged" (405) stays `nothing` (D-70); - once a merge has succeeded, a failure to delete the branch, read protection or post the comment is reported on stderr and never turns the outcome into `error` (D-70); - any unexpected exception during `evaluate` still prints the one JSON line, outcome `error`, and exits 1 (D-54); - the branch delete never targets the repository's default branch; - the gate's own text, such as the hold issue's `#N` link, is not escaped; only untrusted text is; - the user manual's exit-code table covers `merge-gate evaluate`, and the manual says never to run it with `GITHUB_TOKEN` (D-71).
+  - [x] 5.12 Run Tests (Unit Tests): classification table; ordering; reset; the two-week rule at 13, 14 and 15 days.
+  - [x] 5.13 Run Tests (Integration Tests): fake `gh`: a shadow evaluation with earlier verdicts across three pull requests.
+  - [x] 5.14 Run Tests (Edge-Case Matrix): no earlier verdicts; a miss note and an unrelated note on the same pull request (miss wins); verdicts for both doors interleaved; a forged verdict from `github-actions[bot]` or a read-only collaborator.
+  - [x] 5.15 Record the acceptance-criteria-to-test mapping: each criterion to named cases in `score.test.ts`.
+    - AC-1 (classification, miss dated when known): `score.test.ts` "MU-48" (seven rows), "a deploy run is a check run", "only a concluded failure is a miss", "with several reasons", "MU-49", "MU-59", "a note on another pull request"
+    - AC-2 (score from the newest miss, first merge date, dedupe): `score.test.ts` "counts merges after the newest miss became known", "with no miss", "MU-50" (two cases), "MU-53"
+    - AC-3 (reset, late miss): `score.test.ts` "MU-51", "MU-58", "clean merges after the reset count again"
+    - AC-4 (bar at 10, 13, 14 x 24 h, 15 days; UTC): `score.test.ts` "MU-52" (seven rows), "the date is the UTC calendar day"
+    - AC-5 (score line for its own door; "0 clean"): `score.test.ts` "MU-54", "MU-56"; `comment.test.ts` "score line (MU-38)"; `evaluate.test.ts` "a would-merge carries the door's score", "MC-45", "no earlier verdicts"; `evaluate-cli.test.ts` "MC-44, E2E-2", "MC-45"
+    - AC-6 (the bar changes nothing): `evaluate.test.ts` "MU-60"
+    - AC-7 (90 days by creation time): `score.test.ts` "AC-7", "a verdict created exactly 90 days ago", "is 90 days of 24 hours"; `evaluate.test.ts` scan `since` in "a would-merge carries the door's score"; `evaluate-cli.test.ts` "MC-44, E2E-2"
+    - AC-8 (S-004 review fixes): `evaluate.test.ts` "fixes from the S-004 review" (D-70 no answer x3, not merged, other commit, 405, delete/protection/post throwing; default branch; D-54 path detection, before identification, log sink), "the gate's own text is not escaped", "the user manual (D-71)"; `github.test.ts` "branch delete"; `comment.test.ts` "the gate's own text"; `evaluate-cli.test.ts` "D-54 spawned", "D-70 spawned"
+    - Edge cases (5.14): no verdicts "MU-56"; miss and unrelated "MU-49"; doors interleaved "MU-54"; forged verdicts "MU-55" and `evaluate.test.ts` "a forged verdict from github-actions[bot] or a read-only collaborator"
+    - RT-4: `score.test.ts` "RT-4" against `helpers/oracle-score.ts`
+  - [x] 5.16 Run quality gates: `pnpm run validate` and `pnpm run audit`; add the `CHANGELOG.md` entry under `[Unreleased]`
   - [ ] 5.17 Run the completion gate: `qa-engineer` records `coverage_gate`, then the `verifier` audit
 
 - [ ] 6.0 Implement Story S-006: `merge-gate after-run` and the merge hold (#377)
