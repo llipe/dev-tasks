@@ -1,9 +1,9 @@
 /**
- * S-001 AC-1, AC-2, AC-7 at Layer 2 (D-38, D-46): the real binary runs
+ * S-001 AC-1, AC-2, AC-8 at Layer 2 (D-38, D-46): the real binary runs
  * `dev-tasks merge-gate init` in an empty temporary directory, with a fake
  * `gh` that logs every call placed alone on a purpose-built `PATH`.
  * MC-1 to MC-6 and MC-8 of `workstream/test-plan-merge-gate-release-1.md`.
- * S-001 AC-6: the rules file is consumer-owned, so `update` never touches it
+ * S-001 AC-7: the rules file is consumer-owned, so `update` never touches it
  * (PT-7, MC-7).
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
@@ -191,7 +191,7 @@ describe("dev-tasks merge-gate init", () => {
   });
 });
 
-describe("the rules file is consumer-owned (S-001 AC-6)", () => {
+describe("the rules file is consumer-owned (S-001 AC-7)", () => {
   const manifest = JSON.parse(readFileSync(resolve(ROOT, "bundle-manifest.json"), "utf-8")) as {
     consumer_owned_paths: string[];
   };

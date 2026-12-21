@@ -51,22 +51,30 @@ Test-first: in every story the tests of a step are written before its code.
 
 - [ ] 1.0 Implement Story S-001: Rules file and `merge-gate init` (#372)
 
-  - [ ] 1.1 Write the parser, matcher and floor tests; implement them (D-38, D-45, D-46)
-  - [ ] 1.2 Write the `init` CLI tests; implement the command and its registration
-  - [ ] 1.3 Add the manifest entry and the `update` test (D-38)
-  - [ ] 1.4 Verify Acceptance Criterion: `dev-tasks merge-gate init` in a repository without the file writes `.dev-tasks/merge-gate.json` holding the object of specification §5.1, serialised with two-space indentation and a final newline, and prints the remaining setup steps (D-46).
-  - [ ] 1.5 Verify Acceptance Criterion: Run again, it changes nothing and says the file exists.
-  - [ ] 1.6 Verify Acceptance Criterion: The parser accepts the default file and rejects, naming the first error in key order: a missing or unknown key, a wrong type, a non-integer number, an unknown mode, `version` other than `1`, `fleet_silence_minutes` outside 5 to 1440, `merge_hold_issue` not null and not a positive integer, an invalid pattern (empty, leading or trailing `/`, backslash, `.` or `..` segment) (D-46).
-  - [ ] 1.7 Verify Acceptance Criterion: The pattern matcher treats `*` as one segment, `**` as zero or more whole segments, everything else as literal; `**/migrations/**` matches `migrations/x.sql`. Exclusion matching ignores case; inclusion matching respects it (D-45, D-46).
-  - [ ] 1.8 Verify Acceptance Criterion: The floor is outside every door at any depth and in any case, even when the file lists those paths in `include`: `docs/CLAUDE.md`, `workstream/agents.md`, `docs/.claude/x.md` and `.Github/x.yml` are all outside (D-45).
-  - [ ] 1.9 Verify Acceptance Criterion: `fleet_app` and `reviewer_app` are parsed as `null` or an App slug (D-51).
-  - [ ] 1.10 Verify Acceptance Criterion: `.dev-tasks/merge-gate.json` is in `consumer_owned_paths`; `dev-tasks update` leaves an edited file untouched.
-  - [ ] 1.11 Verify Acceptance Criterion: `dev-tasks merge-gate` with an unknown flag or verb exits 2 and changes nothing.
-  - [ ] 1.12 Run Tests (Unit Tests): parser accept and reject table; matcher table (`docs/**`, `**/CHANGELOG.md`, `*` not crossing `/`, case); floor wins over `include`.
-  - [ ] 1.13 Run Tests (Integration Tests): spawned binary: `init` in a temp directory, second run, unknown flag; `update` over an edited rules file.
-  - [ ] 1.14 Run Tests (Edge-Case Matrix): empty file; valid JSON that is an array; `include` empty; pattern with a leading `/`; `merge_hold_issue` as a string, 0 or negative; duplicate keys (last wins); `1.0` as `version`.
-  - [ ] 1.15 Record the acceptance-criteria-to-test mapping: each criterion to one named test in `test/unit/merge-gate/rules.test.ts`, `patterns.test.ts`, `init-cli.test.ts`.
-  - [ ] 1.16 Run quality gates: `pnpm run validate` and `pnpm run audit`; add the `CHANGELOG.md` entry under `[Unreleased]`
+  - [x] 1.1 Write the parser, matcher and floor tests; implement them (D-38, D-45, D-46)
+  - [x] 1.2 Write the `init` CLI tests; implement the command and its registration
+  - [x] 1.3 Add the manifest entry and the `update` test (D-38)
+  - [x] 1.4 Verify Acceptance Criterion: `dev-tasks merge-gate init` in a repository without the file writes `.dev-tasks/merge-gate.json` holding the object of specification §5.1, serialised with two-space indentation and a final newline, and prints the remaining setup steps (D-46).
+  - [x] 1.5 Verify Acceptance Criterion: Run again, it changes nothing and says the file exists.
+  - [x] 1.6 Verify Acceptance Criterion: The parser accepts the default file and rejects, naming the first error in key order: a missing or unknown key, a wrong type, a non-integer number, an unknown mode, `version` other than `1`, `fleet_silence_minutes` outside 5 to 1440, `merge_hold_issue` not null and not a positive integer, an invalid pattern (empty, leading or trailing `/`, backslash, `.` or `..` segment) (D-46).
+  - [x] 1.7 Verify Acceptance Criterion: The pattern matcher treats `*` as one segment, `**` as zero or more whole segments, everything else as literal; `**/migrations/**` matches `migrations/x.sql`. Exclusion matching ignores case; inclusion matching respects it (D-45, D-46).
+  - [x] 1.8 Verify Acceptance Criterion: The floor is outside every door at any depth and in any case, even when the file lists those paths in `include`: `docs/CLAUDE.md`, `workstream/agents.md`, `docs/.claude/x.md` and `.Github/x.yml` are all outside (D-45).
+  - [x] 1.9 Verify Acceptance Criterion: `fleet_app` and `reviewer_app` are parsed as `null` or an App slug (D-51).
+  - [x] 1.10 Verify Acceptance Criterion: `.dev-tasks/merge-gate.json` is in `consumer_owned_paths`; `dev-tasks update` leaves an edited file untouched.
+  - [x] 1.11 Verify Acceptance Criterion: `dev-tasks merge-gate` with an unknown flag or verb exits 2 and changes nothing.
+  - [x] 1.12 Run Tests (Unit Tests): parser accept and reject table; matcher table (`docs/**`, `**/CHANGELOG.md`, `*` not crossing `/`, case); floor wins over `include`.
+  - [x] 1.13 Run Tests (Integration Tests): spawned binary: `init` in a temp directory, second run, unknown flag; `update` over an edited rules file.
+  - [x] 1.14 Run Tests (Edge-Case Matrix): empty file; valid JSON that is an array; `include` empty; pattern with a leading `/`; `merge_hold_issue` as a string, 0 or negative; duplicate keys (last wins); `1.0` as `version`.
+  - [x] 1.15 Record the acceptance-criteria-to-test mapping: each criterion to one named test in `test/unit/merge-gate/rules.test.ts`, `patterns.test.ts`, `init-cli.test.ts`.
+    - AC-1 (init writes §5.1, 2-space, final newline, steps): `init-cli.test.ts` "MC-1: writes the §5.1 object ..." (MC-8 for the parser round trip)
+    - AC-2 (second run changes nothing): `init-cli.test.ts` "MC-2: a second run changes nothing and says the file exists"
+    - AC-3 (parser accepts default, rejects in key order): `rules.test.ts` "MU-7: with two errors, the first in key order is named ..." (with MU-1 to MU-12, MU-19 and RT-7)
+    - AC-4 (matcher `*`, `**`, literal, case): `patterns.test.ts` "MU-18: `**/migrations/**` covers a root migrations/ directory (D-46)" (with MU-13 to MU-17, MU-20 and RT-2)
+    - AC-5 (floor at any depth and case, over `include`): `rules.test.ts` "MU-21, MU-22: %j is outside every door, even when include lists it"
+    - AC-6 (`fleet_app`, `reviewer_app` null or slug): `rules.test.ts` "trusted App slugs (D-51, S-001 AC-6)"
+    - AC-7 (consumer-owned; update leaves it untouched): `init-cli.test.ts` "MC-7: ..." and "PT-7: ..." under "the rules file is consumer-owned (S-001 AC-7)"
+    - AC-8 (unknown flag or verb exits 2): `init-cli.test.ts` "MC-5: %j exits 2 and leaves the directory unchanged"; `cli-flags.test.ts` sweep (LT-1)
+  - [x] 1.16 Run quality gates: `pnpm run validate` and `pnpm run audit`; add the `CHANGELOG.md` entry under `[Unreleased]`
   - [ ] 1.17 Run the completion gate: `qa-engineer` records `coverage_gate`, then the `verifier` audit
 
 - [ ] 2.0 Implement Story S-002: Door selection and conditions (#373)

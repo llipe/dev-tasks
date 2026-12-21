@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - feat(templates): ship the field-guide starter kit in `templates/repo-knowledge/` (`field-guide-README.md` with the section-to-source map and stamp, `field-guide-update-prompt.md` with the 12-section default) (#364)
 - feat(graph): add `templates/workflows/graph.yml`, which refreshes `docs/graph/` with graphify `0.9.120` in code-only mode and proposes every change as a pull request, plus the default `templates/repo-knowledge/graphifyignore` that excludes tests and fixtures (#365)
 - docs(runbooks): add `runbook-refresh-dependency-graph.md`, with a consumer copy in `templates/repo-knowledge/` installed by the skill (#365)
+- feat(merge-gate): add `dev-tasks merge-gate init`, which writes the merge gate's rules file `.dev-tasks/merge-gate.json` with every door `off` and prints the remaining setup steps, never overwriting an existing file; the rules parser names the first error in key order and never falls back to defaults, the pattern matcher reads `*` as one segment and `**` as zero or more segments, and a built-in floor keeps `CLAUDE.md`, `AGENTS.md`, `.claude`, `.github`, `.kiro` and `.dev-tasks` outside every door at any depth and in any case. The file is consumer-owned, so `dev-tasks update` never changes it (#372)
 
 ### Changed
 

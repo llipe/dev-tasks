@@ -369,6 +369,22 @@ dev-tasks migrate projects --apply [--plan-file <path>] [--json]
 
 ---
 
+### `dev-tasks merge-gate init`
+
+Writes the merge gate's rules file, `.dev-tasks/merge-gate.json`, with every door `off`, and prints the remaining setup steps: create and pin the merge-hold issue, create the `merge-hold` label, put the issue number (and the fleet's and reviewer's GitHub App slugs) in the file, add the fleet rules, and open the pull request.
+
+```bash
+dev-tasks merge-gate init
+```
+
+- It never overwrites: when the file exists it changes nothing and says so, and an existing file that does not validate has its first error named on stderr.
+- It makes no GitHub call and takes no flag; an unknown verb, any flag, or a stray argument exits `2` before any work.
+- The file is serialised with two-space indentation and a final newline. Every key is required; the parser names the first error in key order (`version`, `doors`, `always_outside`, `fleet_silence_minutes`, `merge_hold_issue`, `fleet_app`, `reviewer_app`, then unknown keys) and never falls back to defaults.
+- Patterns are repository-relative: `*` matches within one path segment, `**` matches zero or more whole segments, everything else is literal. A built-in floor keeps any `CLAUDE.md` or `AGENTS.md`, and anything under `.claude`, `.github`, `.kiro` or `.dev-tasks`, outside every door at any depth and in any case, whatever the file says.
+- The file is consumer-owned (`consumer_owned_paths`): `dev-tasks update` never changes it.
+
+---
+
 ## Exit Codes
 
 Every code comes from [`core/exit-codes.ts`](../core/exit-codes.ts); no command adds its own.
@@ -391,6 +407,7 @@ After installation, managed files live at their native platform paths:
 your-repo/
 ├── .dev-tasks/
 │   ├── manifest.json    # Installation manifest (managed by dev-tasks)
+│   ├── merge-gate.json  # Merge gate rules (optional, written by `dev-tasks merge-gate init`; consumer-owned)
 │   └── version          # Pin file (optional, written by `dev-tasks pin`)
 ├── TESTING.md           # Root file — testing contract (consumer-owned once filled)
 ├── .github/             # Copilot platform files
