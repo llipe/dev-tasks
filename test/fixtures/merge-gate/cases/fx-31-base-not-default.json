@@ -1,0 +1,17 @@
+{
+  "name": "FX-31: base not default fails state",
+  "covers": [
+    "S-002/AC-4"
+  ],
+  "snapshot": {
+    "pull_request": {
+      "base": "integration/x"
+    }
+  },
+  "expected": {
+    "outcome": "not-merged",
+    "door": "documentation",
+    "failed": "state",
+    "detail": "integration/x"
+  }
+}

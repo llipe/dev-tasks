@@ -1,0 +1,17 @@
+{
+  "name": "FX-60: a bare /merge fails request with the form to use",
+  "covers": [
+    "S-002/AC-4"
+  ],
+  "snapshot": {
+    "request": {
+      "body": "/merge"
+    }
+  },
+  "expected": {
+    "outcome": "not-merged",
+    "door": "documentation",
+    "failed": "request",
+    "detail": "/merge <sha>"
+  }
+}

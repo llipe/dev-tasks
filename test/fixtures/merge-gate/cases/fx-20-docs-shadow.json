@@ -1,0 +1,19 @@
+{
+  "name": "FX-20: documentation shadow with every condition holding is would-merge",
+  "covers": [
+    "S-002/AC-11",
+    "PRD AC-9"
+  ],
+  "rules": {
+    "doors": {
+      "documentation": {
+        "mode": "shadow"
+      }
+    }
+  },
+  "expected": {
+    "outcome": "would-merge",
+    "door": "documentation",
+    "failed": null
+  }
+}

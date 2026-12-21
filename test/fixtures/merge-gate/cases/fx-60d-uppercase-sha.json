@@ -1,0 +1,17 @@
+{
+  "name": "FX-60d: an uppercase sha matches the head commit",
+  "covers": [
+    "S-002/AC-4",
+    "D-58"
+  ],
+  "snapshot": {
+    "request": {
+      "body": "/merge 4F9C2E7A1B"
+    }
+  },
+  "expected": {
+    "outcome": "merge",
+    "door": "documentation",
+    "failed": null
+  }
+}

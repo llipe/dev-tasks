@@ -1,0 +1,19 @@
+{
+  "name": "FX-19: a documentation door set to off gives nothing",
+  "covers": [
+    "S-002/AC-10",
+    "PRD AC-1"
+  ],
+  "rules": {
+    "doors": {
+      "documentation": {
+        "mode": "off"
+      }
+    }
+  },
+  "expected": {
+    "outcome": "nothing",
+    "door": "documentation",
+    "failed": null
+  }
+}

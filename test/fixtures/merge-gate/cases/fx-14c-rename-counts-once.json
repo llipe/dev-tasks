@@ -1,0 +1,26 @@
+{
+  "name": "FX-14c: a rename counts once toward changed_files",
+  "covers": [
+    "S-002/AC-3",
+    "D-47"
+  ],
+  "snapshot": {
+    "files": [
+      {
+        "filename": "docs/b.md",
+        "previous_filename": "docs/a.md"
+      },
+      {
+        "filename": "CHANGELOG.md"
+      }
+    ],
+    "pull_request": {
+      "changed_files": 2
+    }
+  },
+  "expected": {
+    "outcome": "merge",
+    "door": "documentation",
+    "failed": null
+  }
+}

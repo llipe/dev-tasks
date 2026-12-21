@@ -1,0 +1,23 @@
+{
+  "name": "FX-15a: infra/main.tf gives no door",
+  "covers": [
+    "S-002/AC-1",
+    "PRD FR-9"
+  ],
+  "snapshot": {
+    "files": [
+      {
+        "filename": "infra/main.tf"
+      }
+    ],
+    "pull_request": {
+      "changed_files": 1
+    }
+  },
+  "expected": {
+    "outcome": "no-door",
+    "door": "none",
+    "failed": "files",
+    "detail": "infra/main.tf"
+  }
+}

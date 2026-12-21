@@ -1,0 +1,22 @@
+{
+  "name": "FX-39: commit status error fails checks",
+  "covers": [
+    "S-002/AC-4"
+  ],
+  "snapshot": {
+    "status_pages": [
+      [
+        {
+          "context": "ci/deploy",
+          "state": "error"
+        }
+      ]
+    ]
+  },
+  "expected": {
+    "outcome": "not-merged",
+    "door": "documentation",
+    "failed": "checks",
+    "detail": "error"
+  }
+}

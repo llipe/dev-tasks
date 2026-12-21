@@ -1,0 +1,23 @@
+{
+  "name": "FX-42c: check action required fails checks",
+  "covers": [
+    "S-002/AC-4"
+  ],
+  "snapshot": {
+    "check_run_pages": [
+      [
+        {
+          "name": "test",
+          "status": "completed",
+          "conclusion": "action_required"
+        }
+      ]
+    ]
+  },
+  "expected": {
+    "outcome": "not-merged",
+    "door": "documentation",
+    "failed": "checks",
+    "detail": "action_required"
+  }
+}

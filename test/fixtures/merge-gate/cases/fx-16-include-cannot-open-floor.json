@@ -1,0 +1,33 @@
+{
+  "name": "FX-16: include listing .claude/** cannot let .claude/settings.json in",
+  "covers": [
+    "S-002/AC-1",
+    "D-45"
+  ],
+  "rules": {
+    "doors": {
+      "documentation": {
+        "include": [
+          "docs/**",
+          ".claude/**"
+        ]
+      }
+    }
+  },
+  "snapshot": {
+    "files": [
+      {
+        "filename": ".claude/settings.json"
+      }
+    ],
+    "pull_request": {
+      "changed_files": 1
+    }
+  },
+  "expected": {
+    "outcome": "no-door",
+    "door": "none",
+    "failed": "files",
+    "detail": ".claude/settings.json"
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "name": "FX-16b: docs/.Claude/x.md is outside at depth and in another case",
+  "covers": [
+    "S-002/AC-1",
+    "D-45"
+  ],
+  "snapshot": {
+    "files": [
+      {
+        "filename": "docs/.Claude/x.md"
+      }
+    ],
+    "pull_request": {
+      "changed_files": 1
+    }
+  },
+  "expected": {
+    "outcome": "no-door",
+    "door": "none",
+    "failed": "files",
+    "detail": "docs/.Claude/x.md"
+  }
+}

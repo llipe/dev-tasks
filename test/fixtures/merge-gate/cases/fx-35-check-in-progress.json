@@ -1,0 +1,24 @@
+{
+  "name": "FX-35: check in progress fails checks",
+  "covers": [
+    "S-002/AC-4",
+    "PRD AC-5"
+  ],
+  "snapshot": {
+    "check_run_pages": [
+      [
+        {
+          "name": "test",
+          "status": "in_progress",
+          "conclusion": null
+        }
+      ]
+    ]
+  },
+  "expected": {
+    "outcome": "not-merged",
+    "door": "documentation",
+    "failed": "checks",
+    "detail": "in_progress"
+  }
+}

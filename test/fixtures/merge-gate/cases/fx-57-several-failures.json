@@ -1,0 +1,39 @@
+{
+  "name": "FX-57: draft, a failed check and a hold: state is named, all three listed",
+  "covers": [
+    "S-002/AC-12"
+  ],
+  "snapshot": {
+    "pull_request": {
+      "draft": true
+    },
+    "check_run_pages": [
+      [
+        {
+          "name": "test",
+          "status": "completed",
+          "conclusion": "failure"
+        }
+      ]
+    ],
+    "hold": {
+      "state": "open",
+      "labels": [
+        "merge-hold"
+      ]
+    }
+  },
+  "expected": {
+    "outcome": "not-merged",
+    "door": "documentation",
+    "failed": "state",
+    "results": {
+      "files": true,
+      "state": false,
+      "checks": false,
+      "review": true,
+      "hold": false,
+      "request": true
+    }
+  }
+}

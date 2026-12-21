@@ -1,0 +1,22 @@
+{
+  "name": "FX-38: commit status failure fails checks",
+  "covers": [
+    "S-002/AC-4"
+  ],
+  "snapshot": {
+    "status_pages": [
+      [
+        {
+          "context": "ci/deploy",
+          "state": "failure"
+        }
+      ]
+    ]
+  },
+  "expected": {
+    "outcome": "not-merged",
+    "door": "documentation",
+    "failed": "checks",
+    "detail": "failure"
+  }
+}

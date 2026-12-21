@@ -1,0 +1,17 @@
+{
+  "name": "FX-55: an open hold issue without the label is no hold",
+  "covers": [
+    "S-002/AC-8"
+  ],
+  "snapshot": {
+    "hold": {
+      "state": "open",
+      "labels": []
+    }
+  },
+  "expected": {
+    "outcome": "merge",
+    "door": "documentation",
+    "failed": null
+  }
+}

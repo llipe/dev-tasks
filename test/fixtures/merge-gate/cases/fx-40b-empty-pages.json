@@ -1,0 +1,19 @@
+{
+  "name": "FX-40b: empty pages of check runs and statuses pass checks",
+  "covers": [
+    "S-002/AC-6"
+  ],
+  "snapshot": {
+    "check_run_pages": [
+      []
+    ],
+    "status_pages": [
+      []
+    ]
+  },
+  "expected": {
+    "outcome": "merge",
+    "door": "documentation",
+    "failed": null
+  }
+}

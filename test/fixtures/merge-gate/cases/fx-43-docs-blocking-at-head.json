@@ -1,0 +1,26 @@
+{
+  "name": "FX-43: the documentation door with a blocking verdict at head fails review",
+  "covers": [
+    "S-002/AC-4",
+    "PRD FR-12",
+    "D-49"
+  ],
+  "snapshot": {
+    "comments": [
+      {
+        "id": 1,
+        "user": {
+          "login": "code-review-agent[bot]"
+        },
+        "body": "<!-- code-review-agent:v1 run=6f1c2b8e-0a4d-4c51-9f3e-2b7a9d0c1e55 sha=4f9c2e7a1b3d5f6081a2c4e6f8b0d1e3a5c7e9f1 -->\n## Code review: **blocking** · `4f9c2e7`\n\nNo findings.",
+        "created_at": "2026-12-20T11:01:00Z"
+      }
+    ]
+  },
+  "expected": {
+    "outcome": "not-merged",
+    "door": "documentation",
+    "failed": "review",
+    "detail": "blocking"
+  }
+}

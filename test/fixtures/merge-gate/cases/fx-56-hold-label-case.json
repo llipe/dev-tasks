@@ -1,0 +1,19 @@
+{
+  "name": "FX-56: label names compare without regard to case",
+  "covers": [
+    "S-002/AC-8"
+  ],
+  "snapshot": {
+    "hold": {
+      "state": "open",
+      "labels": [
+        "Merge-Hold"
+      ]
+    }
+  },
+  "expected": {
+    "outcome": "not-merged",
+    "door": "documentation",
+    "failed": "hold"
+  }
+}

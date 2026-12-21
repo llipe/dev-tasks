@@ -1,0 +1,24 @@
+{
+  "name": "FX-08: a rename from docs/a.md to docs/runbooks/a.md gives no door",
+  "covers": [
+    "S-002/AC-2",
+    "PRD AC-3"
+  ],
+  "snapshot": {
+    "files": [
+      {
+        "filename": "docs/runbooks/a.md",
+        "previous_filename": "docs/a.md"
+      }
+    ],
+    "pull_request": {
+      "changed_files": 1
+    }
+  },
+  "expected": {
+    "outcome": "no-door",
+    "door": "none",
+    "failed": "files",
+    "detail": "docs/runbooks/a.md"
+  }
+}

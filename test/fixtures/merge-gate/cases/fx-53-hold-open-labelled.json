@@ -1,0 +1,23 @@
+{
+  "name": "FX-53: an open hold issue with merge-hold is an active hold",
+  "covers": [
+    "S-002/AC-4",
+    "S-002/AC-8",
+    "PRD AC-5"
+  ],
+  "snapshot": {
+    "hold": {
+      "state": "open",
+      "labels": [
+        "pinned",
+        "merge-hold"
+      ]
+    }
+  },
+  "expected": {
+    "outcome": "not-merged",
+    "door": "documentation",
+    "failed": "hold",
+    "detail": "#7"
+  }
+}

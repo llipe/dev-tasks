@@ -1,0 +1,22 @@
+{
+  "name": "FX-09: a rename from src/x.ts to docs/x.md gets the standard door (the old path counts)",
+  "covers": [
+    "S-002/AC-3"
+  ],
+  "snapshot": {
+    "files": [
+      {
+        "filename": "docs/x.md",
+        "previous_filename": "src/x.ts"
+      }
+    ],
+    "pull_request": {
+      "changed_files": 1
+    }
+  },
+  "expected": {
+    "outcome": "would-not-merge",
+    "door": "standard",
+    "failed": "review"
+  }
+}

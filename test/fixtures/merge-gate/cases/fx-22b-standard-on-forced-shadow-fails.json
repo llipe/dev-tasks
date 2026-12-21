@@ -1,0 +1,31 @@
+{
+  "name": "FX-22b: a forced-shadow standard door that fails is would-not-merge, never not-merged",
+  "covers": [
+    "S-002/AC-9",
+    "S-002/AC-11"
+  ],
+  "rules": {
+    "doors": {
+      "standard": {
+        "mode": "on"
+      }
+    }
+  },
+  "snapshot": {
+    "files": [
+      {
+        "filename": "src/a.ts"
+      }
+    ],
+    "pull_request": {
+      "changed_files": 1
+    }
+  },
+  "expected": {
+    "outcome": "would-not-merge",
+    "door": "standard",
+    "failed": "review",
+    "forced_shadow": true,
+    "mode": "shadow"
+  }
+}

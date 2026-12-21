@@ -1,0 +1,28 @@
+{
+  "name": "FX-18b: with include empty a documentation file gets the standard door",
+  "covers": [
+    "S-002/AC-3"
+  ],
+  "rules": {
+    "doors": {
+      "documentation": {
+        "include": []
+      }
+    }
+  },
+  "snapshot": {
+    "files": [
+      {
+        "filename": "docs/a.md"
+      }
+    ],
+    "pull_request": {
+      "changed_files": 1
+    }
+  },
+  "expected": {
+    "outcome": "would-not-merge",
+    "door": "standard",
+    "failed": "review"
+  }
+}

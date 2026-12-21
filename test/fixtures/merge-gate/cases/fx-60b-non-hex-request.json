@@ -1,0 +1,18 @@
+{
+  "name": "FX-60b: a non-hexadecimal argument is a malformed request",
+  "covers": [
+    "S-002/AC-4",
+    "D-58"
+  ],
+  "snapshot": {
+    "request": {
+      "body": "/merge please"
+    }
+  },
+  "expected": {
+    "outcome": "not-merged",
+    "door": "documentation",
+    "failed": "request",
+    "detail": "/merge <sha>"
+  }
+}

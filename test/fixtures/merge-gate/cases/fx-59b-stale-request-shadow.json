@@ -1,0 +1,25 @@
+{
+  "name": "FX-59b: in shadow a stale request is would-not-merge: request",
+  "covers": [
+    "S-002/AC-4",
+    "S-002/AC-11",
+    "D-48"
+  ],
+  "rules": {
+    "doors": {
+      "documentation": {
+        "mode": "shadow"
+      }
+    }
+  },
+  "snapshot": {
+    "request": {
+      "body": "/merge 0d1e3a5c7e9f14f9c2e7a1b3d5f6081a2c4e6f8b"
+    }
+  },
+  "expected": {
+    "outcome": "would-not-merge",
+    "door": "documentation",
+    "failed": "request"
+  }
+}

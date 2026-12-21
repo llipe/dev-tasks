@@ -1,0 +1,18 @@
+{
+  "name": "FX-59: a request naming an older commit fails request",
+  "covers": [
+    "S-002/AC-4",
+    "PRD AC-5"
+  ],
+  "snapshot": {
+    "request": {
+      "body": "/merge 0d1e3a5"
+    }
+  },
+  "expected": {
+    "outcome": "not-merged",
+    "door": "documentation",
+    "failed": "request",
+    "detail": "0d1e3a5"
+  }
+}

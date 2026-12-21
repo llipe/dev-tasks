@@ -1,0 +1,23 @@
+{
+  "name": "FX-42b: check timed out fails checks",
+  "covers": [
+    "S-002/AC-4"
+  ],
+  "snapshot": {
+    "check_run_pages": [
+      [
+        {
+          "name": "test",
+          "status": "completed",
+          "conclusion": "timed_out"
+        }
+      ]
+    ]
+  },
+  "expected": {
+    "outcome": "not-merged",
+    "door": "documentation",
+    "failed": "checks",
+    "detail": "timed_out"
+  }
+}

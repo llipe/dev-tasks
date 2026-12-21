@@ -1,0 +1,13 @@
+{
+  "name": "FX-01: docs/guide.md and CHANGELOG.md get the documentation door and merge",
+  "covers": [
+    "S-002/AC-1",
+    "PRD AC-2",
+    "PRD AC-4"
+  ],
+  "expected": {
+    "outcome": "merge",
+    "door": "documentation",
+    "failed": null
+  }
+}

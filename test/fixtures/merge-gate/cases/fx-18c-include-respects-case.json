@@ -1,0 +1,22 @@
+{
+  "name": "FX-18c: include matching respects case: Docs/a.md is the standard door",
+  "covers": [
+    "S-002/AC-3",
+    "D-45"
+  ],
+  "snapshot": {
+    "files": [
+      {
+        "filename": "Docs/a.md"
+      }
+    ],
+    "pull_request": {
+      "changed_files": 1
+    }
+  },
+  "expected": {
+    "outcome": "would-not-merge",
+    "door": "standard",
+    "failed": "review"
+  }
+}

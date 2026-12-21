@@ -1,0 +1,23 @@
+{
+  "name": "FX-10: a code file gets the standard door; unreviewed fails review",
+  "covers": [
+    "S-002/AC-3",
+    "S-002/AC-7"
+  ],
+  "snapshot": {
+    "files": [
+      {
+        "filename": "src/a.ts"
+      }
+    ],
+    "pull_request": {
+      "changed_files": 1
+    }
+  },
+  "expected": {
+    "outcome": "would-not-merge",
+    "door": "standard",
+    "failed": "review",
+    "detail": "no reviewer verdict"
+  }
+}

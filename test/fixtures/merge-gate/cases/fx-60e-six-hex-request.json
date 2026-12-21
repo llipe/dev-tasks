@@ -1,0 +1,18 @@
+{
+  "name": "FX-60e: a 6-character sha is a malformed request",
+  "covers": [
+    "S-002/AC-4",
+    "D-58"
+  ],
+  "snapshot": {
+    "request": {
+      "body": "/merge 4f9c2e"
+    }
+  },
+  "expected": {
+    "outcome": "not-merged",
+    "door": "documentation",
+    "failed": "request",
+    "detail": "/merge <sha>"
+  }
+}

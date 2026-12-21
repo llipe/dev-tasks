@@ -1,0 +1,31 @@
+{
+  "name": "FX-42e: check failure second page fails checks",
+  "covers": [
+    "S-002/AC-5",
+    "D-50"
+  ],
+  "snapshot": {
+    "check_run_pages": [
+      [
+        {
+          "name": "lint",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ],
+      [
+        {
+          "name": "e2e",
+          "status": "completed",
+          "conclusion": "failure"
+        }
+      ]
+    ]
+  },
+  "expected": {
+    "outcome": "not-merged",
+    "door": "documentation",
+    "failed": "checks",
+    "detail": "e2e"
+  }
+}

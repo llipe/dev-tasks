@@ -1,0 +1,19 @@
+{
+  "name": "FX-54: a closed hold issue with merge-hold is no hold",
+  "covers": [
+    "S-002/AC-8"
+  ],
+  "snapshot": {
+    "hold": {
+      "state": "closed",
+      "labels": [
+        "merge-hold"
+      ]
+    }
+  },
+  "expected": {
+    "outcome": "merge",
+    "door": "documentation",
+    "failed": null
+  }
+}
