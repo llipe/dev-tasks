@@ -86,9 +86,10 @@ const SEGMENTS = [
   "tech.md",
 ];
 
-/** Oracle written from §8.3 and D-45/D-47, independent of `doors.ts`. */
+/** Oracle written from §8.3 and D-45/D-47/D-62, independent of `doors.ts`. */
 function oracleDoor(rules: MergeGateRules, files: ChangedFile[], changed: number): string {
-  if (changed === 0 || files.length === 0 || changed >= 3000 || files.length !== changed) {
+  const distinct = new Set(files.map((f) => f.filename)).size; // D-62
+  if (changed === 0 || changed >= 3000 || distinct !== changed) {
     return "none";
   }
   const paths = files.flatMap((f) =>
@@ -146,7 +147,10 @@ describe("RT-1: door selection properties (S-002 AC-1 to AC-3)", () => {
             ? [{ filename: f.filename }, { filename: f.previous_filename }]
             : [f],
         );
-        expect(door(split), ctx).toBe(got);
+        // Only when splitting adds no duplicate name: D-62 counts distinct names.
+        if (new Set(split.map((f) => f.filename)).size === split.length) {
+          expect(door(split), ctx).toBe(got);
+        }
       }
       // (e) documentation only if every path is inside include and none is outside
       if (got === "documentation") {

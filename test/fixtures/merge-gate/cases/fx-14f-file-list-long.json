@@ -1,0 +1,30 @@
+{
+  "name": "FX-14f: a file list longer than changed_files gives no door (fail closed)",
+  "covers": [
+    "S-002/AC-3",
+    "S-003/AC-13",
+    "D-62"
+  ],
+  "snapshot": {
+    "files": [
+      {
+        "filename": "docs/a.md"
+      },
+      {
+        "filename": "docs/b.md"
+      },
+      {
+        "filename": "CHANGELOG.md"
+      }
+    ],
+    "pull_request": {
+      "changed_files": 2
+    }
+  },
+  "expected": {
+    "outcome": "no-door",
+    "door": "none",
+    "failed": "files",
+    "detail": "3 distinct file names but changed_files is 2"
+  }
+}

@@ -1,7 +1,8 @@
 {
   "name": "FX-14b: a file list shorter than changed_files gives no door (fail closed)",
   "covers": [
-    "S-002/AC-3"
+    "S-002/AC-3",
+    "D-62"
   ],
   "snapshot": {
     "pull_request": {
@@ -12,6 +13,6 @@
     "outcome": "no-door",
     "door": "none",
     "failed": "files",
-    "detail": "3"
+    "detail": "2 distinct file names but changed_files is 3"
   }
 }

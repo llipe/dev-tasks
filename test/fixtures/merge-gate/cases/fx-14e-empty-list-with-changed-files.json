@@ -1,0 +1,20 @@
+{
+  "name": "FX-14e: an empty files list with changed_files 2 names the mismatch, not \"no changed files\"",
+  "covers": [
+    "S-002/AC-3",
+    "S-003/AC-13",
+    "D-62"
+  ],
+  "snapshot": {
+    "files": [],
+    "pull_request": {
+      "changed_files": 2
+    }
+  },
+  "expected": {
+    "outcome": "no-door",
+    "door": "none",
+    "failed": "files",
+    "detail": "0 distinct file names but changed_files is 2"
+  }
+}

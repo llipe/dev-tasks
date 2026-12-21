@@ -1,8 +1,9 @@
 /**
- * Door selection (specification §8.3, PRD FR-6, D-47, D-45). Pure.
+ * Door selection (specification §8.3, PRD FR-6, D-47, D-45, D-62). Pure.
  *
- * In order: a pull request with no changed files, or 3,000 or more (the files
- * API stops at 3,000), gets no door; any file the floor or `always_outside`
+ * In order: a pull request with no changed files, 3,000 or more (the files
+ * API stops at 3,000), or a number of distinct file names that differs from
+ * `changed_files` (D-62) gets no door, naming the reason; any file the floor or `always_outside`
  * keeps out gives no door and is named; every file inside
  * `doors.documentation.include` gives the documentation door; anything else
  * is the standard door. One file outside a door sends the whole pull request
@@ -29,7 +30,9 @@ function pathsOf(snapshot: Snapshot): string[] {
 
 export function selectDoor(rules: Readonly<MergeGateRules>, snapshot: Snapshot): DoorSelection {
   const changed = snapshot.pull_request.changed_files;
-  if (changed === 0 || snapshot.files.length === 0) {
+  // D-62: count distinct names, so a duplicated entry cannot stand in for a file the gate did not see.
+  const distinct = new Set(snapshot.files.map((f) => f.filename)).size;
+  if (changed === 0 && distinct === 0) {
     return { door: "none", detail: "the pull request has no changed files" };
   }
   if (changed >= FILES_LIMIT) {
@@ -39,10 +42,10 @@ export function selectDoor(rules: Readonly<MergeGateRules>, snapshot: Snapshot):
     };
   }
   // Fail closed: a file the gate did not see could be outside every door.
-  if (snapshot.files.length !== changed) {
+  if (distinct !== changed) {
     return {
       door: "none",
-      detail: `the files list has ${snapshot.files.length} entries but changed_files is ${changed}`,
+      detail: `the files list has ${distinct} distinct file names but changed_files is ${changed}`,
     };
   }
   const paths = pathsOf(snapshot);
