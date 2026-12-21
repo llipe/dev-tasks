@@ -49,7 +49,7 @@ Test-first: in every story the tests of a step are written before its code.
 
 ## Tasks
 
-- [ ] 1.0 Implement Story S-001: Rules file and `merge-gate init` (#372)
+- [x] 1.0 Implement Story S-001: Rules file and `merge-gate init` (#372)
 
   - [x] 1.1 Write the parser, matcher and floor tests; implement them (D-38, D-45, D-46)
   - [x] 1.2 Write the `init` CLI tests; implement the command and its registration
@@ -75,7 +75,7 @@ Test-first: in every story the tests of a step are written before its code.
     - AC-7 (consumer-owned; update leaves it untouched): `init-cli.test.ts` "MC-7: ..." and "PT-7: ..." under "the rules file is consumer-owned (S-001 AC-7)"
     - AC-8 (unknown flag or verb exits 2): `init-cli.test.ts` "MC-5: %j exits 2 and leaves the directory unchanged"; `cli-flags.test.ts` sweep (LT-1)
   - [x] 1.16 Run quality gates: `pnpm run validate` and `pnpm run audit`; add the `CHANGELOG.md` entry under `[Unreleased]`
-  - [ ] 1.17 Run the completion gate: `qa-engineer` records `coverage_gate`, then the `verifier` audit
+  - [x] 1.17 Run the completion gate: `qa-engineer` records `coverage_gate`, then the `verifier` audit
 
 - [ ] 2.0 Implement Story S-002: Door selection and conditions (#373)
 
