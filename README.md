@@ -142,6 +142,7 @@ dev-tasks migrate docs [--force]      # Rename the foundation docs to their curr
 dev-tasks migrate projects --plan     # Write a reviewable projects-tracking migration plan (read-only)
 dev-tasks migrate projects --apply    # Apply an approved migration plan, recording every write
 dev-tasks merge-gate init             # Write .dev-tasks/merge-gate.json with every door off (never overwrites)
+dev-tasks merge-gate evaluate 12      # Answer the newest /merge request on PR #12 (fleet or local fallback, from the gh token)
 ```
 
 ### Version Pinning

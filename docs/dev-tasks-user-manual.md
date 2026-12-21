@@ -383,6 +383,21 @@ dev-tasks merge-gate init
 - Patterns are repository-relative: `*` matches within one path segment, `**` matches zero or more whole segments, everything else is literal. A pattern is invalid when it is empty, starts or ends with `/`, contains a backslash, or has an empty (`docs//x`), `.` or `..` segment. A built-in floor keeps any `CLAUDE.md` or `AGENTS.md`, and anything under `.claude`, `.github`, `.kiro` or `.dev-tasks`, outside every door at any depth and in any case, whatever the file says.
 - The file is consumer-owned (`consumer_owned_paths`): `dev-tasks update` never changes it.
 
+### `dev-tasks merge-gate evaluate`
+
+Answers the newest `/merge <sha>` request on a pull request with one marked comment, and merges the pull request when its door is `on` and every condition holds. The fleet runs it when a `/merge` comment arrives; a session runs the same command as the local fallback.
+
+```bash
+dev-tasks merge-gate evaluate <pr> [--repo <owner/name>]
+```
+
+- **Which token.** The path comes from the credential `gh` holds, never from a flag or an environment variable: a GitHub App installation token is the fleet path, a user token is the local fallback. A request (`/merge <sha>`), an owner note (`/merge miss <reason>`, `/merge unrelated <reason>`) and a fallback run use a **user** token: an App account (`[bot]`) never counts as having write permission for any of them. An App token is the fleet's alone. With neither token working, or `gh` missing, it exits `11` and posts nothing.
+- **What it reads.** The rules file from the default branch only, never the pull request's copy (no file: no gate, outcome `nothing`, exit `0`, no comment). The pull request, every page of its files, comments, latest check runs and combined commit statuses, the request author's permission from the collaborator permission endpoint, the merge-hold issue, and the default branch's protection (a `403` or `404` adds the line "no server-side protection found, or not readable with this credential"). `mergeable: null` is read again up to three times, five seconds apart.
+- **What it writes.** One comment, whose first line is the hidden `<!-- merge-gate:v1 … -->` marker, with its body passed from a file. With the door `on` and every condition holding, it re-reads the comments and stops with `nothing` if another trusted answer appeared; otherwise it merges with a merge commit at the evaluated head commit (`merge_method=merge`, `sha=<head>`), then deletes the head branch when it lives in the same repository. A rejected merge is `not-merged: state` with GitHub's message; a merge answered "already merged" ends with `nothing` and no comment; a failed branch delete is reported in the comment and the outcome stays `merged`. In `shadow` it posts a `would-merge` or `would-not-merge` verdict and never calls the merge endpoint.
+- **Output.** Every run that exits `0` or `1` prints exactly one JSON line on stdout and nothing else there: `{"marker":"merge-gate:v1","cli":"<version>","outcome":…,"door":…,"sha":…,"path":"fleet"|"fallback","condition":…,"detail":…}`. `outcome` is one of `merged`, `not-merged`, `would-merge`, `would-not-merge`, `no-door`, `error`, `nothing` or `wait`. The condition results and other human-readable lines go to stderr.
+- **Exit codes.** `0` answered, nothing to do, waiting for the fleet, or no gate; `1` an error of its own (when the request was already identified, an `error` comment is posted first, so the fallback can act); `2` invalid usage, before any call (any flag but `--repo`, a missing or non-numeric pull request number); `11` `gh` missing or not authenticated.
+- `--repo` defaults to `gh repo view --json nameWithOwner` in the working directory.
+
 ---
 
 ## Exit Codes
