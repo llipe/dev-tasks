@@ -537,6 +537,9 @@ describe("install — enforcement-surface parity across profiles (#176)", () => 
       // the template into this directory (install-if-absent); everything
       // else under it is written by the consumer and never ours to touch.
       "docs/runbooks/",
+      // The merge gate's rules file (D-38): written by `dev-tasks merge-gate
+      // init`, never by install, and edited by the owner from then on.
+      ".dev-tasks/merge-gate.json",
     ]);
 
     return consumerOwned.filter(

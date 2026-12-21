@@ -154,7 +154,8 @@
     ".github/workflows/deploy-prod.yml",
     ".github/workflows/rollback.yml",
     "docs/runbooks/",
-    "docs/domain/ubiquitous-language.md"
+    "docs/domain/ubiquitous-language.md",
+    ".dev-tasks/merge-gate.json"
   ],
   "version_file": ".dev-tasks-version",
   "backup_dir": ".dev-tasks-backup",

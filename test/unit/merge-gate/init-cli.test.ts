@@ -3,6 +3,8 @@
  * `dev-tasks merge-gate init` in an empty temporary directory, with a fake
  * `gh` that logs every call placed alone on a purpose-built `PATH`.
  * MC-1 to MC-6 and MC-8 of `workstream/test-plan-merge-gate-release-1.md`.
+ * S-001 AC-6: the rules file is consumer-owned, so `update` never touches it
+ * (PT-7, MC-7).
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { spawnSync } from "node:child_process";
@@ -19,7 +21,9 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { parseRules } from "#core/merge-gate/rules.js";
+import { DEFAULT_RULES, parseRules, serializeRules } from "#core/merge-gate/rules.js";
+import { runUpdate } from "#core/distribution/update.js";
+import { hashContent } from "#core/distribution/hash.js";
 
 vi.setConfig({ testTimeout: 120_000 });
 
@@ -184,5 +188,89 @@ describe("dev-tasks merge-gate init", () => {
     expect(r.exitCode).toBe(0);
     expect(r.stderr).toMatch(/^\s+merge-gate\s/m);
     expect(r.stderr).toMatch(/merge-gate init/);
+  });
+});
+
+describe("the rules file is consumer-owned (S-001 AC-6)", () => {
+  const manifest = JSON.parse(readFileSync(resolve(ROOT, "bundle-manifest.json"), "utf-8")) as {
+    consumer_owned_paths: string[];
+  };
+
+  it("PT-7: consumer_owned_paths holds exactly .dev-tasks/merge-gate.json, never .dev-tasks/", () => {
+    expect(manifest.consumer_owned_paths.filter((p) => p.startsWith(".dev-tasks"))).toEqual([
+      RULES,
+    ]);
+  });
+
+  /** A package that ships its own rules file, tracked by the consumer's manifest. */
+  function shippedRulesScenario(): { repo: string; pkg: string; edited: string } {
+    const repo = join(tmp, "consumer");
+    const pkg = join(tmp, "package");
+    const edited = serializeRules({ ...DEFAULT_RULES, merge_hold_issue: 12 });
+    const shipped = serializeRules(DEFAULT_RULES);
+    mkdirSync(join(repo, ".dev-tasks"), { recursive: true });
+    mkdirSync(join(pkg, ".dev-tasks"), { recursive: true });
+    writeFileSync(join(repo, RULES), edited);
+    writeFileSync(join(pkg, RULES), shipped);
+    writeFileSync(
+      join(repo, ".dev-tasks/manifest.json"),
+      JSON.stringify({
+        version: "0.18.0",
+        pinned: "0.18.0",
+        installed_at: "2026-12-21T00:00:00.000Z",
+        files: [
+          {
+            path: RULES,
+            profile: "root",
+            // The origin equals the package's copy: without protection, update would overwrite.
+            sha256: hashContent(edited),
+            origin_sha256: hashContent(shipped),
+          },
+        ],
+        extraction: {},
+      }),
+    );
+    return { repo, pkg, edited };
+  }
+
+  it("update with the shipped consumer_owned_paths leaves an edited rules file untouched, even with --force", async () => {
+    const { repo, pkg, edited } = shippedRulesScenario();
+    const result = await runUpdate({
+      targetDir: repo,
+      sourceDir: pkg,
+      force: true,
+      version: "0.19.0",
+      consumerOwnedPaths: manifest.consumer_owned_paths,
+    });
+    expect(readFileSync(join(repo, RULES), "utf-8")).toBe(edited);
+    expect(result.updated.map((u) => u.path)).not.toContain(RULES);
+  });
+
+  it("control: without the entry, the same update would overwrite it", async () => {
+    const { repo, pkg, edited } = shippedRulesScenario();
+    await runUpdate({
+      targetDir: repo,
+      sourceDir: pkg,
+      force: true,
+      version: "0.19.0",
+      consumerOwnedPaths: manifest.consumer_owned_paths.filter((p) => p !== RULES),
+    });
+    expect(readFileSync(join(repo, RULES), "utf-8")).not.toBe(edited);
+  });
+
+  it("MC-7: `dev-tasks update` over an installed repository leaves an edited rules file byte-identical", () => {
+    expect(run(["install", "--profile", "claude"]).exitCode).toBe(0);
+    expect(run(["merge-gate", "init"]).exitCode).toBe(0);
+    const edited = readFileSync(join(cwd, RULES), "utf-8").replace(
+      '"merge_hold_issue": null',
+      '"merge_hold_issue": 12',
+    );
+    writeFileSync(join(cwd, RULES), edited);
+    const forced = run(["update", "--force"]);
+    expect(forced.exitCode).toBe(0);
+    const plain = run(["update"]);
+    expect(plain.exitCode).toBe(0);
+    expect(readFileSync(join(cwd, RULES), "utf-8")).toBe(edited);
+    expect(existsSync(ghLog)).toBe(false);
   });
 });
