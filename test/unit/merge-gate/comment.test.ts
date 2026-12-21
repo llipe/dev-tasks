@@ -219,11 +219,41 @@ describe("versions (D-53, S-003 AC-5)", () => {
       { known: false, version: 1, request: 9001, path: "fleet" },
     ],
     [
-      `<!-- merge-gate:v1 door=documentation request=9001 sha=${HEAD} outcome=merged path=fallback -->`,
-      { known: false, version: 1, request: 9001, path: "fallback" },
+      `<!-- merge-gate:v1 request=9001 request=9002 door=documentation sha=${HEAD} outcome=merged path=fleet -->`,
+      { known: false, version: 1, request: 9001, path: "fleet" },
+    ],
+    [
+      `<!-- merge-gate:v1 request=9001 sha=${HEAD} outcome=merged path=fleet -->`,
+      { known: false, version: 1, request: 9001, path: "fleet" },
+    ],
+    [
+      `<!-- merge-gate:v1 request=9001 door=documentation sha=${HEAD.slice(0, 39)} outcome=merged path=fleet -->`,
+      { known: false, version: 1, request: 9001, path: "fleet" },
+    ],
+    [
+      `<!-- merge-gate:v1 request=9001 door=Documentation sha=${HEAD} outcome=merged path=fleet -->`,
+      { known: false, version: 1, request: 9001, path: "fleet" },
+    ],
+    [
+      `<!-- merge-gate:v1 request=9001 door=documentation sha=${HEAD} outcome=merged path=fleet extra=1 -->`,
+      { known: false, version: 1, request: 9001, path: "fleet" },
     ],
   ])("%s is an answer with an unknown outcome", (line, expected) => {
     expect(parseGateComment(`${line}\nbody`)).toEqual(expected);
+  });
+
+  // D-67: v1 fields in any order, the sha in any case; the gate writes the canonical form.
+  it.each([
+    `<!-- merge-gate:v1 door=documentation request=9001 sha=${HEAD} outcome=merged path=fallback -->`,
+    `<!-- merge-gate:v1 path=fallback outcome=merged sha=${HEAD} door=documentation request=9001 -->`,
+    `<!-- merge-gate:v1 request=9001 door=documentation sha=${HEAD.toUpperCase()} outcome=merged path=fallback -->`,
+    `<!-- merge-gate:v1  request=9001\tdoor=documentation sha=${HEAD} outcome=merged path=fallback  -->`,
+  ])("%s is read as a known v1 marker (D-67)", (line) => {
+    const m = marker({ outcome: "merged", path: "fallback" });
+    expect(parseGateComment(`${line}\nbody`)).toEqual({ known: true, version: 1, marker: m });
+    expect(renderMarker(parseGateComment(line)!.known ? m : m)).toBe(
+      `<!-- merge-gate:v1 request=9001 door=documentation sha=${HEAD} outcome=merged path=fallback -->`,
+    );
   });
 
   it.each([

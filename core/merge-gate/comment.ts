@@ -10,10 +10,11 @@
  * hostile file name can neither add a second marker nor a table row nor a
  * live mention.
  *
- * Reading back (D-53): any first line that starts `<!-- merge-gate:v<N>`
- * answers the request its `request=` names. Only a well-formed `v1` marker's
- * fields are read; any other version, or a `v1` line that does not parse, is
- * "answered, outcome unknown". Trust (D-51): `path=fleet` only from
+ * Reading back (D-53, D-67): any first line that starts `<!-- merge-gate:v<N>`
+ * answers the request its `request=` names. Only a `v1` marker's fields are
+ * read, in any order and with the sha in any case; any other version, or a
+ * `v1` line missing, repeating or misspelling a field, is "answered, outcome
+ * unknown". The gate always writes the canonical form. Trust (D-51): `path=fleet` only from
  * `<fleet_app>[bot]`, `path=fallback` only from an account with write
  * permission; a marker whose path cannot be read, from either.
  */
@@ -78,37 +79,60 @@ export function renderMarker(marker: GateMarker): string {
   return `<!-- merge-gate:v1 request=${m.request} door=${m.door} sha=${m.sha} outcome=${m.outcome} path=${m.path} -->`;
 }
 
-const V1 = new RegExp(
-  "^<!-- merge-gate:v1 request=([1-9][0-9]{0,15}) door=(documentation|standard|none) " +
-    "sha=([0-9a-f]{40}|[0-9a-f]{64}) " +
-    "outcome=(merged|not-merged|would-merge|would-not-merge|no-door|error) " +
-    "path=(fleet|fallback) -->$",
-);
+const V1_LINE = /^<!-- merge-gate:v1([ \t]+[^ \t]+)*[ \t]+-->$/;
+const V1_FIELDS: Readonly<Record<keyof GateMarker, RegExp>> = {
+  request: /^[1-9][0-9]{0,15}$/,
+  door: /^(?:documentation|standard|none)$/,
+  sha: /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i,
+  outcome: /^(?:merged|not-merged|would-merge|would-not-merge|no-door|error)$/,
+  path: /^(?:fleet|fallback)$/,
+};
 const ANY_VERSION = /^<!-- merge-gate:v([0-9]+)(?=[ \t]|-->|$)/;
 const LOOSE_REQUEST = /[ \t]request=([1-9][0-9]{0,15})(?=[ \t]|-->|$)/;
 const LOOSE_PATH = /[ \t]path=(fleet|fallback)(?=[ \t]|-->|$)/;
+
+/**
+ * The five `v1` fields of a marker line, in any order and the sha in any
+ * case (D-67); `null` when one is missing, repeated, unknown or not a valid
+ * value, which makes the marker "answered, outcome unknown".
+ */
+function readV1(line: string): GateMarker | null {
+  if (!V1_LINE.test(line)) return null;
+  const tokens = line
+    .slice("<!-- merge-gate:v1".length, -"-->".length)
+    .split(/[ \t]+/)
+    .filter((t) => t !== "");
+  const fields = new Map<string, string>();
+  for (const token of tokens) {
+    const eq = token.indexOf("=");
+    if (eq <= 0) return null;
+    const key = token.slice(0, eq);
+    if (!Object.hasOwn(V1_FIELDS, key) || fields.has(key)) return null;
+    fields.set(key, token.slice(eq + 1));
+  }
+  for (const [key, pattern] of Object.entries(V1_FIELDS)) {
+    const value = fields.get(key);
+    if (value === undefined || !pattern.test(value)) return null;
+  }
+  const request = Number(fields.get("request"));
+  if (!Number.isSafeInteger(request)) return null;
+  return {
+    request,
+    door: fields.get("door") as GateMarker["door"],
+    sha: fields.get("sha")!.toLowerCase(),
+    outcome: fields.get("outcome") as GateCommentOutcome,
+    path: fields.get("path") as GatePath,
+  };
+}
 
 /** Read a comment's first line as a gate marker, or `null` when it is none. */
 export function parseGateComment(body: string): ParsedGateComment | null {
   const line = firstLine(body);
   const version = ANY_VERSION.exec(line);
   if (version === null) return null;
-  const v1 = V1.exec(line);
-  if (v1 !== null) {
-    const request = Number(v1[1]);
-    if (Number.isSafeInteger(request)) {
-      return {
-        known: true,
-        version: 1,
-        marker: {
-          request,
-          door: v1[2] as GateMarker["door"],
-          sha: v1[3],
-          outcome: v1[4] as GateCommentOutcome,
-          path: v1[5] as GatePath,
-        },
-      };
-    }
+  if (version[1] === "1") {
+    const marker = readV1(line);
+    if (marker !== null) return { known: true, version: 1, marker };
   }
   const request = LOOSE_REQUEST.exec(line);
   const requestId = request === null ? null : Number(request[1]);
