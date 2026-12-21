@@ -303,3 +303,22 @@ export function gateCommentFor(
     branch_delete_error: extras.branch_delete_error ?? null,
   };
 }
+
+/**
+ * Whether `comment` is a fleet rules refusal for request `requestId` from
+ * any App account (D-65): a `[bot]` author, a `v1` marker with
+ * `door=none outcome=not-merged path=fleet`, and the headline naming
+ * `rules`. Used only so the fleet does not repeat its refusal when the
+ * rules file, and so `fleet_app`, cannot be read; a forged one can only
+ * suppress a duplicate refusal, never cause a merge.
+ */
+export function isFleetRulesRefusal(comment: IssueComment, requestId: number): boolean {
+  if (!comment.user.login.endsWith("[bot]")) return false;
+  const parsed = parseGateComment(comment.body);
+  if (parsed === null || !parsed.known) return false;
+  const m = parsed.marker;
+  if (m.request !== requestId || m.door !== "none" || m.outcome !== "not-merged") return false;
+  if (m.path !== "fleet") return false;
+  const headline = comment.body.split(/\r?\n/)[1] ?? "";
+  return headline.startsWith("**Merge gate: not merged: rules**");
+}

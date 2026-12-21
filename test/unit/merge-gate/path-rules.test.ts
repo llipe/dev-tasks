@@ -90,10 +90,23 @@ describe("rules step (§8.1, D-48, D-51; S-003 AC-10)", () => {
     }
   });
 
-  it("fleet_app null is a refusal on the fleet path only", () => {
+  it("fleet_app null is a refusal on both paths (D-51, D-66)", () => {
     const text = serializeRules(DEFAULT_RULES);
     expect(rulesStep(text, "fleet")).toMatchObject({ kind: "refusal", key: "fleet_app" });
-    expect(rulesStep(text, "fallback")).toMatchObject({ kind: "rules" });
+    expect(rulesStep(text, "fallback")).toMatchObject({
+      kind: "refusal",
+      key: "fleet_app",
+      error: expect.stringContaining("silence"),
+    });
+  });
+
+  it("an unreadable rules file (the contents API's problem) is a refusal naming the file", () => {
+    expect(rulesStep({ problem: "is a directory, not a file" }, "fleet")).toEqual({
+      kind: "refusal",
+      key: "file",
+      error: "file: is a directory, not a file",
+      fleet_app: null,
+    });
   });
 
   it("the refusal keeps the fleet App it could still read, for the answered check", () => {

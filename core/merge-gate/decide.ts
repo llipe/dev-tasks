@@ -17,7 +17,7 @@
  */
 import { evaluateConditions } from "./conditions.js";
 import { selectDoor } from "./doors.js";
-import { answersTo } from "./comment.js";
+import { answersTo, isFleetRulesRefusal } from "./comment.js";
 import { routeRequest, rulesStep } from "./path-rules.js";
 import { selectRequest } from "./request.js";
 import type { DoorMode } from "./rules.js";
@@ -136,10 +136,17 @@ export function decideGate(input: GateInput): GateDecision {
     // The fallback prints a rules refusal and posts nothing (D-48).
     if (path === "fallback") return stop(rules.error, { failed: "rules", request });
     if (request === null) return stop(`no request to answer; ${rules.error}`, { failed: "rules" });
-    const earlier = answersTo(request.id, snapshot.comments, rules.fleet_app, snapshot.permissions);
+    // D-65: the fleet's own earlier refusal counts from any `[bot]` account,
+    // since an unreadable file may not name `fleet_app`.
+    const earlier = [
+      ...answersTo(request.id, snapshot.comments, rules.fleet_app, snapshot.permissions).map(
+        (a) => a.comment,
+      ),
+      ...snapshot.comments.filter((c) => isFleetRulesRefusal(c, request.id)),
+    ];
     if (earlier.length > 0) {
       return stop(
-        `request ${request.id} is already answered (comment ${earlier[0].comment.id}); ${rules.error}`,
+        `request ${request.id} is already answered (comment ${earlier[0].id}); ${rules.error}`,
         { failed: "rules", request },
       );
     }

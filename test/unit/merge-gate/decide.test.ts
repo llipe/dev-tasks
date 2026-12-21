@@ -60,7 +60,6 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { decide, decideGate } from "#core/merge-gate/decide.js";
 import { selectDoor } from "#core/merge-gate/doors.js";
-import { rulesStep } from "#core/merge-gate/path-rules.js";
 import { parseRules, serializeRules, type MergeGateRules } from "#core/merge-gate/rules.js";
 import {
   CONDITION_ORDER,
@@ -323,10 +322,8 @@ describe("BR-5 sweep: the fallback against the fleet (MU-46, D-55)", () => {
     const late = new Date(Math.max(Date.parse(base.now), ...created) + 1441 * 60_000);
     const fallback = decideGate({ ...fleetInput, path: "fallback", now: late });
     expect(fallback.path).toBe("fallback");
-    if (fleet.failed === "rules" && rulesStep(fleetInput.rules_text, "fallback").kind === "rules") {
-      // `fleet_app: null` refuses on the fleet path only (D-51).
-      expect(fallback.failed).not.toBe("rules");
-    } else if (fleet.failed === "rules") {
+    if (fleet.failed === "rules") {
+      // A rules refusal, `fleet_app: null` included, is printed by the fallback (D-48, D-66).
       expect({ outcome: fallback.outcome, failed: fallback.failed }).toEqual({
         outcome: "nothing",
         failed: "rules",

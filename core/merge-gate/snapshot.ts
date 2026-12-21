@@ -176,8 +176,11 @@ export interface DecideInput {
 
 /** The input of the whole pure sequence of §8.1 (`decideGate`). */
 export interface GateInput {
-  /** The rules file's text on the default branch, or `null` when there is none (§5.1). */
-  rules_text: string | null;
+  /**
+   * The rules file's text on the default branch, `null` when there is none
+   * (§5.1), or why it exists but cannot be read as a file.
+   */
+  rules_text: string | null | { problem: string };
   path: GatePath;
   /** Every comment on the pull request, the requests included, in any order. */
   snapshot: GateSnapshot;

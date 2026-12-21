@@ -3,9 +3,9 @@
  * D-51, D-53, D-58): the rules step, and what the fleet and the fallback may
  * do with the selected request. Pure: `now` is the only clock (D-54).
  *
- * - Rules step: no file is no gate; an invalid file, or `fleet_app: null` on
- *   the fleet path, is a rules refusal (answered on the fleet path, printed
- *   on the fallback).
+ * - Rules step: no file is no gate; an invalid or unreadable file, or
+ *   `fleet_app: null` (D-51, D-66), is a rules refusal (answered on the
+ *   fleet path, printed on the fallback).
  * - Fleet path: a request with any trusted answer, of any marker version, is
  *   nothing to do; otherwise evaluate.
  * - Fallback path: a request with trusted answers is evaluated only when every
@@ -34,9 +34,20 @@ export type RulesStep =
     }
   | { kind: "rules"; rules: MergeGateRules };
 
-/** The rules step (§8.1): the file's text on the default branch, or `null` when absent. */
-export function rulesStep(text: string | null, path: GatePath): RulesStep {
-  if (text === null) return { kind: "no-gate" };
+/**
+ * The rules file as the snapshot layer found it on the default branch: its
+ * text, `null` when it is absent, or the reason it exists but cannot be read
+ * as a file (a directory, a symlink, too large for the contents API).
+ */
+export type RulesSource = string | null | { problem: string };
+
+/** The rules step (§8.1). */
+export function rulesStep(source: RulesSource, path: GatePath): RulesStep {
+  if (source === null) return { kind: "no-gate" };
+  if (typeof source !== "string") {
+    return { kind: "refusal", key: "file", error: `file: ${source.problem}`, fleet_app: null };
+  }
+  const text = source;
   const parsed = parseRules(text);
   if (!parsed.ok) {
     return {
@@ -46,11 +57,16 @@ export function rulesStep(text: string | null, path: GatePath): RulesStep {
       fleet_app: readableFleetApp(text),
     };
   }
-  if (path === "fleet" && parsed.rules.fleet_app === null) {
+  // D-51 on the fleet path; D-66 on the fallback, which without a named fleet
+  // App cannot tell a fleet refusal from silence.
+  if (parsed.rules.fleet_app === null) {
     return {
       kind: "refusal",
       key: "fleet_app",
-      error: "fleet_app: is null, so no fleet answer can be trusted; name the fleet's GitHub App",
+      error:
+        path === "fleet"
+          ? "fleet_app: is null, so no fleet answer can be trusted; name the fleet's GitHub App"
+          : "fleet_app: is null, so a fleet answer cannot be told from fleet silence; name the fleet's GitHub App",
       fleet_app: null,
     };
   }
