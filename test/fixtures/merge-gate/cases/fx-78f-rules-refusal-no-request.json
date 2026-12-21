@@ -1,0 +1,15 @@
+{
+  "name": "FX-78f: fleet path, an invalid rules file and no request: nothing",
+  "covers": [
+    "S-003/AC-10"
+  ],
+  "rules_text": "[]",
+  "snapshot": {
+    "request": null
+  },
+  "expected": {
+    "outcome": "nothing",
+    "door": null,
+    "failed": "rules"
+  }
+}

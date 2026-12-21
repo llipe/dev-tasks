@@ -1,0 +1,21 @@
+{
+  "name": "FX-61: the only request is from a reader: nothing",
+  "covers": [
+    "S-003/AC-1",
+    "PRD AC-7",
+    "D-51"
+  ],
+  "snapshot": {
+    "request": {
+      "user": {
+        "login": "reader"
+      }
+    }
+  },
+  "expected": {
+    "outcome": "nothing",
+    "door": null,
+    "failed": null,
+    "detail": "no request"
+  }
+}

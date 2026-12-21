@@ -1,0 +1,17 @@
+{
+  "name": "FX-78d: fallback path, fleet_app null is no refusal: the fallback evaluates after silence",
+  "covers": [
+    "S-003/AC-10",
+    "D-51"
+  ],
+  "path": "fallback",
+  "rules": {
+    "fleet_app": null
+  },
+  "expected": {
+    "outcome": "merge",
+    "door": "documentation",
+    "failed": null,
+    "path": "fallback"
+  }
+}

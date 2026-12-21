@@ -10,14 +10,18 @@
  * flagged in the decision (PRD FR-27, AC-12). A failed condition is
  * `not-merged` in `on` and `would-not-merge` in `shadow`.
  *
- * The rules-file step, request selection and the fallback's path rules come
- * before this and are S-003's; the merge call that turns `merge` into
- * `merged` is S-004's.
+ * `decideGate` is the whole pure sequence of §8.1: the rules step, request
+ * selection, the path rules and the fallback's timing (`path-rules.ts`),
+ * then `decide`, then the fallback's door rule (D-55). The merge call that
+ * turns `merge` into `merged` is the snapshot layer's (S-004).
  */
 import { evaluateConditions } from "./conditions.js";
 import { selectDoor } from "./doors.js";
+import { answersTo } from "./comment.js";
+import { routeRequest, rulesStep } from "./path-rules.js";
+import { selectRequest } from "./request.js";
 import type { DoorMode } from "./rules.js";
-import type { DecideInput, Decision } from "./snapshot.js";
+import type { DecideInput, Decision, GateDecision, GateInput } from "./snapshot.js";
 
 export function decide(input: DecideInput): Decision {
   const { rules, snapshot } = input;
@@ -94,4 +98,84 @@ function nothing(
     detail,
     sha,
   };
+}
+
+/** The fallback acts through the documentation door only (D-22, D-55, PRD FR-31). */
+export const FALLBACK_NO_DOOR = "no door for the local fallback";
+
+/**
+ * The whole pure sequence of §8.1 for one pull request (D-48): rules, then
+ * the request and the path rules, then the door and its conditions. Reads
+ * nothing but its input; `now` is the only clock.
+ */
+export function decideGate(input: GateInput): GateDecision {
+  const { path, snapshot, now } = input;
+  const sha = snapshot.pull_request.head_sha;
+  const stop = (detail: string, over: Partial<GateDecision> = {}): GateDecision => ({
+    outcome: "nothing",
+    path,
+    door: null,
+    mode: null,
+    forced_shadow: false,
+    failed: null,
+    conditions: [],
+    detail,
+    sha,
+    request: null,
+    fallback_reason: null,
+    minutes_remaining: null,
+    ...over,
+  });
+
+  const rules = rulesStep(input.rules_text, path);
+  if (rules.kind === "no-gate") return stop("no rules file at .dev-tasks/merge-gate.json: no gate");
+
+  const request = selectRequest(snapshot.comments, snapshot.permissions);
+
+  if (rules.kind === "refusal") {
+    // The fallback prints a rules refusal and posts nothing (D-48).
+    if (path === "fallback") return stop(rules.error, { failed: "rules", request });
+    if (request === null) return stop(`no request to answer; ${rules.error}`, { failed: "rules" });
+    const earlier = answersTo(request.id, snapshot.comments, rules.fleet_app, snapshot.permissions);
+    if (earlier.length > 0) {
+      return stop(
+        `request ${request.id} is already answered (comment ${earlier[0].comment.id}); ${rules.error}`,
+        { failed: "rules", request },
+      );
+    }
+    return stop(rules.error, { outcome: "not-merged", door: "none", failed: "rules", request });
+  }
+
+  if (request === null) return stop("no request from an account with write permission");
+
+  const route = routeRequest({
+    path,
+    request,
+    comments: snapshot.comments,
+    permissions: snapshot.permissions,
+    fleet_app: rules.rules.fleet_app,
+    fleet_silence_minutes: rules.rules.fleet_silence_minutes,
+    now,
+  });
+  if (route.action === "nothing") return stop(route.detail, { request });
+  if (route.action === "wait") {
+    return stop(route.detail, {
+      outcome: "wait",
+      request,
+      minutes_remaining: route.minutes_remaining,
+    });
+  }
+
+  const decision = decide({ rules: rules.rules, snapshot: { ...snapshot, request }, now });
+  const reached: GateDecision = {
+    ...decision,
+    path,
+    request,
+    fallback_reason: decision.outcome === "nothing" ? null : route.fallback_reason,
+    minutes_remaining: null,
+  };
+  if (path === "fallback" && decision.door !== "documentation" && decision.outcome !== "nothing") {
+    return stop(FALLBACK_NO_DOOR, { door: decision.door, request });
+  }
+  return reached;
 }

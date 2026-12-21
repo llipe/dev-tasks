@@ -6,6 +6,7 @@
  * is the one named.
  */
 import type { DoorSelection } from "./doors.js";
+import { newestFirst, REQUEST_FORM, requestedSha } from "./request.js";
 import type { MergeGateRules } from "./rules.js";
 import {
   CONDITION_ORDER,
@@ -106,12 +107,6 @@ export function reviewerVerdict(
   return { sha, verdict: "unrecognised" };
 }
 
-/** Newest first: by creation time, then by id for comments created in the same second. */
-function newestFirst(a: IssueComment, b: IssueComment): number {
-  const byTime = Date.parse(b.created_at) - Date.parse(a.created_at);
-  return byTime !== 0 && !Number.isNaN(byTime) ? byTime : b.id - a.id;
-}
-
 function review(
   rules: Readonly<MergeGateRules>,
   snapshot: Snapshot,
@@ -164,27 +159,21 @@ function hold(rules: Readonly<MergeGateRules>, snapshot: Snapshot): ConditionRes
   return pass("hold", `no hold on issue #${n}`);
 }
 
-/** The form a request must take (§5.2). */
-export const REQUEST_FORM = "/merge <sha>";
-const REQUEST = /^\/merge[ \t]+([0-9a-fA-F]{7,64})$/;
-
 /**
  * Condition `request` (§5.2, D-48, D-58): the request comment, as it now
  * stands, is `/merge <sha>` and nothing else, with 7 to 64 hexadecimal
  * characters that are a prefix of the head commit, compared without regard
- * to case. Selecting which comment is the request is S-003's.
+ * to case. Which comment is the request is `selectRequest`'s (§8.2).
  */
 function request(snapshot: Snapshot): ConditionResult {
   const head = snapshot.pull_request.head_sha.toLowerCase();
-  const body = snapshot.request.body.trim();
-  const form = REQUEST.exec(body);
-  if (form === null) {
-    const what = body === "/merge" ? "a bare /merge" : "a malformed request";
+  const named = requestedSha(snapshot.request.body);
+  if (!named.ok) {
+    const what = named.bare ? "a bare /merge" : "a malformed request";
     return fail("request", `${what}; use ${REQUEST_FORM} with the head commit ${short(head)}`);
   }
-  const sha = form[1].toLowerCase();
-  if (!head.startsWith(sha)) {
-    return fail("request", `the request names ${sha}, but the head commit is ${short(head)}`);
+  if (!head.startsWith(named.sha)) {
+    return fail("request", `the request names ${named.sha}, but the head commit is ${short(head)}`);
   }
   return pass("request", `the request names the head commit ${short(head)}`);
 }

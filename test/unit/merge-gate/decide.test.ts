@@ -7,8 +7,30 @@
  * is a delta on `_base.json`: objects merge, arrays and values replace.
  *
  * `merge` is the decision layer's instruction to merge; the snapshot layer
- * (S-004) reports it as `merged`. FX-61 to FX-79 (request selection, path
- * rules, timing, rules refusal, protection) belong to S-003 and S-004.
+ * (S-004) reports it as `merged`.
+ *
+ * S-003 (#374) runs every case through `decideGate`, the whole pure sequence of
+ * §8.1: the rules step, request selection, the path rules and fallback timing,
+ * then `decide`. A case may set `path` (default `fleet`), `now` (default the
+ * base's), and `rules_text` (the raw file, or `null` for no file; default the
+ * serialised `rules`). The base's `request` is appended to `comments`; a case
+ * that sets `request: null` lists its requests in `comments`. The base's
+ * `permissions` stand for the collaborator permission endpoint (D-51).
+ *
+ * Acceptance criteria of S-003 to fixture cases (the rest are in `request.test.ts`,
+ * `comment.test.ts` and `path-rules.test.ts`):
+ * - AC-1 (newest request by form and writer): FX-61, FX-62, FX-62b, FX-62c, FX-63, FX-63b, FX-80, FX-80b, FX-80c
+ * - AC-2 (well formed, any case; stale, bare, malformed fail request under the door's mode):
+ *   FX-59, FX-60, FX-60b-g, FX-80, FX-82, FX-86, FX-87
+ * - AC-4 (trust by path; github-actions[bot] never): FX-62c, FX-74, FX-74b, FX-74c
+ * - AC-5 (a version other than v1 answers, outcome unknown): FX-64b, FX-84
+ * - AC-6 (fleet path: answered is nothing): FX-64, FX-64b, FX-64c, FX-80c
+ * - AC-7 (fallback timing): FX-65, FX-65b, FX-65c, FX-66, FX-75, FX-76, FX-82
+ * - AC-8 (fallback after a fleet answer): FX-67, FX-68, FX-69a-c, FX-70, FX-73, FX-83, FX-85
+ * - AC-9 (fallback: standard door and no door give nothing): FX-71, FX-72; "BR-5 sweep" below
+ * - AC-10 (rules refusal on the fleet path only; fleet_app null): FX-78, FX-78b-g, FX-79
+ * - AC-12 (owner notes are not requests): FX-81, FX-81b, FX-81c
+ * - AC-13 (hardening D-60, D-62): FX-14b, FX-14d-f, FX-48, FX-48c-g
  *
  * Acceptance criteria of S-002 to fixture cases:
  * - AC-1 (documentation door; runbook, ADR, CLAUDE.md, rules file give no door, first named):
@@ -36,13 +58,17 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { decide } from "#core/merge-gate/decide.js";
+import { decide, decideGate } from "#core/merge-gate/decide.js";
 import { selectDoor } from "#core/merge-gate/doors.js";
+import { rulesStep } from "#core/merge-gate/path-rules.js";
 import { parseRules, serializeRules, type MergeGateRules } from "#core/merge-gate/rules.js";
 import {
   CONDITION_ORDER,
   type DecideInput,
-  type Decision,
+  type GateDecision,
+  type GateInput,
+  type GatePath,
+  type IssueComment,
   type Snapshot,
 } from "#core/merge-gate/snapshot.js";
 
@@ -50,11 +76,14 @@ const CASES_DIR = join(import.meta.dirname, "../../fixtures/merge-gate/cases");
 const CORE_DIR = join(import.meta.dirname, "../../../core/merge-gate");
 
 interface Expected {
-  outcome: Decision["outcome"];
-  door: Decision["door"];
-  failed: Decision["failed"];
+  outcome: GateDecision["outcome"];
+  door: GateDecision["door"];
+  failed: GateDecision["failed"];
   forced_shadow?: boolean;
-  mode?: Decision["mode"];
+  mode?: GateDecision["mode"];
+  path?: GatePath;
+  fallback_reason?: string | null;
+  minutes_remaining?: number | null;
   /** A substring of the failed condition's detail (or of the decision's, when nothing failed). */
   detail?: string;
   /** Every condition's pass or fail, when the case pins them all. */
@@ -67,6 +96,9 @@ interface Case {
   covers: string[];
   rules?: unknown;
   snapshot?: unknown;
+  path?: GatePath;
+  now?: string;
+  rules_text?: string | null;
   expected: Expected;
 }
 
@@ -90,6 +122,31 @@ const cases: Case[] = readdirSync(CASES_DIR)
   .filter((f) => f.endsWith(".json") && f !== "_base.json")
   .sort()
   .map((file) => ({ file, ...(readJson(file) as Omit<Case, "file">) }));
+
+/** The whole sequence's input: the raw rules text, the path, the comments with the request. */
+function gateInputFor(c: Case): GateInput {
+  const merged = merge(base.snapshot, c.snapshot ?? {}) as Snapshot & {
+    request: IssueComment | null;
+  };
+  const { request, ...rest } = merged;
+  const rulesText =
+    c.rules_text !== undefined
+      ? c.rules_text
+      : serializeRules(merge(base.rules, c.rules ?? {}) as MergeGateRules);
+  return {
+    rules_text: rulesText,
+    path: c.path ?? "fleet",
+    snapshot: { ...rest, comments: request === null ? rest.comments : [...rest.comments, request] },
+    now: new Date(c.now ?? base.now),
+  };
+}
+
+/** A case written for `decide` alone (S-002): it carries none of S-003's inputs. */
+const isDecideCase = (c: Case) =>
+  c.covers.some((x) => x.startsWith("S-002/")) &&
+  c.path === undefined &&
+  c.now === undefined &&
+  c.rules_text === undefined;
 
 function inputFor(c: Pick<Case, "rules" | "snapshot">): DecideInput {
   const parsed = parseRules(serializeRules(merge(base.rules, c.rules ?? {}) as MergeGateRules));
@@ -118,14 +175,31 @@ describe("decision fixture set (MU-47)", () => {
     for (let ac = 1; ac <= 12; ac++) expect(covered, `S-002/AC-${ac}`).toContain(`S-002/AC-${ac}`);
   });
 
+  it("covers the S-003 acceptance criteria decided over a whole pull request", () => {
+    const covered = new Set(cases.flatMap((c) => c.covers));
+    for (const ac of [1, 2, 4, 5, 6, 7, 8, 9, 10, 12, 13]) {
+      expect(covered, `S-003/AC-${ac}`).toContain(`S-003/AC-${ac}`);
+    }
+  });
+
+  it("every S-003 field a case sets has a known value", () => {
+    for (const c of cases) {
+      if (c.path !== undefined) expect(["fleet", "fallback"], c.file).toContain(c.path);
+      if (c.now !== undefined) expect(Number.isNaN(Date.parse(c.now)), c.file).toBe(false);
+    }
+  });
+
   it("the base case merges through the documentation door", () => {
     expect(decide(inputFor({})).outcome).toBe("merge");
+    expect(
+      decideGate(gateInputFor({ file: "", name: "", covers: [], expected: base as never })).outcome,
+    ).toBe("merge");
   });
 });
 
-describe("decide over the fixture cases (S-002)", () => {
+describe("decideGate over the fixture cases (S-002, S-003)", () => {
   it.each(cases.map((c) => [c.name, c] as const))("%s", (_name, c) => {
-    const d = decide(inputFor(c));
+    const d = decideGate(gateInputFor(c));
     const e = c.expected;
     expect({ outcome: d.outcome, door: d.door, failed: d.failed }).toEqual({
       outcome: e.outcome,
@@ -133,7 +207,18 @@ describe("decide over the fixture cases (S-002)", () => {
       failed: e.failed,
     });
     expect(d.forced_shadow).toBe(e.forced_shadow ?? false);
+    expect(d.path).toBe(c.path ?? "fleet");
     if (e.mode !== undefined) expect(d.mode).toBe(e.mode);
+    if (e.fallback_reason !== undefined) expect(d.fallback_reason).toBe(e.fallback_reason);
+    if (e.minutes_remaining !== undefined) expect(d.minutes_remaining).toBe(e.minutes_remaining);
+    if (
+      d.path === "fleet" ||
+      !["merge", "not-merged", "would-merge", "would-not-merge"].includes(d.outcome)
+    ) {
+      expect(d.fallback_reason).toBeNull();
+    } else {
+      expect(d.fallback_reason).toMatch(/^fleet (silent \d+ minutes|error)$/);
+    }
     if (e.detail !== undefined) {
       const failed = d.conditions.find((r) => r.name === d.failed);
       expect(failed?.detail ?? d.detail).toContain(e.detail);
@@ -143,20 +228,38 @@ describe("decide over the fixture cases (S-002)", () => {
     }
   });
 
+  // `decide` alone agrees with the whole sequence on every S-002 case.
+  it.each(cases.filter(isDecideCase).map((c) => [c.name, c] as const))(
+    "%s: decide alone gives the same decision",
+    (_name, c) => {
+      const d = decide(inputFor(c));
+      const g = decideGate(gateInputFor(c));
+      expect({
+        outcome: g.outcome,
+        door: g.door,
+        mode: g.mode,
+        forced_shadow: g.forced_shadow,
+        failed: g.failed,
+        conditions: g.conditions,
+        detail: g.detail,
+        sha: g.sha,
+      }).toEqual(d);
+    },
+  );
+
   // MU-44 and S-002 AC-12, for every case.
   it.each(cases.map((c) => [c.name, c] as const))(
     "%s: lists every condition in order and names the first failure",
     (_name, c) => {
-      const d = decide(inputFor(c));
-      if (d.outcome === "nothing") {
+      const d = decideGate(gateInputFor(c));
+      if (d.outcome === "nothing" || d.outcome === "wait" || d.failed === "rules") {
         expect(d.conditions).toEqual([]);
-        expect(d.failed).toBeNull();
         return;
       }
       expect(d.conditions.map((r) => r.name)).toEqual([...CONDITION_ORDER]);
       expect(d.failed).toBe(d.conditions.find((r) => !r.pass)?.name ?? null);
       for (const r of d.conditions) expect(r.detail.length, r.name).toBeGreaterThan(0);
-      expect(d.sha).toBe(inputFor(c).snapshot.pull_request.head_sha);
+      expect(d.sha).toBe(gateInputFor(c).snapshot.pull_request.head_sha);
       const shadow = d.mode === "shadow";
       if (d.door !== "none") {
         expect(d.outcome).toBe(
@@ -206,11 +309,56 @@ describe("door selection limits (D-47, S-002 AC-3)", () => {
   });
 });
 
+// MU-46, PRD AC-17 under D-55 (and D-48 for a rules refusal): every fleet case run again
+// as the fallback, past the threshold. Documentation-door and pre-door cases give the same
+// outcome and condition; standard-door and no-door cases give nothing and no comment; an
+// invalid rules file is printed by the fallback, not posted.
+describe("BR-5 sweep: the fallback against the fleet (MU-46, D-55)", () => {
+  const fleetCases = cases.filter((c) => c.path === undefined);
+
+  it.each(fleetCases.map((c) => [c.name, c] as const))("%s", (_name, c) => {
+    const fleetInput = gateInputFor(c);
+    const fleet = decideGate(fleetInput);
+    const created = fleetInput.snapshot.comments.map((x) => Date.parse(x.created_at));
+    const late = new Date(Math.max(Date.parse(base.now), ...created) + 1441 * 60_000);
+    const fallback = decideGate({ ...fleetInput, path: "fallback", now: late });
+    expect(fallback.path).toBe("fallback");
+    if (fleet.failed === "rules" && rulesStep(fleetInput.rules_text, "fallback").kind === "rules") {
+      // `fleet_app: null` refuses on the fleet path only (D-51).
+      expect(fallback.failed).not.toBe("rules");
+    } else if (fleet.failed === "rules") {
+      expect({ outcome: fallback.outcome, failed: fallback.failed }).toEqual({
+        outcome: "nothing",
+        failed: "rules",
+      });
+    } else if (fleet.door === "standard" || fleet.door === "none") {
+      expect(fallback.outcome).toBe("nothing");
+      if (fleet.outcome !== "nothing")
+        expect(fallback.detail).toBe("no door for the local fallback");
+    } else {
+      expect({ outcome: fallback.outcome, failed: fallback.failed, door: fallback.door }).toEqual({
+        outcome: fleet.outcome,
+        failed: fleet.failed,
+        door: fleet.door,
+      });
+    }
+    expect(fallback.outcome).not.toBe("wait");
+  });
+});
+
 describe("purity (MU-45, S-002 business rule)", () => {
   afterEach(() => vi.useRealTimers());
 
   it("the decision layer imports no I/O module and reads no clock", () => {
-    for (const file of ["doors.ts", "conditions.ts", "decide.ts", "snapshot.ts"]) {
+    for (const file of [
+      "doors.ts",
+      "conditions.ts",
+      "decide.ts",
+      "snapshot.ts",
+      "request.ts",
+      "comment.ts",
+      "path-rules.ts",
+    ]) {
       const text = readFileSync(join(CORE_DIR, file), "utf8");
       expect(text, file).not.toMatch(/from "node:(child_process|fs|fs\/promises|net|http|https)"/);
       expect(text, file).not.toMatch(/Date\.now\(|new Date\(\s*\)/);
@@ -224,6 +372,21 @@ describe("purity (MU-45, S-002 business rule)", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2099-01-01T00:00:00Z"));
     expect(decide(inputFor(c))).toEqual(first);
+  });
+
+  it("decideGate gives the same answer whatever the system clock says (MU-43)", () => {
+    const c = cases.find((x) => x.name.startsWith("FX-65:"))!;
+    const first = decideGate(gateInputFor(c));
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2099-01-01T00:00:00Z"));
+    expect(decideGate(gateInputFor(c))).toEqual(first);
+  });
+
+  it("decideGate does not modify its input", () => {
+    const input = gateInputFor(cases.find((x) => x.name.startsWith("FX-80:"))!);
+    const copy = structuredClone(input);
+    decideGate(input);
+    expect(input).toEqual(copy);
   });
 
   it("decide does not modify its input", () => {

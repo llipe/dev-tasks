@@ -1,0 +1,25 @@
+{
+  "name": "FX-78e: fleet path, an invalid rules file already answered for the request: nothing",
+  "covers": [
+    "S-003/AC-10",
+    "D-48"
+  ],
+  "rules_text": "{\n  \"version\": 1,\n  \"doors\": {\n    \"documentation\": {\n      \"mode\": \"on\",\n      \"include\": [\n        \"docs/**\",\n        \"workstream/**\",\n        \"CHANGELOG.md\",\n        \"**/CHANGELOG.md\"\n      ]\n    },\n    \"standard\": {\n      \"mode\": \"shadow\"\n    }\n  },\n  \"always_outside\": [\n    \"docs/runbooks/**\",\n    \"docs/adr/**\",\n    \"docs/tech.md\",\n    \"docs/product.md\",\n    \"DESIGN.md\",\n    \"TESTING.md\",\n    \"infra/**\",\n    \"**/migrations/**\"\n  ],\n  \"fleet_silence_minutes\": 3,\n  \"merge_hold_issue\": 7,\n  \"fleet_app\": \"dev-tasks-fleet\",\n  \"reviewer_app\": \"code-review-agent\"\n}\n",
+  "snapshot": {
+    "comments": [
+      {
+        "id": 9100,
+        "user": {
+          "login": "dev-tasks-fleet[bot]"
+        },
+        "body": "<!-- merge-gate:v1 request=9001 door=none sha=4f9c2e7a1b3d5f6081a2c4e6f8b0d1e3a5c7e9f1 outcome=not-merged path=fleet -->\n**Merge gate: ...**",
+        "created_at": "2026-12-20T11:31:00Z"
+      }
+    ]
+  },
+  "expected": {
+    "outcome": "nothing",
+    "door": null,
+    "failed": "rules"
+  }
+}

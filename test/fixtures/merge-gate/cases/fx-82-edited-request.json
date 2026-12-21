@@ -1,0 +1,23 @@
+{
+  "name": "FX-82: fallback, a request edited after posting is read as it stands and timed from creation",
+  "covers": [
+    "S-003/AC-2",
+    "S-003/AC-7",
+    "D-58"
+  ],
+  "path": "fallback",
+  "now": "2026-12-20T12:01:00Z",
+  "snapshot": {
+    "request": {
+      "body": "/merge 0d1e3a5",
+      "updated_at": "2026-12-20T12:00:30Z"
+    }
+  },
+  "expected": {
+    "outcome": "not-merged",
+    "door": "documentation",
+    "failed": "request",
+    "path": "fallback",
+    "fallback_reason": "fleet silent 31 minutes"
+  }
+}

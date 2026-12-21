@@ -1,0 +1,41 @@
+{
+  "name": "FX-80c: the older request is answered, the newer one is not: the newer is evaluated",
+  "covers": [
+    "S-003/AC-1",
+    "S-003/AC-6"
+  ],
+  "snapshot": {
+    "request": null,
+    "comments": [
+      {
+        "id": 9001,
+        "user": {
+          "login": "coordinator"
+        },
+        "body": "/merge 4f9c2e7",
+        "created_at": "2026-12-20T11:00:00Z"
+      },
+      {
+        "id": 9100,
+        "user": {
+          "login": "dev-tasks-fleet[bot]"
+        },
+        "body": "<!-- merge-gate:v1 request=9001 door=documentation sha=4f9c2e7a1b3d5f6081a2c4e6f8b0d1e3a5c7e9f1 outcome=merged path=fleet -->\n**Merge gate: ...**",
+        "created_at": "2026-12-20T11:01:00Z"
+      },
+      {
+        "id": 9002,
+        "user": {
+          "login": "coordinator"
+        },
+        "body": "/merge 0d1e3a5",
+        "created_at": "2026-12-20T11:30:00Z"
+      }
+    ]
+  },
+  "expected": {
+    "outcome": "not-merged",
+    "door": "documentation",
+    "failed": "request"
+  }
+}

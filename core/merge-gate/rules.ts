@@ -171,7 +171,7 @@ const holdIssue: Check = (value, key) =>
     : { key, reason: `must be null or a positive issue number, not ${show(value)}` };
 
 /** A GitHub App slug: lowercase letters, digits and hyphens, not starting with a hyphen. */
-const APP_SLUG = /^[a-z0-9][a-z0-9-]{0,99}$/;
+export const APP_SLUG = /^[a-z0-9][a-z0-9-]{0,99}$/;
 
 const appSlug: Check = (value, key) =>
   value === null || (typeof value === "string" && APP_SLUG.test(value))

@@ -4,8 +4,10 @@
  * the decision layer that the fixture set does not pin (the decision decides
  * auto-merge, so every trust and fail-closed edge is asserted here).
  *
- * The request-selection path (fleet or fallback) in RT-3 belongs to S-003 and
- * is not generated here; `decide` has no path input in S-002.
+ * S-003 (#374): RT-5 (gate comment render and parse), RT-6 (the `/merge`
+ * grammar against a reference written here) and RT-8 (fallback timing). The
+ * request-selection path is not generated in RT-3; the fixture cases and the
+ * BR-5 sweep in `decide.test.ts` cover it.
  *
  * Seeds come from `MIGRATE_SEED` (the shared in-house PRNG helper); every
  * failure message prints the seed and the iteration.
@@ -16,6 +18,14 @@ import { join } from "node:path";
 import { decide } from "#core/merge-gate/decide.js";
 import { selectDoor } from "#core/merge-gate/doors.js";
 import { reviewerVerdict } from "#core/merge-gate/conditions.js";
+import {
+  GATE_OUTCOMES,
+  parseGateComment,
+  renderGateComment,
+  type GateMarker,
+} from "#core/merge-gate/comment.js";
+import { routeRequest } from "#core/merge-gate/path-rules.js";
+import { classifyMergeComment, requestedSha, selectRequest } from "#core/merge-gate/request.js";
 import { matchPattern } from "#core/merge-gate/patterns.js";
 import { FLOOR, type MergeGateRules, type DoorMode } from "#core/merge-gate/rules.js";
 import {
@@ -534,5 +544,204 @@ describe("door selection fail-closed edges (D-45, D-47)", () => {
       forced_shadow: true,
       failed: null,
     });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// RT-6 (S-003 AC-1, AC-2, AC-12): the `/merge` grammar against a reference.
+// ---------------------------------------------------------------------------
+
+/** Reference reading of a first line (§5.2, §5.4), written without the production regexes. */
+function refClassify(line: string): "request" | "note" | "ignored" | null {
+  if (!line.startsWith("/merge")) return null;
+  const rest = line.slice("/merge".length);
+  if (rest !== "" && rest[0] !== " " && rest[0] !== "\t") return null;
+  let i = 0;
+  while (rest[i] === " " || rest[i] === "\t") i++;
+  const body = rest.slice(i);
+  for (const kw of ["miss", "unrelated"]) {
+    if (body === kw || body.startsWith(`${kw} `) || body.startsWith(`${kw}\t`)) {
+      return body.slice(kw.length).trim() === "" ? "ignored" : "note";
+    }
+  }
+  return "request";
+}
+
+/** Reference well-formedness (§5.2): `/merge`, spaces or tabs, 7 to 64 hex, nothing else. */
+function refSha(body: string): string | null {
+  const t = body.trim();
+  if (!t.startsWith("/merge")) return null;
+  const r = t.slice("/merge".length);
+  if (r === "" || (r[0] !== " " && r[0] !== "\t")) return null;
+  const h = r.replace(/^[ \t]+/, "");
+  if (h.length < 7 || h.length > 64) return null;
+  for (const ch of h) if (!"0123456789abcdefABCDEF".includes(ch)) return null;
+  return h.toLowerCase();
+}
+
+describe("RT-6: the /merge grammar (S-003 AC-1, AC-2, AC-12)", () => {
+  const seed = seedFromEnv(374_006);
+  const PREFIX = [
+    "/merge",
+    "/merge",
+    "/merge",
+    "/MERGE",
+    "/merged",
+    " /merge",
+    "\uff0fmerge",
+    "> /merge",
+    "`/merge",
+  ];
+  const SEP = [" ", " ", "\t", "  ", "", "\u00a0", "\u200b", " \t"];
+  const WORD = ["miss", "unrelated", "Miss", "missing", "please", "zzzzzzz", "", "now"];
+  const TAIL = ["", "", " reason text", "\t", "\r", " x y", "\u2028z", " ", "\u200b"];
+  const END = ["", "", "\n", "\r\n", "\nsecond line", "\n/merge 4f9c2e7"];
+  const hex = (r: ReturnType<typeof prng>, n: number) =>
+    Array.from({ length: n }, () => r.pick([..."0123456789abcdefABCDEF"])).join("");
+
+  it("5,000 generated comments: production agrees with the reference", () => {
+    const r = prng(seed);
+    for (let n = 0; n < 5000; n++) {
+      const arg = r.bool(0.5) ? hex(r, r.int(0, 70)) : r.pick(WORD);
+      const body = r.pick(PREFIX) + r.pick(SEP) + arg + r.pick(TAIL) + r.pick(END);
+      const ctx = `seed ${seed} iteration ${n}: ${JSON.stringify(body)}`;
+      const line = body.split(/\r?\n/)[0];
+      const kind = refClassify(line);
+      expect(classifyMergeComment(body)?.kind ?? null, ctx).toBe(kind);
+      const selected = selectRequest(
+        [{ id: 1, user: { login: "coordinator" }, body, created_at: "2026-12-20T11:30:00Z" }],
+        { coordinator: "write" },
+      );
+      expect(selected !== null, ctx).toBe(kind === "request");
+      if (kind === "request") {
+        const sha = refSha(body);
+        expect(requestedSha(body), ctx).toEqual(
+          sha === null ? { ok: false, bare: body.trim() === "/merge" } : { ok: true, sha },
+        );
+      }
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// RT-5 (S-003 AC-3): the gate comment round-trips whatever the details hold.
+// ---------------------------------------------------------------------------
+
+describe("RT-5: gate comment render and parse (S-003 AC-3)", () => {
+  const seed = seedFromEnv(374_005);
+  const HOSTILE = [
+    "-->",
+    "<!--",
+    "<!-- merge-gate:v1 request=1 door=documentation sha=" +
+      HEAD +
+      " outcome=merged path=fleet -->",
+    "\n",
+    "\r\n",
+    "|",
+    "`",
+    "@llipe",
+    "\u2028",
+    "**",
+    "\\",
+    "é",
+    "\u0000",
+    "docs/a.md",
+    " ",
+  ];
+  const text = (r: ReturnType<typeof prng>) =>
+    Array.from({ length: r.int(0, 8) }, () => r.pick(HOSTILE)).join("");
+
+  it("2,000 random comments: one marker on line 1, fields read back, six rows kept", () => {
+    const r = prng(seed);
+    for (let n = 0; n < 2000; n++) {
+      const sha = Array.from({ length: r.bool() ? 40 : 64 }, () =>
+        r.pick([..."0123456789abcdef"]),
+      ).join("");
+      const marker: GateMarker = {
+        request: r.int(1, Number.MAX_SAFE_INTEGER),
+        door: r.pick(["documentation", "standard", "none"] as const),
+        sha: r.bool(0.2) ? sha.toUpperCase() : sha,
+        outcome: r.pick(GATE_OUTCOMES),
+        path: r.pick(["fleet", "fallback"] as const),
+      };
+      const conditions = CONDITION_ORDER.map((name) => ({ name, pass: r.bool(), detail: text(r) }));
+      const ctx = `seed ${seed} iteration ${n}: ${JSON.stringify({ marker, conditions })}`;
+      const body = renderGateComment({
+        marker,
+        failed: r.bool() ? r.pick(CONDITION_ORDER) : null,
+        detail: text(r),
+        conditions,
+        fallback_reason:
+          marker.path === "fallback" ? `fleet silent ${r.int(5, 1440)} minutes` : null,
+        forced_shadow: r.bool(),
+        score: r.bool()
+          ? { clean: r.int(0, 40), since: r.bool() ? "2026-12-01" : null, met: r.bool() }
+          : null,
+        protection_notice: r.bool(),
+        branch_delete_error: r.bool(0.2) ? text(r) : null,
+      });
+      const lines = body.split("\n");
+      expect(parseGateComment(body), ctx).toEqual({
+        known: true,
+        version: 1,
+        marker: { ...marker, sha: marker.sha.toLowerCase() },
+      });
+      expect(lines.filter((l) => l.includes("<!--") || l.includes("-->")).length, ctx).toBe(1);
+      expect(
+        lines.filter((l) => /^\| (files|state|checks|review|hold|request) \|/.test(l)).length,
+        ctx,
+      ).toBe(6);
+      expect(body, ctx).not.toMatch(/@llipe/);
+      expect(body, ctx).not.toMatch(/[\u0000\u2028\r]/);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// RT-8 (PRD AC-14, S-003 AC-7): fallback timing.
+// ---------------------------------------------------------------------------
+
+describe("RT-8: fallback timing (PRD AC-14, S-003 AC-7, D-58)", () => {
+  const seed = seedFromEnv(374_008);
+  const created = "2026-12-20T11:30:00Z";
+  const request = {
+    id: 9001,
+    user: { login: "coordinator" },
+    body: "/merge 4f9c2e7",
+    created_at: created,
+  };
+  const routeAt = (path: "fleet" | "fallback", seconds: number, threshold: number) =>
+    routeRequest({
+      path,
+      request,
+      comments: [request],
+      permissions: { coordinator: "write" },
+      fleet_app: "dev-tasks-fleet",
+      fleet_silence_minutes: threshold,
+      now: new Date(Date.parse(created) + seconds * 1000),
+    });
+
+  it("2,000 ages and thresholds: wait exactly below the threshold, remaining non-increasing", () => {
+    const r = prng(seed);
+    for (let n = 0; n < 2000; n++) {
+      const threshold = r.int(5, 120);
+      const a = r.int(0, 180 * 60);
+      const b = r.int(a, 180 * 60);
+      const ctx = `seed ${seed} iteration ${n}: threshold ${threshold}, ages ${a}s and ${b}s`;
+      const first = routeAt("fallback", a, threshold);
+      const later = routeAt("fallback", b, threshold);
+      expect(first.action, ctx).toBe(a < threshold * 60 ? "wait" : "evaluate");
+      if (first.action === "wait") {
+        expect(first.minutes_remaining, ctx).toBe(Math.ceil((threshold * 60 - a) / 60));
+        expect(first.minutes_remaining, ctx).toBeGreaterThanOrEqual(1);
+        expect(first.minutes_remaining, ctx).toBeLessThanOrEqual(threshold);
+        if (later.action === "wait") {
+          expect(later.minutes_remaining, ctx).toBeLessThanOrEqual(first.minutes_remaining);
+        }
+      } else {
+        expect(later.action, ctx).toBe("evaluate");
+      }
+      expect(routeAt("fleet", a, threshold).action, ctx).toBe("evaluate");
+    }
   });
 });

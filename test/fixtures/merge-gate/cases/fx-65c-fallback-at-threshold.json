@@ -1,0 +1,15 @@
+{
+  "name": "FX-65c: fallback, request exactly 30 minutes old: evaluates",
+  "covers": [
+    "S-003/AC-7",
+    "D-58"
+  ],
+  "path": "fallback",
+  "expected": {
+    "outcome": "merge",
+    "door": "documentation",
+    "failed": null,
+    "path": "fallback",
+    "fallback_reason": "fleet silent 30 minutes"
+  }
+}

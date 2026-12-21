@@ -54,10 +54,22 @@ export interface CommitStatus {
 export interface IssueComment {
   id: number;
   user: { login: string };
+  /** As the comment now stands: an edited request is read as edited (D-58). */
   body: string;
-  /** ISO-8601 UTC. */
+  /** ISO-8601 UTC. The fallback's timing uses this, never `updated_at` (§5.2). */
   created_at: string;
+  updated_at?: string;
 }
+
+/**
+ * The `permission` answered by `GET /collaborators/{user}/permission`, per
+ * login (D-51). A login missing from the map has no write permission. The
+ * snapshot layer reads it for the logins `loginsToCheck` names.
+ */
+export type Permissions = Readonly<Record<string, string>>;
+
+/** Which rules apply, from the credential the command holds (D-36). */
+export type GatePath = "fleet" | "fallback";
 
 /**
  * The merge-hold issue as read (§5.5): its state and label names, or
@@ -79,9 +91,14 @@ export interface Snapshot {
   /** Every issue comment on the pull request, any order. */
   comments: IssueComment[];
   hold: HoldIssue;
-  /** The request comment, already selected by form and author (§8.2, S-003). */
+  /** Write permission of the authors of `/merge` and gate comments (D-51). */
+  permissions: Permissions;
+  /** The request comment, selected by form and author (§8.2, `selectRequest`). */
   request: IssueComment;
 }
+
+/** What the snapshot layer reads before a request is selected: every field but `request`. */
+export type GateSnapshot = Omit<Snapshot, "request">;
 
 export type DoorName = "documentation" | "standard";
 
@@ -155,4 +172,44 @@ export interface DecideInput {
   snapshot: Snapshot;
   /** The only clock the decision layer reads (S-003 uses it for timing). */
   now: Date;
+}
+
+/** The input of the whole pure sequence of §8.1 (`decideGate`). */
+export interface GateInput {
+  /** The rules file's text on the default branch, or `null` when there is none (§5.1). */
+  rules_text: string | null;
+  path: GatePath;
+  /** Every comment on the pull request, the requests included, in any order. */
+  snapshot: GateSnapshot;
+  /** The only clock read (D-54). */
+  now: Date;
+}
+
+/**
+ * What the whole sequence answers (§8.1, §6). It extends `Decision` with the
+ * steps before the door: `wait` (the fallback before fleet silence), and
+ * `nothing` for no gate, no request, an answered request, or the fallback
+ * with no door. `failed` is `rules` for a rules refusal, which on the fleet
+ * path is `not-merged` with door `none` and on the fallback is `nothing`
+ * (D-48). Only `no-door`, `merge`, `not-merged`, `would-merge` and
+ * `would-not-merge` post a comment.
+ */
+export interface GateDecision {
+  outcome: DecisionOutcome | "wait";
+  path: GatePath;
+  /** `null` when the sequence stopped before door selection. */
+  door: DoorName | "none" | null;
+  mode: DoorMode | null;
+  forced_shadow: boolean;
+  failed: ConditionName | null;
+  conditions: ConditionResult[];
+  detail: string;
+  /** The head commit. */
+  sha: string;
+  /** The selected request, or `null`. */
+  request: IssueComment | null;
+  /** Why the fallback acted (`fleet silent <n> minutes`, `fleet error`); `null` on the fleet path. */
+  fallback_reason: string | null;
+  /** For `wait`: the minutes until the fallback may act, rounded up (D-58). */
+  minutes_remaining: number | null;
 }

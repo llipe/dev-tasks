@@ -1,0 +1,24 @@
+{
+  "name": "FX-81: an owner note newer than the request is not a request",
+  "covers": [
+    "S-003/AC-12",
+    "D-41"
+  ],
+  "snapshot": {
+    "comments": [
+      {
+        "id": 9050,
+        "user": {
+          "login": "owner"
+        },
+        "body": "/merge miss flaky docs",
+        "created_at": "2026-12-20T11:50:00Z"
+      }
+    ]
+  },
+  "expected": {
+    "outcome": "merge",
+    "door": "documentation",
+    "failed": null
+  }
+}

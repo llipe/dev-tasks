@@ -1,0 +1,26 @@
+{
+  "name": "FX-87: fallback, documentation shadow, a stale request: would-not-merge: request",
+  "covers": [
+    "S-003/AC-2",
+    "D-48"
+  ],
+  "path": "fallback",
+  "rules": {
+    "doors": {
+      "documentation": {
+        "mode": "shadow"
+      }
+    }
+  },
+  "snapshot": {
+    "request": {
+      "body": "/merge 0d1e3a5"
+    }
+  },
+  "expected": {
+    "outcome": "would-not-merge",
+    "door": "documentation",
+    "failed": "request",
+    "path": "fallback"
+  }
+}

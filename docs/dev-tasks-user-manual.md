@@ -380,7 +380,7 @@ dev-tasks merge-gate init
 - It never overwrites: when the file exists it changes nothing and says so, and an existing file that does not validate has its first error named on stderr.
 - It makes no GitHub call and takes no flag; an unknown verb, any other flag, or a stray argument exits `2` before any work; `--help`, `-h` and `--version` exit `0`, as for every command.
 - The file is serialised with two-space indentation and a final newline. Every key is required; the parser names the first error in key order (`version`, `doors`, `always_outside`, `fleet_silence_minutes`, `merge_hold_issue`, `fleet_app`, `reviewer_app`, then unknown keys) and never falls back to defaults.
-- Patterns are repository-relative: `*` matches within one path segment, `**` matches zero or more whole segments, everything else is literal. A built-in floor keeps any `CLAUDE.md` or `AGENTS.md`, and anything under `.claude`, `.github`, `.kiro` or `.dev-tasks`, outside every door at any depth and in any case, whatever the file says.
+- Patterns are repository-relative: `*` matches within one path segment, `**` matches zero or more whole segments, everything else is literal. A pattern is invalid when it is empty, starts or ends with `/`, contains a backslash, or has an empty (`docs//x`), `.` or `..` segment. A built-in floor keeps any `CLAUDE.md` or `AGENTS.md`, and anything under `.claude`, `.github`, `.kiro` or `.dev-tasks`, outside every door at any depth and in any case, whatever the file says.
 - The file is consumer-owned (`consumer_owned_paths`): `dev-tasks update` never changes it.
 
 ---

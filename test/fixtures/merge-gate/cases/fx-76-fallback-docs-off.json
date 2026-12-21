@@ -1,0 +1,21 @@
+{
+  "name": "FX-76: fallback, documentation off, request 31 minutes old: nothing",
+  "covers": [
+    "S-003/AC-7",
+    "PRD FR-5"
+  ],
+  "path": "fallback",
+  "now": "2026-12-20T12:01:00Z",
+  "rules": {
+    "doors": {
+      "documentation": {
+        "mode": "off"
+      }
+    }
+  },
+  "expected": {
+    "outcome": "nothing",
+    "door": "documentation",
+    "failed": null
+  }
+}
