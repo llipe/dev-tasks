@@ -18,7 +18,7 @@
 | 0        | audit    | —       | ✅ Done    | e92d842 | audit PASS |
 | 1        | S-001    | #372    | ✅ Done    | c8f1593..6381185 | gates PASS; coverage_gate PASS; verifier High/Minor (5) |
 | 2        | S-002    | #373    | ✅ Done    | 4334768..51d49d5 | gates PASS; coverage_gate PASS; verifier High/Major (7) |
-| 3        | S-003    | #374    | ⏳ Pending | —       | —     |
+| 3        | S-003    | #374    | ✅ Done    | 484c556..b632dc6 | gates PASS; coverage_gate PASS; verifier High/Major (9) |
 | 4        | S-004    | #375    | ⏳ Pending | —       | —     |
 | 5        | S-005    | #376    | ⏳ Pending | —       | —     |
 | 6        | S-006    | #377    | ⏳ Pending | —       | —     |
@@ -28,8 +28,8 @@
 
 ## Current Position
 
-- Next story: S-003 (held for @llipe's decisions on six open findings)
-- Integration branch HEAD: 51d49d5
+- Next story: S-004 (held for @llipe's decisions on the S-003 findings)
+- Integration branch HEAD: b632dc6
 
 ## Decisions Log
 
@@ -39,3 +39,5 @@
 - memo-cli: `memo.config.json` exists but the binary is not installed; memo writes are `skipped(memo-unavailable)`.
 - 2026-12-21: S-001 closed. Verifier F-1 (empty-segment patterns accepted) and F-3 (PRD FR-9 deploy scripts vs spec default) raised to @llipe; F-4 (manual wording) folded into S-002; F-2 (test-plan records stale) routed to product-engineer drift reconciliation at run end.
 - 2026-12-21: S-002 closed. Open for @llipe: condition order (spec §8.4 vs D-54), reviewer header format fail-open (S-002 F-2), status endpoint (S-002 F-3), duplicate file entries fail-open (QA), plus S-001 F-1 and F-3. S-003 waits for the answers.
+- 2026-12-21: D-59 to D-64 approved by @llipe and recorded (6d67074).
+- 2026-12-21: S-003 closed. Open for @llipe: rules-refusal repost and fallback trust when `fleet_app` is null or unreadable (F-1, F-2), marker read strictness (F-3), `/merge` keyword case (F-5), D-55 wording (F-9). Fixes for S-004: F-4 (`gateCommentFor`), F-7 and the QA mention-escape defect.

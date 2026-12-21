@@ -114,7 +114,7 @@ Test-first: in every story the tests of a step are written before its code.
   - [x] 2.20 Run quality gates: `pnpm run validate` and `pnpm run audit`; add the `CHANGELOG.md` entry under `[Unreleased]`
   - [x] 2.21 Run the completion gate: `qa-engineer` records `coverage_gate`, then the `verifier` audit
 
-- [ ] 3.0 Implement Story S-003: Request, gate comment and path rules (#374)
+- [x] 3.0 Implement Story S-003: Request, gate comment and path rules (#374)
 
   - [x] 3.1 Tests and implementation for request and owner-note parsing (D-44, D-41, D-51)
   - [x] 3.2 Tests and implementation for the comment render and parse (D-37, D-53)
@@ -149,7 +149,7 @@ Test-first: in every story the tests of a step are written before its code.
     - AC-12 (owner notes not requests; without a reason ignored): `request.test.ts` "owner notes", "classifyMergeComment"; FX-81, FX-81b-c
     - AC-13 (hardening): D-60 FX-48, FX-48c-g and property negatives; D-62 FX-14b, FX-14d-f; D-63 MU-19 rows in `patterns.test.ts` and `rules.test.ts`
   - [x] 3.20 Run quality gates: `pnpm run validate` and `pnpm run audit`; add the `CHANGELOG.md` entry under `[Unreleased]`
-  - [ ] 3.21 Run the completion gate: `qa-engineer` records `coverage_gate`, then the `verifier` audit
+  - [x] 3.21 Run the completion gate: `qa-engineer` records `coverage_gate`, then the `verifier` audit
 
 - [ ] 4.0 Implement Story S-004: `merge-gate evaluate` (#375)
 
