@@ -469,7 +469,8 @@ describe("request form (§5.2, D-58)", () => {
     ["/merge\t4f9c2e7", HEAD, true],
     ["/merge 4f9c2e7\u200b", HEAD, false],
     ["> /merge 4f9c2e7", HEAD, false],
-    ["/MERGE 4f9c2e7", HEAD, false],
+    ["/MERGE 4f9c2e7", HEAD, true],
+    ["/Merge 4F9C2E7", HEAD, true],
     ["/merge 4f9c2e", HEAD, false],
     ["/merge 4f9c2e7\n/merge 4f9c2e7", HEAD, false],
   ])("%j against its head: request passes is %s", (body, head, ok) => {
@@ -552,15 +553,21 @@ describe("door selection fail-closed edges (D-45, D-47)", () => {
 // ---------------------------------------------------------------------------
 
 /** Reference reading of a first line (§5.2, §5.4), written without the production regexes. */
+/** ASCII letters only are folded (D-68): no Unicode look-alike folds to a keyword letter. */
+const asciiLower = (s: string) =>
+  s.replace(/[A-Z]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 32));
+
 function refClassify(line: string): "request" | "note" | "ignored" | null {
-  if (!line.startsWith("/merge")) return null;
+  if (asciiLower(line.slice(0, 6)) !== "/merge") return null;
   const rest = line.slice("/merge".length);
   if (rest !== "" && rest[0] !== " " && rest[0] !== "\t") return null;
   let i = 0;
   while (rest[i] === " " || rest[i] === "\t") i++;
   const body = rest.slice(i);
   for (const kw of ["miss", "unrelated"]) {
-    if (body === kw || body.startsWith(`${kw} `) || body.startsWith(`${kw}\t`)) {
+    const head = asciiLower(body.slice(0, kw.length));
+    const next = body[kw.length];
+    if (head === kw && (next === undefined || next === " " || next === "\t")) {
       return body.slice(kw.length).trim() === "" ? "ignored" : "note";
     }
   }
@@ -570,7 +577,7 @@ function refClassify(line: string): "request" | "note" | "ignored" | null {
 /** Reference well-formedness (§5.2): `/merge`, spaces or tabs, 7 to 64 hex, nothing else. */
 function refSha(body: string): string | null {
   const t = body.trim();
-  if (!t.startsWith("/merge")) return null;
+  if (asciiLower(t.slice(0, 6)) !== "/merge") return null;
   const r = t.slice("/merge".length);
   if (r === "" || (r[0] !== " " && r[0] !== "\t")) return null;
   const h = r.replace(/^[ \t]+/, "");
@@ -586,6 +593,8 @@ describe("RT-6: the /merge grammar (S-003 AC-1, AC-2, AC-12)", () => {
     "/merge",
     "/merge",
     "/MERGE",
+    "/Merge",
+    "/MERGED",
     "/merged",
     " /merge",
     "\uff0fmerge",
@@ -593,7 +602,17 @@ describe("RT-6: the /merge grammar (S-003 AC-1, AC-2, AC-12)", () => {
     "`/merge",
   ];
   const SEP = [" ", " ", "\t", "  ", "", "\u00a0", "\u200b", " \t"];
-  const WORD = ["miss", "unrelated", "Miss", "missing", "please", "zzzzzzz", "", "now"];
+  const WORD = [
+    "miss",
+    "unrelated",
+    "Miss",
+    "UNRELATED",
+    "missing",
+    "please",
+    "zzzzzzz",
+    "",
+    "now",
+  ];
   const TAIL = ["", "", " reason text", "\t", "\r", " x y", "\u2028z", " ", "\u200b"];
   const END = ["", "", "\n", "\r\n", "\nsecond line", "\n/merge 4f9c2e7"];
   const hex = (r: ReturnType<typeof prng>, n: number) =>
@@ -616,7 +635,9 @@ describe("RT-6: the /merge grammar (S-003 AC-1, AC-2, AC-12)", () => {
       if (kind === "request") {
         const sha = refSha(body);
         expect(requestedSha(body), ctx).toEqual(
-          sha === null ? { ok: false, bare: body.trim() === "/merge" } : { ok: true, sha },
+          sha === null
+            ? { ok: false, bare: asciiLower(body.trim()) === "/merge" }
+            : { ok: true, sha },
         );
       }
     }

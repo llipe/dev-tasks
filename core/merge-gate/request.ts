@@ -2,8 +2,9 @@
  * The request and the owner notes (specification §5.2, §5.4, §8.2 step 1;
  * D-18, D-41, D-44, D-51, D-58). Pure.
  *
- * A request is a comment whose first line starts with `/merge` followed by a
- * space, a tab or the end of the line, and is not an owner note, from an
+ * A request is a comment whose first line starts with `/merge`, in any letter
+ * case (D-68), followed by a space, a tab or the end of the line, and is not
+ * an owner note, from an
  * account with write permission. The newest such comment, by creation time,
  * is the request; whether it is well formed and names the head commit is
  * condition `request`, so a malformed one is still the request and is
@@ -38,9 +39,11 @@ export function firstLine(body: string): string {
   return end === -1 ? body : body.slice(0, end);
 }
 
-const MERGE_COMMAND = /^\/merge(?:[ \t]|$)/;
+// `i` (D-68): the keyword and the note words in any letter case. Without the `u`
+// flag only ASCII letters fold, so no look-alike (`\u017f`, `\u212a`) matches.
+const MERGE_COMMAND = /^\/merge(?:[ \t]|$)/i;
 // `s`: a stray `\r` or `\u2028` inside the reason must not turn a note into a request.
-const OWNER_NOTE = /^\/merge[ \t]+(miss|unrelated)(?:[ \t]+(.*))?$/s;
+const OWNER_NOTE = /^\/merge[ \t]+(miss|unrelated)(?:[ \t]+(.*))?$/is;
 
 export type OwnerNoteKind = "miss" | "unrelated";
 
@@ -56,14 +59,14 @@ export function classifyMergeComment(body: string): MergeComment | null {
   if (!MERGE_COMMAND.test(line)) return null;
   const note = OWNER_NOTE.exec(line);
   if (note !== null) {
-    const kind = note[1] as OwnerNoteKind;
+    const kind = note[1].toLowerCase() as OwnerNoteKind;
     const reason = (note[2] ?? "").trim();
     return reason === "" ? { kind: "ignored", note: kind } : { kind: "note", note: kind, reason };
   }
   return { kind: "request" };
 }
 
-const WELL_FORMED = /^\/merge[ \t]+([0-9a-fA-F]{7,64})$/;
+const WELL_FORMED = /^\/merge[ \t]+([0-9a-f]{7,64})$/i;
 
 /**
  * The commit a request names: `/merge <sha>` and nothing else, the sha 7 to
@@ -76,7 +79,7 @@ export function requestedSha(
 ): { ok: true; sha: string } | { ok: false; bare: boolean } {
   const text = body.trim();
   const form = WELL_FORMED.exec(text);
-  if (form === null) return { ok: false, bare: text === "/merge" };
+  if (form === null) return { ok: false, bare: /^\/merge$/i.test(text) };
   return { ok: true, sha: form[1].toLowerCase() };
 }
 

@@ -66,7 +66,15 @@ describe("classifyMergeComment (§5.2, §5.4)", () => {
     ["/merge miss\nreason on line two", "ignored"],
     ["/merged", null],
     ["/mergeit 4f9c2e7", null],
-    ["/MERGE 4f9c2e7", null],
+    // D-68: the keyword and the note words are matched without regard to case.
+    ["/MERGE 4f9c2e7", "request"],
+    ["/Merge", "request"],
+    ["/MERGE MISS flaky docs", "note"],
+    ["/merge Unrelated runner outage", "note"],
+    ["/Merge MISS", "ignored"],
+    ["/MERGED 4f9c2e7", null],
+    ["/\u017fmerge 4f9c2e7", null],
+    ["/mer\u212Ae 4f9c2e7", null],
     [" /merge 4f9c2e7", null],
     ["> /merge 4f9c2e7", null],
     ["```\n/merge 4f9c2e7\n```", null],
@@ -76,6 +84,15 @@ describe("classifyMergeComment (§5.2, §5.4)", () => {
     ["", null],
   ])("%j is %s", (body, kind) => {
     expect(classifyMergeComment(body)?.kind ?? null).toBe(kind);
+  });
+
+  it("a note word in any case is reported in lower case (D-68)", () => {
+    expect(classifyMergeComment("/MERGE Miss flaky docs")).toEqual({
+      kind: "note",
+      note: "miss",
+      reason: "flaky docs",
+    });
+    expect(classifyMergeComment("/Merge UNRELATED outage")).toMatchObject({ note: "unrelated" });
   });
 
   it("an owner note carries its kind and its trimmed reason", () => {
@@ -98,6 +115,8 @@ describe("requestedSha (MU-23, MU-24, MU-27; §5.2, D-44, D-58)", () => {
     [`/merge ${HEAD}`, HEAD],
     [`/merge ${"a".repeat(64)}`, "a".repeat(64)],
     ["/merge 4F9C2E7A1B", "4f9c2e7a1b"],
+    ["/MERGE 4f9c2e7", "4f9c2e7"],
+    ["/Merge 4F9C2E7", "4f9c2e7"],
     ["/merge 4f9c2e7\r\n", "4f9c2e7"],
     ["/merge 4f9c2e7  ", "4f9c2e7"],
     ["/merge\t4f9c2e7", "4f9c2e7"],
@@ -108,6 +127,7 @@ describe("requestedSha (MU-23, MU-24, MU-27; §5.2, D-44, D-58)", () => {
   it.each([
     ["/merge", true],
     ["/merge   ", true],
+    ["/MERGE", true],
     ["/merge 4f9c2e", false],
     [`/merge ${"a".repeat(65)}`, false],
     ["/merge zzzzzzz", false],
@@ -274,5 +294,9 @@ describe("loginsToCheck (what the snapshot layer reads permission for)", () => {
       comment("LGTM", { login: "reviewer" }),
     ];
     expect(loginsToCheck(list)).toEqual(["coordinator", "owner", "session"]);
+  });
+
+  it("reads the keyword without regard to case (D-68)", () => {
+    expect(loginsToCheck([comment("/MERGE 4f9c2e7", { login: "lead" })])).toEqual(["lead"]);
   });
 });

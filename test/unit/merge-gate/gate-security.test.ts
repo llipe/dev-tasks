@@ -121,7 +121,7 @@ describe("who may ask (§5.2, D-51)", () => {
     "```\n/merge 4f9c2e7\n```",
     "please /merge 4f9c2e7",
     "/merged 4f9c2e7",
-    "/MERGE 4f9c2e7",
+    "/MERGED 4f9c2e7",
   ])("%j is not a request", (body) => {
     expect(classifyMergeComment(body)).toBeNull();
     expect(decideGate(input([comment("coordinator", body)]))).toMatchObject({
