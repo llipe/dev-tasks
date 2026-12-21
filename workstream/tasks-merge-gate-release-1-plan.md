@@ -205,7 +205,7 @@ Test-first: in every story the tests of a step are written before its code.
   - [x] 4.26 Run quality gates: `pnpm run validate` and `pnpm run audit`; add the `CHANGELOG.md` entry under `[Unreleased]`
   - [x] 4.27 Run the completion gate: `qa-engineer` records `coverage_gate`, then the `verifier` audit
 
-- [ ] 5.0 Implement Story S-005: Shadow score (#376)
+- [x] 5.0 Implement Story S-005: Shadow score (#376)
 
   - [x] 5.1 Tests and implementation for classification and score (D-20, D-42, D-52, D-70)
   - [x] 5.2 The comment scan and per-pull-request lookups
@@ -233,7 +233,7 @@ Test-first: in every story the tests of a step are written before its code.
     - Edge cases (5.14): no verdicts "MU-56"; miss and unrelated "MU-49"; doors interleaved "MU-54"; forged verdicts "MU-55" and `evaluate.test.ts` "a forged verdict from github-actions[bot] or a read-only collaborator"
     - RT-4: `score.test.ts` "RT-4" against `helpers/oracle-score.ts`
   - [x] 5.16 Run quality gates: `pnpm run validate` and `pnpm run audit`; add the `CHANGELOG.md` entry under `[Unreleased]`
-  - [ ] 5.17 Run the completion gate: `qa-engineer` records `coverage_gate`, then the `verifier` audit
+  - [x] 5.17 Run the completion gate: `qa-engineer` records `coverage_gate`, then the `verifier` audit
 
 - [ ] 6.0 Implement Story S-006: `merge-gate after-run` and the merge hold (#377)
 

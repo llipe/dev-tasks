@@ -20,7 +20,7 @@
 | 2        | S-002    | #373    | ✅ Done    | 4334768..51d49d5 | gates PASS; coverage_gate PASS; verifier High/Major (7) |
 | 3        | S-003    | #374    | ✅ Done    | 484c556..b632dc6 | gates PASS; coverage_gate PASS; verifier High/Major (9) |
 | 4        | S-004    | #375    | ✅ Done    | a45d4cf..4876ff9 | gates PASS; coverage_gate PASS; verifier High/Minor (6); 4.23 deferred to S-009 |
-| 5        | S-005    | #376    | ⏳ Pending | —       | —     |
+| 5        | S-005    | #376    | ✅ Done    | 3cf38a2..65b5a8a | gates PASS; coverage_gate PASS; verifier High/Minor (6) |
 | 6        | S-006    | #377    | ⏳ Pending | —       | —     |
 | 7        | S-007    | #378    | ⏳ Pending | —       | —     |
 | 8        | S-008    | #379    | ⏳ Pending | —       | —     |
@@ -28,8 +28,8 @@
 
 ## Current Position
 
-- Next story: S-005 (held for @llipe's decisions on the S-004 findings)
-- Integration branch HEAD: 4876ff9
+- Next story: S-006 (held for @llipe's decisions on the S-005 findings)
+- Integration branch HEAD: 65b5a8a
 
 ## Decisions Log
 
@@ -43,3 +43,5 @@
 - 2026-12-21: S-003 closed. Open for @llipe: rules-refusal repost and fallback trust when `fleet_app` is null or unreadable (F-1, F-2), marker read strictness (F-3), `/merge` keyword case (F-5), D-55 wording (F-9). Fixes for S-004: F-4 (`gateCommentFor`), F-7 and the QA mention-escape defect.
 - 2026-12-21: D-65 to D-69 approved by @llipe and recorded (84eba6d).
 - 2026-12-21: S-004 closed. Open for @llipe: merge confirmed only by re-read (F-1), Actions `GITHUB_TOKEN` takes the fleet path (F-3), issue URLs in details (F-4). Fixes for S-005: QA bugs 1-3, hold-issue link, exit-code table, brief note on v1 fields.
+- 2026-12-21: D-70 to D-72 approved by @llipe and recorded (908bfa7).
+- 2026-12-21: S-005 closed (with the S-004 review fixes). Open for @llipe: what counts as a failed run for the score, a merge whose comment was not posted, a score read error, plus spec write-backs (`path: null`, miss dating). Node engine `>=24` vs Node 22 in this environment noted for housekeeping.
