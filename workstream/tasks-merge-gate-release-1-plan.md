@@ -116,26 +116,39 @@ Test-first: in every story the tests of a step are written before its code.
 
 - [ ] 3.0 Implement Story S-003: Request, gate comment and path rules (#374)
 
-  - [ ] 3.1 Tests and implementation for request and owner-note parsing (D-44, D-41, D-51)
-  - [ ] 3.2 Tests and implementation for the comment render and parse (D-37, D-53)
-  - [ ] 3.3 Tests and implementation for the path rules; wire them into `decide` (D-22, D-58, D-60, D-62, D-63)
-  - [ ] 3.4 Verify Acceptance Criterion: The request is the newest comment whose first line starts with `/merge` and is not an owner note, from an account whose permission is `write`, `maintain` or `admin`; one from any other account is ignored (PRD AC-7, D-51).
-  - [ ] 3.5 Verify Acceptance Criterion: A well-formed request is `/merge <7 to 64 hex>` and nothing else, matched without regard to case. A stale, bare, non-hexadecimal or extra-argument request fails condition `request`, with the form to use, under the door's mode (D-48, D-58).
-  - [ ] 3.6 Verify Acceptance Criterion: A gate comment renders the marker of specification §5.3 on its first line and the body of §8.6; parsing a rendered comment returns the same fields.
-  - [ ] 3.7 Verify Acceptance Criterion: A comment marked `path=fleet` is trusted only from `<fleet_app>[bot]`; one marked `path=fallback` only from an account with write permission. `github-actions[bot]` is never trusted (D-51).
-  - [ ] 3.8 Verify Acceptance Criterion: Any trusted comment starting `<!-- merge-gate:v<N>` answers its request; a version other than `v1` is "answered, outcome unknown" and the fallback does nothing (D-53).
-  - [ ] 3.9 Verify Acceptance Criterion: Fleet path: a request already answered by a trusted gate comment yields "nothing to do".
-  - [ ] 3.10 Verify Acceptance Criterion: Fallback path: an unanswered request younger than `fleet_silence_minutes` yields `wait` with the minutes remaining, rounded up; at or past the threshold yields "evaluate" (PRD AC-14, D-58).
-  - [ ] 3.11 Verify Acceptance Criterion: Fallback path: a request answered with any outcome other than `error` from the fleet yields "nothing to do"; `error` from the fleet yields "evaluate" (PRD AC-15).
-  - [ ] 3.12 Verify Acceptance Criterion: Fallback path: the standard door and no-door yield `nothing` and no comment (PRD AC-15, D-55).
-  - [ ] 3.13 Verify Acceptance Criterion: An invalid rules file is answered once on the fleet path as `not-merged` with condition `rules` and door `none`; on the fallback path it is printed and nothing is posted. On the fleet path `fleet_app: null` is the same refusal (D-48, D-51).
-  - [ ] 3.14 Verify Acceptance Criterion: The comment states the path and, for the fallback, the reason it acted; it carries the protection notice when the protection read returned 403 or 404 (D-58).
-  - [ ] 3.15 Verify Acceptance Criterion: `/merge miss <reason>` and `/merge unrelated <reason>` are parsed as owner notes, not requests; one without a reason is ignored.
-  - [ ] 3.16 Verify Acceptance Criterion: Hardening carried from the S-001 and S-002 audits, in the existing S-001/S-002 modules: - a comment by `<reviewer_app>[bot]` whose first line is the reviewer marker for the head commit counts as a verdict even when its header is not recognised, and fails `review` on every door (D-60); - door selection counts distinct `filename` values; a count that differs from `changed_files` gives no door, and the detail names the mismatch instead of "no changed files" (D-62); - a pattern with an empty segment (`docs//x`) is invalid (D-63).
-  - [ ] 3.17 Run Tests (Unit Tests): request selection table; render and parse round trip; fallback timing at 29, 30 and 31 minutes.
-  - [ ] 3.18 Run Tests (Edge-Case Matrix): two requests, the newer stale; request edited after posting (read as it stands, timed from creation); `/merge` with a non-hex argument; marker inside a quoted block; uppercase sha (matches); a forged gate comment from a read-only collaborator; a `merge-gate:v2` answer.
-  - [ ] 3.19 Record the acceptance-criteria-to-test mapping: each criterion to named cases in `request.test.ts`, `comment.test.ts`, `path-rules.test.ts`.
-  - [ ] 3.20 Run quality gates: `pnpm run validate` and `pnpm run audit`; add the `CHANGELOG.md` entry under `[Unreleased]`
+  - [x] 3.1 Tests and implementation for request and owner-note parsing (D-44, D-41, D-51)
+  - [x] 3.2 Tests and implementation for the comment render and parse (D-37, D-53)
+  - [x] 3.3 Tests and implementation for the path rules; wire them into `decide` (D-22, D-58, D-60, D-62, D-63)
+  - [x] 3.4 Verify Acceptance Criterion: The request is the newest comment whose first line starts with `/merge` and is not an owner note, from an account whose permission is `write`, `maintain` or `admin`; one from any other account is ignored (PRD AC-7, D-51).
+  - [x] 3.5 Verify Acceptance Criterion: A well-formed request is `/merge <7 to 64 hex>` and nothing else, matched without regard to case. A stale, bare, non-hexadecimal or extra-argument request fails condition `request`, with the form to use, under the door's mode (D-48, D-58).
+  - [x] 3.6 Verify Acceptance Criterion: A gate comment renders the marker of specification §5.3 on its first line and the body of §8.6; parsing a rendered comment returns the same fields.
+  - [x] 3.7 Verify Acceptance Criterion: A comment marked `path=fleet` is trusted only from `<fleet_app>[bot]`; one marked `path=fallback` only from an account with write permission. `github-actions[bot]` is never trusted (D-51).
+  - [x] 3.8 Verify Acceptance Criterion: Any trusted comment starting `<!-- merge-gate:v<N>` answers its request; a version other than `v1` is "answered, outcome unknown" and the fallback does nothing (D-53).
+  - [x] 3.9 Verify Acceptance Criterion: Fleet path: a request already answered by a trusted gate comment yields "nothing to do".
+  - [x] 3.10 Verify Acceptance Criterion: Fallback path: an unanswered request younger than `fleet_silence_minutes` yields `wait` with the minutes remaining, rounded up; at or past the threshold yields "evaluate" (PRD AC-14, D-58).
+  - [x] 3.11 Verify Acceptance Criterion: Fallback path: a request answered with any outcome other than `error` from the fleet yields "nothing to do"; `error` from the fleet yields "evaluate" (PRD AC-15).
+  - [x] 3.12 Verify Acceptance Criterion: Fallback path: the standard door and no-door yield `nothing` and no comment (PRD AC-15, D-55).
+  - [x] 3.13 Verify Acceptance Criterion: An invalid rules file is answered once on the fleet path as `not-merged` with condition `rules` and door `none`; on the fallback path it is printed and nothing is posted. On the fleet path `fleet_app: null` is the same refusal (D-48, D-51).
+  - [x] 3.14 Verify Acceptance Criterion: The comment states the path and, for the fallback, the reason it acted; it carries the protection notice when the protection read returned 403 or 404 (D-58).
+  - [x] 3.15 Verify Acceptance Criterion: `/merge miss <reason>` and `/merge unrelated <reason>` are parsed as owner notes, not requests; one without a reason is ignored.
+  - [x] 3.16 Verify Acceptance Criterion: Hardening carried from the S-001 and S-002 audits, in the existing S-001/S-002 modules: - a comment by `<reviewer_app>[bot]` whose first line is the reviewer marker for the head commit counts as a verdict even when its header is not recognised, and fails `review` on every door (D-60); - door selection counts distinct `filename` values; a count that differs from `changed_files` gives no door, and the detail names the mismatch instead of "no changed files" (D-62); - a pattern with an empty segment (`docs//x`) is invalid (D-63).
+  - [x] 3.17 Run Tests (Unit Tests): request selection table; render and parse round trip; fallback timing at 29, 30 and 31 minutes.
+  - [x] 3.18 Run Tests (Edge-Case Matrix): two requests, the newer stale; request edited after posting (read as it stands, timed from creation); `/merge` with a non-hex argument; marker inside a quoted block; uppercase sha (matches); a forged gate comment from a read-only collaborator; a `merge-gate:v2` answer.
+  - [x] 3.19 Record the acceptance-criteria-to-test mapping: each criterion to named cases in `request.test.ts`, `comment.test.ts`, `path-rules.test.ts`.
+    - AC-1 (newest request by form and writer): `request.test.ts` "selectRequest", "hasWrite"; FX-61, FX-62, FX-62b-c, FX-63, FX-63b, FX-80, FX-80b-c
+    - AC-2 (well formed `/merge <7 to 64 hex>`, any case; malformed fails `request` under the door's mode): `request.test.ts` "requestedSha"; FX-59, FX-60, FX-60b-g, FX-80, FX-82, FX-86, FX-87; RT-6
+    - AC-3 (marker on line 1, body of §8.6, parse returns the fields): `comment.test.ts` "render golden", "round trip" (36), "injection"; RT-5
+    - AC-4 (trust by path; `github-actions[bot]` never): `comment.test.ts` "trust"; FX-62c, FX-74, FX-74b-c
+    - AC-5 (any `merge-gate:v<N>` answers; not v1 is outcome unknown): `comment.test.ts` "versions"; `path-rules.test.ts` "fallback answers"; FX-64b, FX-84
+    - AC-6 (fleet: answered is nothing): `path-rules.test.ts` "fleet path"; FX-64, FX-64b-c, FX-80c
+    - AC-7 (fallback timing 29/30/31, rounded up): `path-rules.test.ts` "fallback timing"; FX-65, FX-65b-c, FX-66, FX-75, FX-76, FX-82; RT-8
+    - AC-8 (fallback after a fleet answer; error evaluates): `path-rules.test.ts` "fallback answers"; FX-67, FX-68, FX-69a-c, FX-70, FX-73, FX-83, FX-85
+    - AC-9 (fallback: standard door and no door give nothing): FX-71, FX-72; `decide.test.ts` "BR-5 sweep"
+    - AC-10 (rules refusal once on the fleet path, printed on the fallback; `fleet_app: null`): `path-rules.test.ts` "rules step"; `comment.test.ts` "rules refusal"; FX-78, FX-78b-g, FX-79, FX-79b
+    - AC-11 (path, fallback reason, protection notice): `comment.test.ts` "fallback reason", "protection notice", FX-77 in "gateCommentFor"
+    - AC-12 (owner notes not requests; without a reason ignored): `request.test.ts` "owner notes", "classifyMergeComment"; FX-81, FX-81b-c
+    - AC-13 (hardening): D-60 FX-48, FX-48c-g and property negatives; D-62 FX-14b, FX-14d-f; D-63 MU-19 rows in `patterns.test.ts` and `rules.test.ts`
+  - [x] 3.20 Run quality gates: `pnpm run validate` and `pnpm run audit`; add the `CHANGELOG.md` entry under `[Unreleased]`
   - [ ] 3.21 Run the completion gate: `qa-engineer` records `coverage_gate`, then the `verifier` audit
 
 - [ ] 4.0 Implement Story S-004: `merge-gate evaluate` (#375)
