@@ -207,12 +207,25 @@ export function parseMigrateProjectsArgs(args: ParsedArgs): MigrateProjectsArgs 
   };
 }
 
-export type MergeGateArgs = { ok: true; verb: "init" } | { ok: false; error: string };
+export type MergeGateArgs =
+  | { ok: true; verb: "init" }
+  | { ok: true; verb: "evaluate"; pr: number; repo: string | undefined }
+  | { ok: false; error: string };
 
-export const MERGE_GATE_USAGE = "Usage: dev-tasks merge-gate init";
+export const MERGE_GATE_USAGE =
+  "Usage: dev-tasks merge-gate init\n" +
+  "       dev-tasks merge-gate evaluate <pr> [--repo <owner/name>]";
 
-/** The `merge-gate` verbs this release ships; S-004 and S-006 add `evaluate` and `after-run`. */
-const MERGE_GATE_VERBS = ["init"] as const;
+/** The `merge-gate` verbs this release ships; S-006 adds `after-run`. */
+const MERGE_GATE_VERBS = ["init", "evaluate"] as const;
+
+/** The flags each verb takes (specification §6). No flag selects the path (D-36). */
+const MERGE_GATE_FLAGS: Record<(typeof MERGE_GATE_VERBS)[number], readonly string[]> = {
+  init: [],
+  evaluate: ["--repo"],
+};
+
+const PR_NUMBER = /^[1-9][0-9]{0,9}$/;
 
 /**
  * Validate `merge-gate` arguments (specification §6): a known verb, no
@@ -226,16 +239,32 @@ export function parseMergeGateArgs(args: ParsedArgs): MergeGateArgs {
     return { ok: false, error: `${args.missingValues[0]} needs a value` };
   }
   const verb = args.positional[0];
-  if (verb === undefined) return { ok: false, error: "give a verb: merge-gate init" };
+  if (verb === undefined) return { ok: false, error: "give a verb: merge-gate init | evaluate" };
   if (!(MERGE_GATE_VERBS as readonly string[]).includes(verb)) {
     return { ok: false, error: `unknown verb ${verb}` };
   }
-  // `init` takes no flag (specification §6).
-  if (args.seenFlags.length > 0) {
-    return { ok: false, error: `${args.seenFlags[0]} does not apply to merge-gate ${verb}` };
+  const known = verb as (typeof MERGE_GATE_VERBS)[number];
+  const foreign = args.seenFlags.find((f) => !MERGE_GATE_FLAGS[known].includes(f));
+  if (foreign !== undefined) {
+    return { ok: false, error: `${foreign} does not apply to merge-gate ${verb}` };
   }
-  if (args.positional.length > 1) {
-    return { ok: false, error: `unexpected argument ${args.positional[1]}` };
+  if (known === "init") {
+    if (args.positional.length > 1) {
+      return { ok: false, error: `unexpected argument ${args.positional[1]}` };
+    }
+    return { ok: true, verb: "init" };
   }
-  return { ok: true, verb: "init" };
+  const pr = args.positional[1];
+  if (pr === undefined) return { ok: false, error: "give the pull request number: evaluate <pr>" };
+  if (!PR_NUMBER.test(pr)) {
+    return { ok: false, error: `the pull request must be a positive number, not ${pr}` };
+  }
+  if (args.positional.length > 2) {
+    return { ok: false, error: `unexpected argument ${args.positional[2]}` };
+  }
+  const repo = args.flags.repo;
+  if (repo !== undefined && !REPO_PATTERN.test(repo)) {
+    return { ok: false, error: `--repo must read <owner>/<name>, not ${repo}` };
+  }
+  return { ok: true, verb: "evaluate", pr: Number(pr), repo };
 }

@@ -16,7 +16,7 @@
  * checked against GitHub's login form first (§12). Comment bodies are passed
  * as a file (`--input`), never inline.
  */
-import { writeFileSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   firstLine,
@@ -457,9 +457,13 @@ export async function postComment(
   const file = join(tmpDir, `merge-gate-comment-${n}-${Date.now()}.json`);
   writeFileSync(file, JSON.stringify({ body }), { encoding: "utf-8", mode: 0o600 });
   const what = `the comment on pull request #${n}`;
-  await must(
-    runner,
-    ["api", "-X", "POST", `repos/${repo}/issues/${n}/comments`, "--input", file],
-    what,
-  );
+  try {
+    await must(
+      runner,
+      ["api", "-X", "POST", `repos/${repo}/issues/${n}/comments`, "--input", file],
+      what,
+    );
+  } finally {
+    rmSync(file, { force: true });
+  }
 }

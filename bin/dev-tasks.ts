@@ -39,6 +39,7 @@ import {
   runMigrationPlan,
 } from "#core/migrate-projects/index.js";
 import { formatMergeGateInit, initMergeGate } from "#core/merge-gate/init.js";
+import { runEvaluate } from "#core/merge-gate/evaluate.js";
 
 const COMMANDS = [
   "install",
@@ -112,7 +113,7 @@ Commands:
   unpin      Remove the version pin
   doctor     Check environment prerequisites
   migrate    Migrate from legacy dev-tasks.sh installation
-  merge-gate Set up the merge gate (init writes its rules file)
+  merge-gate Set up the merge gate (init) and answer a /merge request (evaluate)
 
 Sub-commands:
   migrate docs   Report the foundation-document rename
@@ -131,6 +132,12 @@ Sub-commands:
                  Write .dev-tasks/merge-gate.json with every door off if it
                  is absent, and print the remaining setup steps. Never
                  overwrites the file; makes no GitHub call.
+  merge-gate evaluate <pr> [--repo <owner/name>]
+                 Answer the newest /merge request on the pull request: one
+                 marked comment, and the merge when the door is on and every
+                 condition holds. The path (fleet or local fallback) comes
+                 from the gh credential. Prints one JSON line on stdout.
+                 --repo defaults to the working directory's repository.
 
 Options:
   --profile <p>  Platform profile: copilot, claude, kiro, both, all (default: all)
@@ -396,7 +403,7 @@ async function main(): Promise<void> {
     }
 
     case "merge-gate": {
-      mergeGate(args, targetDir);
+      await mergeGate(args, targetDir, currentVersion);
       break;
     }
 
@@ -492,12 +499,45 @@ async function main(): Promise<void> {
  * `merge-gate` (specification §6). `init` writes the rules file when it is
  * absent and says so when it exists: exit 0 either way, 2 for bad usage.
  * An existing file that does not parse is named on stderr, never replaced.
+ *
+ * `evaluate` answers the newest `/merge` request: 0 answered or nothing to
+ * do, 1 an error of its own, 2 bad usage, 11 `gh` missing or not
+ * authenticated. Every 0 or 1 prints exactly one JSON line on stdout and
+ * nothing else there (D-54). The clock is the real one and the `mergeable`
+ * re-read waits five seconds: no environment variable changes either.
  */
-function mergeGate(args: ReturnType<typeof parseArgs>, targetDir: string): void {
+async function mergeGate(
+  args: ReturnType<typeof parseArgs>,
+  targetDir: string,
+  version: string,
+): Promise<void> {
   const parsed = parseMergeGateArgs(args);
   if (!parsed.ok) {
     process.stderr.write(`merge-gate: ${parsed.error}\n${MERGE_GATE_USAGE}\n`);
     process.exit(ExitCode.InvalidUsage);
+  }
+  if (parsed.verb === "evaluate") {
+    const tmp = mkdtempSync(join(tmpdir(), "dev-tasks-merge-gate-"));
+    let result;
+    try {
+      result = await runEvaluate({
+        runner: createGhRunner({ cwd: targetDir }),
+        pr: parsed.pr,
+        repo: parsed.repo,
+        cli: version,
+        now: () => new Date(),
+        retry: {
+          sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
+          delayMs: MERGEABLE_RETRY_DELAY_MS,
+        },
+        tmpDir: tmp,
+        log: (line) => process.stderr.write(line + "\n"),
+      });
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+    if (result.line !== null) process.stdout.write(JSON.stringify(result.line) + "\n");
+    process.exit(result.exitCode);
   }
   const result = initMergeGate(targetDir);
   process.stdout.write(formatMergeGateInit(result) + "\n");
@@ -506,6 +546,9 @@ function mergeGate(args: ReturnType<typeof parseArgs>, targetDir: string): void 
   }
   process.exit(ExitCode.Success);
 }
+
+/** Five seconds between the `mergeable: null` re-reads (specification §8.4 row 2). */
+const MERGEABLE_RETRY_DELAY_MS = 5000;
 
 /**
  * `migrate projects --plan` (S-013, D-79). Read-only: the plan file is the
