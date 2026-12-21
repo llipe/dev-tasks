@@ -517,6 +517,49 @@ describe("gateCommentFor: the comment a gate decision posts", () => {
     expect(body).toContain("version: is missing");
   });
 
+  it("a merge reported as not-merged names state and GitHub's message (§8.5)", () => {
+    const d = gate();
+    expect(d.outcome).toBe("merge");
+    const body = renderGateComment(
+      gateCommentFor(d, "not-merged", {
+        protection_notice: false,
+        failed: "state",
+        detail:
+          "GitHub refused the merge: Head branch was modified. Review and try the merge again.",
+      }),
+    );
+    expect(body.split("\n")[1]).toContain("**Merge gate: not merged: state**");
+    expect(body).toContain("Head branch was modified");
+  });
+
+  it.each([
+    ["without a condition", { detail: "GitHub refused the merge: x" }],
+    ["without GitHub's message", { failed: "state" as const }],
+    ["with an empty message", { failed: "state" as const, detail: "  " }],
+    ["naming another condition", { failed: "checks" as const, detail: "GitHub refused: x" }],
+  ])("a merge reported as not-merged %s is refused", (_n, extras) => {
+    expect(() =>
+      gateCommentFor(gate(), "not-merged", { protection_notice: false, ...extras }),
+    ).toThrow(/state/);
+  });
+
+  it.each([
+    ["merged", { failed: "state" as const }],
+    ["merged", { detail: "something else" }],
+    ["merged", { failed: null }],
+  ])("extras cannot override the condition or detail of %s", (outcome, extras) => {
+    expect(() =>
+      gateCommentFor(gate(), outcome as "merged", { protection_notice: false, ...extras }),
+    ).toThrow(/override/);
+  });
+
+  it("extras cannot override a refusal's condition", () => {
+    const d = gate({ rulesText: "{}" });
+    expect(() =>
+      gateCommentFor(d, "not-merged", { protection_notice: false, failed: "state" }),
+    ).toThrow(/override/);
+  });
+
   it("refuses a decision that posts no comment", () => {
     const d = gate({ path: "fallback", now: "2026-12-20T11:40:00Z" });
     expect(d.outcome).toBe("wait");

@@ -301,7 +301,11 @@ export interface GateCommentExtras {
   protection_notice: boolean;
   score?: ScoreLine | null;
   branch_delete_error?: string | null;
-  /** For `merge` answered by a rejected merge call: `state` and GitHub's message (§8.5). */
+  /**
+   * Only for `merge` reported as `not-merged` (§8.5): `state`, with
+   * GitHub's message in `detail`. Any other decision keeps its own condition
+   * and detail, and giving either here is refused.
+   */
   failed?: ConditionName | null;
   detail?: string;
 }
@@ -309,8 +313,10 @@ export interface GateCommentExtras {
 /**
  * The comment for a decision that posts one, under the outcome the snapshot
  * layer reports: the decision's own, or for `merge` either `merged` or
- * `not-merged` after the merge call (§8.5). Throws for a decision that posts
- * no comment (`nothing`, `wait`) or an outcome it cannot carry.
+ * `not-merged` after the merge call (§8.5). A rejected merge must name
+ * `state` and GitHub's message; nothing else may override the decision's
+ * condition or detail. Throws for a decision that posts no comment
+ * (`nothing`, `wait`) or an outcome it cannot carry.
  */
 export function gateCommentFor(
   decision: GateDecision,
@@ -325,10 +331,22 @@ export function gateCommentFor(
   if (!allowed.includes(outcome)) {
     throw new Error(`gate comment: a ${d.outcome} decision cannot be reported as ${outcome}`);
   }
+  const rejected = d.outcome === "merge" && outcome === "not-merged";
+  if (rejected) {
+    if (extras.failed !== "state" || (extras.detail ?? "").trim() === "") {
+      throw new Error(
+        "gate comment: a rejected merge is reported as not-merged: state with GitHub's message",
+      );
+    }
+  } else if (extras.failed !== undefined || extras.detail !== undefined) {
+    throw new Error(
+      `gate comment: extras cannot override the condition or detail of a ${outcome} answer`,
+    );
+  }
   return {
     marker: { request: d.request.id, door: d.door, sha: d.sha, outcome, path: d.path },
-    failed: extras.failed !== undefined ? extras.failed : d.failed,
-    detail: extras.detail ?? d.detail,
+    failed: rejected ? "state" : d.failed,
+    detail: rejected ? extras.detail! : d.detail,
     conditions: d.conditions,
     fallback_reason: d.fallback_reason,
     forced_shadow: d.forced_shadow,
