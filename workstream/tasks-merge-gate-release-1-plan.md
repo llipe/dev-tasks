@@ -152,7 +152,7 @@ Test-first: in every story the tests of a step are written before its code.
   - [x] 3.20 Run quality gates: `pnpm run validate` and `pnpm run audit`; add the `CHANGELOG.md` entry under `[Unreleased]`
   - [x] 3.21 Run the completion gate: `qa-engineer` records `coverage_gate`, then the `verifier` audit
 
-- [ ] 4.0 Implement Story S-004: `merge-gate evaluate` (#375)
+- [x] 4.0 Implement Story S-004: `merge-gate evaluate` (#375)
 
   - [x] 4.1 Record the API answer fixtures and write the fake `gh` scenarios
   - [x] 4.2 Implement `github.ts` read calls and snapshot assembly
@@ -198,7 +198,7 @@ Test-first: in every story the tests of a step are written before its code.
     - AC-17 (user manual token rule): `evaluate.test.ts` "the user manual's evaluate section"
     - Call-log negatives after every spawned scenario (MC-15, MC-25, MC-30): `evaluate-cli.test.ts` `afterEach`
   - [x] 4.26 Run quality gates: `pnpm run validate` and `pnpm run audit`; add the `CHANGELOG.md` entry under `[Unreleased]`
-  - [ ] 4.27 Run the completion gate: `qa-engineer` records `coverage_gate`, then the `verifier` audit
+  - [x] 4.27 Run the completion gate: `qa-engineer` records `coverage_gate`, then the `verifier` audit
 
 - [ ] 5.0 Implement Story S-005: Shadow score (#376)
 
