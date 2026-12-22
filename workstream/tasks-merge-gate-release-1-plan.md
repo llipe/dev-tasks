@@ -296,20 +296,32 @@ Test-first: in every story the tests of a step are written before its code.
 
 - [ ] 8.0 Implement Story S-008: `parallel-lanes` asks the gate and reports it (#379)
 
-  - [ ] 8.1 Write the assertions
-  - [ ] 8.2 Edit the five files (D-18, D-23, D-56)
-  - [ ] 8.3 Verify Acceptance Criterion: `SKILL.md` § 5: the merge row reads that the owner merges, or the merge gate through a door set to `on`.
-  - [ ] 8.4 Verify Acceptance Criterion: `references/lifecycle.md` L5: after marking a pull request ready, danny posts `/merge <head sha>` when `.dev-tasks/merge-gate.json` exists, with a user token, never an App token (D-68, §7); the evidence line gains `gate: <outcome>`.
-  - [ ] 8.5 Verify Acceptance Criterion: `references/coordinator.md`: a "Merged without you" section follows "Waiting on you" in the brief, one line per gate merge since the last brief, omitted when empty (PRD AC-19); a refused or no-door pull request stays under "Waiting on you" with the gate's reason.
-  - [ ] 8.6 Verify Acceptance Criterion: `references/coordinator.md`: danny runs `dev-tasks merge-gate evaluate <pr>` once when a request has had no answer for 30 minutes, and never after a refusal; danny reports every hold and every fallback merge, and clears a hold only after diagnosing the red run or on the owner's word.
-  - [ ] 8.7 Verify Acceptance Criterion: `references/coordinator.md` and `references/worker.md`: only the owner posts `/merge miss` and `/merge unrelated`; a worker never posts `/merge` on its own pull request and never runs the gate.
-  - [ ] 8.8 Verify Acceptance Criterion: `references/shared-state.md` lists a `GATE` log kind.
-  - [ ] 8.9 Verify Acceptance Criterion: A test asserts each of these statements, and `test/unit/parallel-lanes-field-lessons.test.ts` is updated where it pins the old owner-only wording (D-56).
-  - [ ] 8.10 Run Tests (Unit Tests): the statement assertions.
-  - [ ] 8.11 Run Tests (Manual/UI Testing): read the five files end to end for a sentence that still says only the owner merges without the exception.
-  - [ ] 8.12 Run Tests (Edge-Case Matrix): repository without a rules file: the lifecycle reads as today.
-  - [ ] 8.13 Record the acceptance-criteria-to-test mapping: one assertion per criterion.
-  - [ ] 8.14 Run quality gates: `pnpm run validate` and `pnpm run audit`; add the `CHANGELOG.md` entry under `[Unreleased]`
+  - [x] 8.1 Write the assertions
+  - [x] 8.2 Edit the five files (D-18, D-23, D-56)
+  - [x] 8.3 Verify Acceptance Criterion: `SKILL.md` § 5: the merge row reads that the owner merges, or the merge gate through a door set to `on`.
+  - [x] 8.4 Verify Acceptance Criterion: `references/lifecycle.md` L5: after marking a pull request ready, danny posts `/merge <head sha>` when `.dev-tasks/merge-gate.json` exists, with a user token, never an App token (D-68, §7); the evidence line gains `gate: <outcome>`.
+  - [x] 8.5 Verify Acceptance Criterion: `references/coordinator.md`: a "Merged without you" section follows "Waiting on you" in the brief, one line per gate merge since the last brief, omitted when empty (PRD AC-19); a refused or no-door pull request stays under "Waiting on you" with the gate's reason.
+  - [x] 8.6 Verify Acceptance Criterion: `references/coordinator.md`: danny runs `dev-tasks merge-gate evaluate <pr>` once when a request has had no answer for 30 minutes, and never after a refusal; danny reports every hold and every fallback merge, and clears a hold only after diagnosing the red run or on the owner's word.
+  - [x] 8.7 Verify Acceptance Criterion: `references/coordinator.md` and `references/worker.md`: only the owner posts `/merge miss` and `/merge unrelated`; a worker never posts `/merge` on its own pull request and never runs the gate.
+  - [x] 8.8 Verify Acceptance Criterion: `references/shared-state.md` lists a `GATE` log kind.
+  - [x] 8.9 Verify Acceptance Criterion: A test asserts each of these statements, and `test/unit/parallel-lanes-field-lessons.test.ts` is updated where it pins the old owner-only wording (D-56).
+  - [x] 8.10 Run Tests (Unit Tests): the statement assertions.
+  - [x] 8.11 Run Tests (Manual/UI Testing): read the five files end to end for a sentence that still says only the owner merges without the exception.
+  - [x] 8.12 Run Tests (Edge-Case Matrix): repository without a rules file: the lifecycle reads as today.
+  - [x] 8.13 Record the acceptance-criteria-to-test mapping: one assertion per criterion.
+    - AC-1 (SKILL § 5 merge row): `test/unit/parallel-lanes-merge-gate.test.ts` "PT-8: SKILL.md § 5 gives merge to main to the owner, or the gate through a door set to on"
+    - AC-2 (L5 `/merge <head sha>`, user token, `gate: <outcome>`): "PT-9: lifecycle L5 has danny post /merge <head sha> after marking ready, with a user token"
+    - AC-3 ("Merged without you"; refused or no-door stays waiting): "PT-10: the brief has 'Merged without you' after 'Waiting on you'…" and "PT-11: a refused or no-door pull request stays under 'Waiting on you' with the gate's reason"
+    - AC-4 (fallback once after 30 minutes, never after a refusal; holds and fallback merges reported; hold cleared only after diagnosis or on the owner's word): "PT-12: danny runs the fallback once after 30 minutes…"
+    - AC-5 (owner notes; worker limits): "PT-13: only the owner posts owner notes; a worker never posts /merge on its own PR or runs the gate"
+    - AC-6 (`GATE` log kind): "PT-14: shared-state lists a GATE log kind"
+    - AC-7 (a test per statement; field-lessons pin updated, D-56): the six above, plus `test/unit/parallel-lanes-field-lessons.test.ts` "merging to main stays with the owner, or the merge gate through a door set to on (D-56)" (replaces the `Nobody else merges.` pin and the owner-row regex, LT-4)
+    - Negative (PT-15): "PT-15: no lanes file tells a session to merge or to edit the rules file"; old wording: "the old owner-only wording is gone from every lanes file (D-56, 8.11)"
+    - Edge case (8.12, PT-16): "PT-16: without a rules file the lifecycle reads as today"
+    - 8.11 (manual read of the five files): no sentence left that says only the owner merges without the exception; one stale spot fixed, the `DONE` row in `references/shared-state.md` ("asks the merge gate when the repository has one")
+    - Mirrors: none tracked; `.claude/skills` ships recursively from source (`core/distribution/profiles.ts`), and no bundle fixture or manifest lists the lanes files
+    - 8.14: `pnpm run validate` (typecheck, lint, format:check, test) passes except the 4 known root-only tests; `pnpm run audit` passes; `CHANGELOG.md` entry under `[Unreleased]` › Added
+  - [x] 8.14 Run quality gates: `pnpm run validate` and `pnpm run audit`; add the `CHANGELOG.md` entry under `[Unreleased]`
   - [ ] 8.15 Run the completion gate: `qa-engineer` records `coverage_gate`, then the `verifier` audit
 
 - [ ] 9.0 Implement Story S-009: Runbook and release notes (#380)
