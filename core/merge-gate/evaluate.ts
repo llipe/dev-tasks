@@ -532,7 +532,7 @@ async function evaluate(o: EvaluateOptions, known: Known): Promise<EvaluateResul
     return await answer(decision, "merged", { branch_delete_error: branchDeleteError });
   } catch (err) {
     if (mergedLine !== null) {
-      const why = (err as Error).message;
+      const why = thrownMessage(err);
       o.log(`merge-gate evaluate: merged, but reporting it failed: ${why}`);
       // The comment was not posted: exit 1, the line still `merged` (D-74).
       return {
@@ -540,7 +540,12 @@ async function evaluate(o: EvaluateOptions, known: Known): Promise<EvaluateResul
         line: { ...mergedLine, detail: `${mergedLine.detail}; the comment was not posted: ${why}` },
       };
     }
-    const detail = `GitHub error: ${(err as Error).message}`;
+    // Only a GitHubError is a GitHub error. Anything else thrown here is the
+    // gate's own failure, and a thrown non-Error value keeps its text (E-1).
+    const detail =
+      err instanceof GitHubError
+        ? `GitHub error: ${err.message}`
+        : `internal error: ${thrownMessage(err)}`;
     o.log(`merge-gate evaluate: error: ${detail}`);
     const reported = line({ outcome: "error", door: answering?.door ?? null, sha, detail });
     if (answering !== null && sha !== null) {
@@ -572,6 +577,11 @@ async function evaluate(o: EvaluateOptions, known: Known): Promise<EvaluateResul
     }
     return { exitCode: 1, line: reported };
   }
+}
+
+/** The message of a thrown value: an Error's message, otherwise `String(value)`. */
+function thrownMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
 }
 
 interface ScoreContext {

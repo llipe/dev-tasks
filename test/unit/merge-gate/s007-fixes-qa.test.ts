@@ -29,6 +29,7 @@ import {
 } from "#core/merge-gate/after-run.js";
 import { runEvaluate, type EvaluateResult } from "#core/merge-gate/evaluate.js";
 import { GhNotFoundError, type GhRunner } from "#core/migrate-projects/gh.js";
+import { GitHubError } from "#core/merge-gate/github.js";
 import {
   argv,
   baseRules,
@@ -250,15 +251,40 @@ describe("D-77 (QA): only a GitHubError makes the score unavailable", () => {
     expect(r.posts.every((p) => !p.includes("Score: unavailable"))).toBe(true);
   });
 
-  // QA finding (low): the outer catch reads `(err as Error).message`, so a
-  // thrown non-Error value is reported as "GitHub error: undefined" and the
-  // value is lost. Kept as a failing repro; flip to `it` once fixed.
-  it.fails("a non-Error value thrown while scoring is named in the detail", async () => {
+  // QA finding E-1 (low), fixed: a thrown non-Error value was reported as
+  // "GitHub error: undefined". The detail now keeps the value, and only a
+  // GitHubError is labelled "GitHub error".
+  it("a non-Error value thrown while scoring is named in the detail", async () => {
     const r = await evaluate(
       shadow(),
       throwOnScan(() => "plain string"),
     );
     expect(r.line?.detail).toContain("plain string");
+    expect(r.line?.detail).not.toContain("undefined");
+    expect(r.line?.detail).toMatch(/^internal error: /);
+  });
+
+  it("a TypeError thrown while scoring is an internal error, not a GitHub error", async () => {
+    const r = await evaluate(
+      shadow(),
+      throwOnScan(() => new TypeError("x is undefined")),
+    );
+    expect(r.exitCode).toBe(1);
+    expect(r.line?.detail).toBe("internal error: x is undefined");
+  });
+
+  it("a GitHubError outside the score read keeps the 'GitHub error' label", async () => {
+    const r = await evaluate(buildScenario({ comments: [request(minutesAgo(NOW, 1))] }), (inner) =>
+      async (args) => {
+        if (/pulls\/12\/files/.test(args.join(" "))) {
+          throw new GitHubError("the changed files", 500, "server exploded");
+        }
+        return inner(args);
+      },
+    );
+    expect(r.exitCode).toBe(1);
+    expect(r.line?.outcome).toBe("error");
+    expect(r.line?.detail).toMatch(/^GitHub error: /);
   });
 });
 
