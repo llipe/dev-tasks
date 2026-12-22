@@ -773,15 +773,23 @@ norm="$_full_norm"
 # substitution (`x=$(gh api ...)`, backticks, `<(...)`), a shell wrapper
 # (`bash -c`, `eval`, `sudo`, `env -S`, ...), a multi-line wrapper script, a
 # pipe into a shell, and an interpreter's `-c`/`-e` string. Each segment is
-# cut into one piece per `gh` command word (and at `;`, `&`, `|`, `)`, a
-# backtick) that sits outside quotes, so a quoted field value such as
-# `-f commit_title="feat(x): y"` never splits a call; quotes and backslashes
-# are removed per piece, after the cut, and a `\n`, `\t`, `\r` or bare `\`
-# escape counts as a word boundary (`printf '...merge\n' | sh`). Every quoted
+# cut into one piece per `gh` command word (and at `;`, `&`, `|`, an
+# unmatched `)` or backtick) that sits outside quotes, so a quoted field
+# value such as `-f commit_title="feat(x): y"` never splits a call; quotes
+# and backslashes are removed per piece, after the cut, and a `\n`, `\t`,
+# `\r` or bare `\` escape counts as a word boundary
+# (`printf '...merge\n' | sh`). A redirection outside quotes and its target
+# are dropped (`.../merge>/dev/null`, `-X PUT>/dev/null`). A balanced
+# `$(...)`, `(...)` or backtick pair outside quotes is one word of its piece
+# (`-f sha=$(git rev-parse HEAD)`), read as unknown text, so a pull request
+# number built by one (`pulls/$(echo 12)/merge`) fails closed; its own text
+# is judged as a command line of its own (`x=$(gh api ...)`). Every quoted
 # region that names `gh` is then read the same way, since it may be a script
-# run by a wrapper, so two calls in one wrapper script are judged one by one.
-# A piece is a `gh api` call when it starts with `gh` and has the word `api`
-# after it. A merge found twice is judged once.
+# run by a wrapper, so two calls in one wrapper script are judged one by one;
+# a double-quoted region is decoded first (`\"` becomes `"`), and past eight
+# levels a region is read flat. A piece is a `gh api` call when it starts
+# with `gh` and has the word `api` after it. A merge found twice is judged
+# once.
 #   - REST: a `PUT` method (`-X PUT`, `-XPUT`, `-X=PUT`, `--method PUT`,
 #     `--method=PUT`, a short-flag group such as `-iX PUT`, any case; the
 #     last method wins) and a `repos/<o>/<r>/pulls/<n>/merge` endpoint, with
@@ -888,59 +896,153 @@ _gh_api_find_merges() {
           out("REST\t" part[2] "\t" part[3] "\t" part[5])
       }
     }
-    # Read text t one level deep: remove quotes and backslashes, and keep a
-    # mask that says which characters sat outside quotes (o) and which were
-    # quoted or escaped (i). A `\n`, `\t`, `\r` or bare `\` escape becomes a
-    # space, so `merge\n` fed to `printf` still ends the word `merge`. Cut
-    # the text at separators and `gh` command words outside quotes only, so
-    # a quoted field value (`-f commit_title="feat(x): y"`) never splits a
-    # call, and judge each piece. Then read every quoted region that names
-    # `gh` the same way: it may be a script run by a wrapper (`bash -c`).
-    function scan(t, depth,   n, i, c, d, q, qs, u, mk, nested, nn, nx, start, pc) {
-      n = length(t); q = ""; u = ""; mk = ""; nested = ""
+    # `k` copies of the one-character string `ch`.
+    function reps(ch, k,   res) {
+      res = ""
+      while (k > 0) {
+        if (k % 2) res = res ch
+        ch = ch ch; k = int(k / 2)
+      }
+      return res
+    }
+    # The text a double-quoted region holds once the shell has read it: `\"`,
+    # `\\`, `\$` and a backslashed backtick lose their backslash, and a
+    # backslash-newline goes away. Any other backslash stays.
+    function dq_decode(t,   n, p, x, res, d) {
+      n = split(t, p, /\\/)
+      res = p[1]
+      for (x = 2; x <= n; x++) {
+        if (p[x] == "" && x < n) { res = res "\\" p[x + 1]; x++; continue }
+        d = substr(p[x], 1, 1)
+        if (d == "\"" || d == "$" || d == "`") res = res p[x]
+        else if (d == "\n") res = res substr(p[x], 2)
+        else res = res "\\" p[x]
+      }
+      return res
+    }
+    # Pass 2 of scan: cut text u (mask mk, length n) into pieces and judge
+    # each. Outside quotes, a piece ends at `;`, `&`, `|`, an unmatched `)` or
+    # backtick, and before a `gh` command word. A redirection (`>`, `>>`,
+    # `<`, `&>`, `2>&1`, `>|`, `<<<`) and its target are dropped from the
+    # piece, so `.../merge>/dev/null` still ends in `merge` and
+    # `-X PUT>/dev/null EP` keeps its method. A balanced `(...)`, `$(...)` or
+    # backtick pair (positions in mt) is one word of the piece around it,
+    # read as `_` (`$_` after a `$`, which reads as unknown text), so a field
+    # such as `-f sha=$(git rev-parse HEAD)` never splits a call; its own
+    # text is cut and judged as a command line of its own, so
+    # `x=$(gh api ...)` is still a call. With flat set, groups are not used
+    # and `)` and a backtick always cut, as before this pass.
+    function cut(u, mk, n, flat,   i, c, start, acc, sp, j, d, pc) {
+      start = 1; acc = ""; sp = 0
+      for (i = 1; i <= n; i++) {
+        c = substr(u, i, 1)
+        if (!index("()`<>&;|g", c)) continue
+        if (c == "g") {
+          if (i > 1 && substr(u, i + 1, 1) == "h") {
+            d = substr(u, i + 2, 1); pc = substr(u, i - 1, 1)
+            # A quoted path (`"/usr/bin/gh"`) still ends in the command word.
+            if ((d == " " || d == "\t") && index(" \t$(`{/<>", pc) &&
+                (substr(mk, i - 1, 1) == "o" || pc == "/")) {
+              judge(acc substr(u, start, i - start)); acc = ""; start = i
+            }
+          }
+          continue
+        }
+        if (substr(mk, i, 1) != "o") continue
+        if (!flat && sp > 0 && i == gend[sp]) {
+          judge(acc substr(u, start, i - start))
+          acc = gacc[sp] "_"; sp--; start = i + 1
+          continue
+        }
+        if (!flat && (c == "(" || c == "`") && (i in mt)) {
+          sp++; gacc[sp] = acc substr(u, start, i - start); gend[sp] = mt[i]
+          acc = ""; start = i + 1
+          continue
+        }
+        if (c == "<" || c == ">" || (c == "&" && substr(u, i + 1, 1) == ">" && substr(mk, i + 1, 1) == "o")) {
+          # `<(...)` and `>(...)` are process substitutions: let the group
+          # read them.
+          if (c != "&" && substr(u, i + 1, 1) == "(") continue
+          acc = acc substr(u, start, i - start) " "
+          j = i
+          while (j <= n && index("<>&|", substr(u, j, 1)) && substr(mk, j, 1) == "o") j++
+          while (j <= n && index(" \t", substr(u, j, 1))) j++
+          while (j <= n && !(substr(mk, j, 1) == "o" && index(" \t;&|()<>`", substr(u, j, 1)))) j++
+          start = j; i = j - 1
+          continue
+        }
+        if (index(";&|`)", c)) {
+          judge(acc substr(u, start, i - start)); acc = ""; start = i + 1
+        }
+      }
+      judge(acc substr(u, start))
+      # A group crossed another and never closed: read the text again with
+      # the cuts used before groups.
+      if (sp > 0) cut(u, mk, n, 1)
+    }
+    # Read text t one level deep. Pass 1 removes quotes and backslashes and
+    # keeps a mask that says which characters sat outside quotes (o) and
+    # which were quoted or escaped (i). A `\n`, `\t`, `\r` or bare `\`
+    # escape becomes a space, so `merge\n` fed to `printf` still ends the
+    # word `merge`. It also pairs each `(` with its `)`, and each backtick
+    # with the next, outside quotes (mt). Pass 2 (cut) cuts the text outside
+    # quotes only, so a quoted field value (`-f commit_title="feat(x): y"`)
+    # never splits a call, and judges each piece. Then every quoted region
+    # that names `gh` is read the same way: it may be a script run by a
+    # wrapper (`bash -c`, `eval`, `ssh`). A double-quoted region is decoded
+    # first (`\"` becomes `"`), so the quotes of a script inside it act as
+    # quotes; a single-quoted region is taken as written. Past 8 levels a
+    # region is read flat, quotes and backslashes removed.
+    function scan(t, depth,   n, i, c, d, q, qs, u, mk, nested, nn, nx, r, un, rs, ps, pst, bt) {
+      n = length(t); q = ""; u = ""; mk = ""; nested = ""; un = 0; rs = 1; ps = 0; bt = 0
+      split("", mt)
       for (i = 1; i <= n; i++) {
         c = substr(t, i, 1)
         if (c == "\\") {
+          if (i > rs) { u = u substr(t, rs, i - rs); mk = mk reps(q == "" ? "o" : "i", i - rs); un += i - rs }
           d = substr(t, i + 1, 1)
-          if (q == "\047" && d == "\047") continue
+          if (q == "\047" && d == "\047") { rs = i + 1; continue }
           if (d == "n" || d == "t" || d == "r" || d == "" || d == " " || d == "\t") {
-            u = u " "; mk = mk (q == "" ? "o" : "i")
+            u = u " "; mk = mk (q == "" ? "o" : "i"); un++
             if (d != "" && d != " " && d != "\t") i++
+            rs = i + 1
             continue
           }
-          i++; u = u d; mk = mk "i"
+          i++; u = u d; mk = mk "i"; un++; rs = i + 1
           continue
         }
         if (q != "") {
-          if (c == q) { q = ""; nested = nested substr(t, qs, i - qs) "\001"; continue }
-          u = u c; mk = mk "i"
-          continue
-        }
-        if (c == "\"" || c == "\047") { q = c; qs = i + 1; continue }
-        u = u c; mk = mk "o"
-      }
-      if (q != "") nested = nested substr(t, qs) "\001"
-      n = length(u); start = 1
-      for (i = 1; i <= n; i++) {
-        c = substr(u, i, 1)
-        if (substr(mk, i, 1) == "o" && index(";&|`)", c)) {
-          judge(substr(u, start, i - start)); start = i + 1
-          continue
-        }
-        if (i > 1 && c == "g" && substr(u, i + 1, 1) == "h") {
-          d = substr(u, i + 2, 1); pc = substr(u, i - 1, 1)
-          # A quoted path (`"/usr/bin/gh"`) still ends in the command word.
-          if ((d == " " || d == "\t") && index(" \t$(`{/<>", pc) &&
-              (substr(mk, i - 1, 1) == "o" || pc == "/")) {
-            judge(substr(u, start, i - start)); start = i
+          if (c == q) {
+            if (i > rs) { u = u substr(t, rs, i - rs); mk = mk reps("i", i - rs); un += i - rs }
+            r = substr(t, qs, i - qs)
+            if (index(r, "gh")) nested = nested q r "\001"
+            q = ""; rs = i + 1
           }
+          continue
+        }
+        if (c == "\"" || c == "\047") {
+          if (i > rs) { u = u substr(t, rs, i - rs); mk = mk reps("o", i - rs); un += i - rs }
+          q = c; qs = i + 1; rs = i + 1
+          continue
+        }
+        if (c == "(") pst[++ps] = un + i - rs + 1
+        else if (c == ")") { if (ps > 0) { mt[pst[ps]] = un + i - rs + 1; ps-- } }
+        else if (c == "`") {
+          if (bt) { mt[bt] = un + i - rs + 1; bt = 0 } else bt = un + i - rs + 1
         }
       }
-      judge(substr(u, start))
-      if (depth >= 8) return
+      u = u substr(t, rs); mk = mk reps(q == "" ? "o" : "i", n - rs + 1); un += n - rs + 1
+      if (q != "" && index(substr(t, qs), "gh")) nested = nested q substr(t, qs) "\001"
+      cut(u, mk, un, 0)
+      if (depth > 8) return
       nn = split(nested, nx, "\001")
-      for (i = 1; i <= nn; i++)
-        if (index(nx[i], "gh")) scan(nx[i], depth + 1)
+      for (i = 1; i <= nn; i++) {
+        r = nx[i]
+        q = substr(r, 1, 1); r = substr(r, 2)
+        if (depth == 8) { gsub(/["\047\\]/, "", r); scan(r, 99); continue }
+        if (q == "\"") r = dq_decode(r)
+        scan(r, depth + 1)
+      }
     }
     {
       u = $0

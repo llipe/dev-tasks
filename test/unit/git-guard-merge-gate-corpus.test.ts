@@ -26,7 +26,8 @@
  *
  * Rows added on top of the harvest: the Q4-1, Q4-2 and R4-1 forms (block)
  * and their non-default-base twins (allow). Q4-2 is the only must-fix set no
- * older hook blocked.
+ * older hook blocked. Two endpoint forms with a substitution inside the
+ * number were added with the fix, which now fails them closed.
  *
  * `gh` is the stub in test/fixtures/git-guard/bin; no call reaches GitHub and
  * nothing is merged.
@@ -592,6 +593,11 @@ const BLOCK: Row[] = [
   [`gh api -X PUT -f sha=$(git rev-parse $(git branch --show-current)) ${EP}`],
   [`x=$(gh api -X PUT -f sha=$(git rev-parse HEAD) ${EP})`],
   [`gh api -X PUT -f sha=$(git rev-parse HEAD) ${EP} >/dev/null`],
+  // Added: a substitution inside the endpoint now reads as unknown text and
+  // fails closed, like `pulls/$N/merge` (no hook version blocked these; they
+  // were documented as produced by another command).
+  [`gh api -X PUT repos/o/r/pulls/$((11+1))/merge`],
+  [`gh api -X PUT repos/o/r/pulls/$(echo 12)/merge`],
   // Generated rows (long commands from the timing probes).
   [rep("gh api repos/o/r/pulls/12", 199) + ` && gh api -X PUT ${EP}`],
   [`gh api -X PUT ${EP} -f commit_message='${"x".repeat(20480)}'`],
@@ -973,11 +979,6 @@ const KNOWN_LIMITS: [string, string][] = [
     "an argument list built by another language",
   ],
   [`gh api -X PUT repos/o/r/pulls/12/./merge`, "a path with a ./ segment"],
-  [`gh api -X PUT repos/o/r/pulls/$((11+1))/merge`, "an endpoint part produced by another command"],
-  [
-    `gh api -X PUT repos/o/r/pulls/$(echo 12)/merge`,
-    "an endpoint part produced by another command",
-  ],
 ];
 
 interface Result {

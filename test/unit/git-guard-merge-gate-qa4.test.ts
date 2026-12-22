@@ -7,12 +7,14 @@
  *
  * Three kinds of case:
  * - `it`: the guard behaves as D-57, D-80 and D-81 ask today.
- * - `it.fails`: a must-fix bypass, recorded as a repro. Each one turns into
- *   an `it` when the guard is fixed.
+ * - The two must-fix findings were `it.fails` repros and are `it` cases now
+ *   that the last fix pass (D-85) closes them:
  *   - Q4-1 (regression in 0e83f5e): an escaped double quote inside a
  *     double-quoted wrapper script (`bash -c "gh api -X PUT \"...\""`).
  *     The commit before this pass blocked every one of these shapes.
  *   - Q4-2: a redirection glued to the endpoint (`.../merge>/dev/null`).
+ *   Their rows, and every other probe, also sit in the regression corpus,
+ *   `git-guard-merge-gate-corpus.test.ts`.
  * - `it.skip` with a reason: an inherent limit of a best-effort, local,
  *   pattern-matching hook (AGENTS.md § Hooks: "Hooks are advisory, not the
  *   gate"). Branch protection is the control.
@@ -209,42 +211,42 @@ describe("QA4 timing", () => {
 });
 
 describe("QA4 must-fix Q4-1: an escaped double quote inside a double-quoted wrapper", () => {
-  // Regression in 0e83f5e; 273573b blocked every case below. The top-level
-  // pass marks the whole wrapper script as quoted, so it never cuts at the
-  // inner `gh` word and leaves the inner `\"` quotes on the tokens. The
-  // recursive pass re-reads the raw region without undoing the double-quote
-  // escapes, so `\"` stays an escape there: the quotes are kept as literal
-  // characters on the endpoint or method (`"repos/.../merge"`), a `"gh"` is
-  // not seen as a command word, and a nested `\"...\"` script is never
-  // entered. The sibling rule blocks `bash -c "gh pr merge \"12\""` and
+  // Regression in 0e83f5e; 273573b blocked every case below. The recursive
+  // pass re-read the raw region without undoing the double-quote escapes,
+  // so the inner `\"` quotes stayed on the endpoint or method, a `"gh"` was
+  // not seen as a command word, and a nested `\"...\"` script was never
+  // entered. Fixed: a double-quoted region is decoded before it is re-read.
+  // The sibling rule blocks `bash -c "gh pr merge \"12\""` and
   // `bash -c "bash -c \"gh pr merge 12\""`.
   it("control: the sibling gh pr merge rule blocks the same shapes", () => {
     expect(runHook(`bash -c "gh pr merge \\"12\\""`).status).toBe(2);
     expect(runHook(`bash -c "bash -c \\"gh pr merge 12\\""`).status).toBe(2);
   });
-  it.fails.each([
+  it.each([
     `bash -c "gh api -X PUT \\"${EP}\\""`,
     `bash -c "gh api -X \\"PUT\\" ${EP}"`,
     `bash -c "echo hi; \\"gh\\" api -X PUT ${EP}"`,
     `bash -c "bash -c \\"gh api -X PUT ${EP}\\""`,
     `sh -c "gh api --method \\"PUT\\" \\"/${EP}\\""`,
     `eval "gh api -X PUT \\"${EP}\\""`,
+    `ssh host "gh api -X PUT \\"${EP}\\""`,
   ])("Q4-1: blocks %j", (command) => {
     expect(runHook(command).status).toBe(2);
   });
 });
 
 describe("QA4 must-fix Q4-2: a redirection glued to the endpoint or method", () => {
-  // Pre-existing (273573b allows these too). `>` and `<` outside quotes are
-  // not cut points, so the endpoint token reads `.../merge>/dev/null` and no
-  // longer ends in `merge`; `-X PUT>/dev/null` reads the method as
-  // `PUT>/dev/null`. The shell strips the redirection and runs the merge.
-  // The sibling rule blocks `gh pr merge 12>/dev/null`.
+  // Pre-existing (273573b allowed these too). The endpoint token read
+  // `.../merge>/dev/null` and no longer ended in `merge`; `-X PUT>/dev/null`
+  // read the method as `PUT>/dev/null`. The shell strips the redirection and
+  // runs the merge. Fixed: a redirection outside quotes and its target are
+  // dropped from the piece. The sibling rule blocks
+  // `gh pr merge 12>/dev/null`.
   it("control: the sibling gh pr merge rule and a spaced redirection are blocked", () => {
     expect(runHook("gh pr merge 12>/dev/null").status).toBe(2);
     expect(runHook(`gh api -X PUT ${EP} >/dev/null`).status).toBe(2);
   });
-  it.fails.each([
+  it.each([
     `gh api -X PUT ${EP}>/dev/null`,
     `gh api -X PUT ${EP}>out.json`,
     `gh api -X PUT ${EP}>>log`,
@@ -269,12 +271,16 @@ describe("QA4 inherent limits of a best-effort hook (reported, not fixed)", () =
     },
   );
 
-  it.skip("inherent limit: one quoted region of 400 KB or more takes over 10 s, because the awk cutter builds its text one character at a time; a Bash command that size is not a plausible form and the call still blocks or allows correctly inside the 60 s hook timeout", () => {
+  it.skip("inherent limit: one quoted region of 400 KB or more takes seconds (about 3 s after the D-85 pass, 14 s before it), because the awk cutter walks its text one character at a time; a Bash command that size is not a plausible form and the call still blocks or allows correctly inside the 60 s hook timeout", () => {
     const result = runHook(`gh api -f x="${"ab gh ".repeat(70000)}" repos/o/r/pulls/1`);
     expect(result.ms).toBeLessThan(5000);
   });
 
-  it.skip("inherent limit: the depth-8 recursion cap returns without judging (fail-open), but no input reaches it: a quoted region cannot hold an unescaped quote of its own kind and escapes are not decoded on recursion, so the cutter reads at most two quote levels (see Q4-1)", () => {
-    expect(true).toBe(true);
+  it("past the depth-8 recursion cap a region is read flat, so 12 double-quoted wrapper levels still block", () => {
+    let command = `gh api -X PUT ${EP}`;
+    for (let level = 1; level <= 12; level++) {
+      command = `bash -c "${command.replace(/[\\"$`]/g, (m) => `\\${m}`)}"`;
+      if (level >= 8) expect(runHook(command).status).toBe(2);
+    }
   });
 });
