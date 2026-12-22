@@ -25,8 +25,9 @@
  * 6. A shadow verdict carries its door's score (§8.7, S-005): the
  *    repository's comments of the last 90 days, then each earlier verdict's
  *    pull request and, when merged at the verdict's commit, the check runs
- *    on its merge commit. A GitHub error while reading it leaves the verdict
- *    standing with `Score: unavailable (<reason>)` (D-75).
+ *    on its merge commit. A GitHub read error while reading it leaves the
+ *    verdict standing with `Score: unavailable (<reason>)` (D-75); any other
+ *    exception is the normal `error` answer (D-77).
  *
  * A GitHub error after the request was identified posts an `error` comment
  * and exits 1; before that, it exits 1 with no comment. Once a merge has
@@ -633,15 +634,17 @@ async function readScore(o: EvaluateOptions, c: ScoreContext): Promise<ScoreShow
 }
 
 /**
- * The score, or why it is unavailable (§8.7 step 4, D-75): any error while
- * reading it leaves the verdict standing, and an unavailable score never
- * counts toward the bar.
+ * The score, or why it is unavailable (§8.7 step 4, D-75): a GitHub read
+ * error while reading it leaves the verdict standing, and an unavailable
+ * score never counts toward the bar. Any other exception propagates to the
+ * normal `error` answer, so a bug stays visible (D-77).
  */
 async function readScoreOrReason(o: EvaluateOptions, c: ScoreContext): Promise<ScoreShown> {
   try {
     return await readScore(o, c);
   } catch (err) {
-    const why = err instanceof Error ? err.message : String(err);
+    if (!(err instanceof GitHubError)) throw err;
+    const why = err.message;
     o.log(`merge-gate evaluate: score unavailable, ${c.door} door: ${why}`);
     return { unavailable: why };
   }

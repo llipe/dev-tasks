@@ -255,3 +255,39 @@ describe("D-76: each retry first re-reads the comments", () => {
     expect(r.posts.length).toBe(3);
   });
 });
+
+describe("D-77: only a GitHub read error makes the score unavailable", () => {
+  const shadow = () => {
+    const rules = baseRules() as { doors: Record<string, { mode: string }> };
+    rules.doors.documentation.mode = "shadow";
+    return buildScenario({ rules, comments: [request(minutesAgo(NOW, 1))] });
+  };
+
+  it("a GitHub error (HTTP 502) on the scan: the verdict stands, the score unavailable", async () => {
+    const s = shadow();
+    s.prefixes![argv.scanPrefix()] = fail(502);
+    const r = await evaluate(s);
+    expect(r.exitCode).toBe(0);
+    expect(r.line).toMatchObject({ outcome: "would-merge" });
+    expect(r.posts[0]).toMatch(/^Score: unavailable \(/m);
+  });
+
+  it("a GitHub answer of the wrong shape is a read error: unavailable", async () => {
+    const s = shadow();
+    s.prefixes![argv.scanPrefix()] = ok({ not: "a list" });
+    const r = await evaluate(s);
+    expect(r.exitCode).toBe(0);
+    expect(r.line).toMatchObject({ outcome: "would-merge" });
+    expect(r.posts[0]).toMatch(/^Score: unavailable \(/m);
+  });
+
+  it("any other exception while reading the score is the normal error answer", async () => {
+    const r = await evaluate(shadow(), throwingOn(/issues\/comments\?since=/, "boom: a bug"));
+    expect(r.exitCode).toBe(1);
+    expect(r.line).toMatchObject({ outcome: "error", door: "documentation" });
+    expect(r.line?.detail).toContain("boom: a bug");
+    expect(r.posts.length).toBe(1);
+    expect(parseGateComment(r.posts[0])).toMatchObject({ marker: { outcome: "error" } });
+    expect(r.posts[0]).not.toContain("Score: unavailable");
+  });
+});
