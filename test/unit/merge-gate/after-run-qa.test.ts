@@ -138,8 +138,10 @@ describe("security-negative: a forged hold marker does not stop the hold comment
       { user: { login: "coordinator" } },
       `request=8001 door=documentation sha=${GATE_PR_HEAD} outcome=merged path=fallback`,
     );
+    // A user token: on an App token, fleet_app null is refused (D-79).
     const r = await run(
       buildAfterRunScenario({
+        token: "user",
         rules: { ...baseRules(), fleet_app: null },
         comments: { [GATE_PR]: [fallbackMerged, holdBy(`${FLEET}[bot]`)] },
       }),

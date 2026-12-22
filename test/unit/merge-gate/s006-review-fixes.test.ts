@@ -357,3 +357,43 @@ describe("D-78: after-run strips a trailing #fragment from the run URL", () => {
     expect(r.log).toEqual([]);
   });
 });
+
+describe("D-79: after-run on an App token with fleet_app null refuses", () => {
+  const fallbackMerged = gateMerged(
+    { user: { login: "coordinator" } },
+    `request=8001 door=documentation sha=${GATE_PR_HEAD} outcome=merged path=fallback`,
+  );
+
+  it("App token, fleet_app null: the reason, exit 1, no writes", async () => {
+    const r = await afterRun(
+      buildAfterRunScenario({
+        token: "app",
+        rules: { ...baseRules(), fleet_app: null },
+        comments: { [GATE_PR]: [fallbackMerged] },
+      }),
+    );
+    expect(r.exitCode).toBe(1);
+    expect(r.outcome).toBe("error");
+    expect(r.message).toMatch(/fleet_app/);
+    expect(writes(r.log)).toEqual([]);
+    expect(callsMatching(r.log, /commits\/.*\/pulls/)).toEqual([]);
+  });
+
+  it("a user token with fleet_app null still sets the hold for a writer's fallback merge", async () => {
+    const r = await afterRun(
+      buildAfterRunScenario({
+        token: "user",
+        rules: { ...baseRules(), fleet_app: null },
+        comments: { [GATE_PR]: [fallbackMerged] },
+      }),
+    );
+    expect(r.exitCode).toBe(0);
+    expect(r.outcome).toBe("hold-set");
+  });
+
+  it("an App token with fleet_app named is unchanged", async () => {
+    const r = await afterRun(buildAfterRunScenario({ token: "app" }));
+    expect(r.exitCode).toBe(0);
+    expect(r.outcome).toBe("hold-set");
+  });
+});

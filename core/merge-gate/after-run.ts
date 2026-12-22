@@ -14,7 +14,8 @@
  *    checked (D-78); a URL still unsafe is refused before any call.
  * 2. The repository, its default branch and the rules file from that branch.
  *    No file: no gate, so "not a gate merge", exit 0. A file that is not
- *    valid: exit 1 naming the first error.
+ *    valid: exit 1 naming the first error. On an App token (the fleet path)
+ *    with `fleet_app: null`: exit 1 with the reason, nothing written (D-79).
  * 3. The pull requests GitHub lists for the commit, keeping those merged
  *    with `<sha>` as their merge commit; their comments and the authors'
  *    permission. None carries a trusted `merged` answer: "not a gate merge",
@@ -270,6 +271,15 @@ async function afterRun(given: AfterRunOptions, found: number[]): Promise<AfterR
   const parsed = parseRules(source);
   if (!parsed.ok) return error(`the rules file is invalid: ${parsed.error}`);
   const rules = parsed.rules;
+  // D-79, the rule `evaluate` applies (D-66): on the fleet path a null
+  // fleet_app means the fleet's own answers and hold comments cannot be
+  // trusted, so its hold comment would be one its dedupe ignores.
+  if (path === "fleet" && rules.fleet_app === null) {
+    return error(
+      "fleet_app is null in the rules file, so on an App token (the fleet path) no fleet answer " +
+        "can be trusted; name the fleet's GitHub App in fleet_app. Nothing was written",
+    );
+  }
 
   const merged = (await readCommitPulls(o.runner, repo, sha)).filter(
     (p) => p.merged && p.merge_commit_sha === sha,

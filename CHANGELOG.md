@@ -41,6 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - fix(merge-gate): after a merge, the `merged` comment is retried only after a network error or a `5xx`, never after a `4xx`; before each retry the comments are re-read, and a trusted `merged` answer to the same request already there ends the retries as posted (#377)
 - fix(merge-gate): only a GitHub read error makes the shadow score `unavailable`; any other exception while reading it is the normal `error` answer, so a bug stays visible (#377)
 - fix(merge-gate): `merge-gate after-run` strips a trailing `#fragment` from `--run-url` before checking it, in the argument parser and in the command; a URL still unsafe exits `2` before any call (#377)
+- fix(merge-gate): `merge-gate after-run` on an App token with `fleet_app: null` prints the reason and exits `1` with nothing written, the rule `evaluate` already applies (#377)
 
 ### Changed
 
