@@ -888,13 +888,30 @@ describe("shadow score (S-005 AC-5 to AC-7; §8.6, §8.7, D-52)", () => {
     }
   });
 
-  it("an error reading the score is an error comment, exit 1, never a score of 0 (D-50)", async () => {
+  it("D-75: an error reading the score keeps the verdict; the score line reads unavailable, never a score of 0", async () => {
     const s = scenario({ rules: shadowRules() });
     s.prefixes![argv.scanPrefix()] = fail(502);
     const r = await run(s);
-    expect(r.exitCode).toBe(1);
-    expect(r.line).toMatchObject({ outcome: "error", door: "documentation" });
-    expect(parseGateComment(r.posts[0])).toMatchObject({ marker: { outcome: "error" } });
+    expect(r.exitCode).toBe(0);
+    expect(r.line).toMatchObject({ outcome: "would-merge", door: "documentation" });
+    expect(r.posts.length).toBe(1);
+    expect(parseGateComment(r.posts[0])).toMatchObject({ marker: { outcome: "would-merge" } });
+    expect(r.posts[0]).toMatch(/^Score: unavailable \(.*HTTP 502.*\)$/m);
+    expect(r.posts[0]).not.toContain("Score, documentation door");
+    expect(r.posts[0]).not.toContain("Bar:");
+    expect(r.stderr.join("\n")).toMatch(/score unavailable/);
+  });
+
+  it("D-75: an unavailable score on a would-not-merge verdict keeps its condition", async () => {
+    const s = scenario({
+      rules: shadowRules(),
+      hold: { state: "open", labels: ["merge-hold"] },
+    });
+    s.prefixes![argv.scanPrefix()] = fail(500);
+    const r = await run(s);
+    expect(r.exitCode).toBe(0);
+    expect(r.line).toMatchObject({ outcome: "would-not-merge", condition: "hold" });
+    expect(r.posts[0]).toMatch(/^Score: unavailable \(/m);
   });
 });
 

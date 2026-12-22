@@ -196,6 +196,18 @@ export interface ScoreLine {
   met: boolean;
 }
 
+/**
+ * A score that could not be read (§8.7 step 4, D-75): the verdict stands and
+ * the line reads `Score: unavailable (<reason>)`. It never counts toward the bar.
+ */
+export interface ScoreUnavailable {
+  /** Why, as GitHub or `gh` said it; escaped onto one line when rendered. */
+  unavailable: string;
+}
+
+/** What a shadow verdict's score line shows. */
+export type ScoreShown = ScoreLine | ScoreUnavailable;
+
 export interface GateCommentInput {
   marker: GateMarker;
   /** The condition named first, or `null`. */
@@ -209,7 +221,7 @@ export interface GateCommentInput {
   /** A standard door set to `on` evaluated as `shadow` (PRD AC-12). */
   forced_shadow: boolean;
   /** Shown on `would-merge` and `would-not-merge` only. */
-  score: ScoreLine | null;
+  score: ScoreShown | null;
   /** The protection read returned 403 or 404 (D-27, D-58). */
   protection_notice: boolean;
   /** GitHub's message when the head branch could not be deleted after a merge (§8.5). */
@@ -314,7 +326,8 @@ export function renderGateComment(input: GateCommentInput): string {
   return lines.join("\n") + "\n";
 }
 
-function scoreLine(door: GateMarker["door"], score: ScoreLine): string {
+function scoreLine(door: GateMarker["door"], score: ScoreShown): string {
+  if ("unavailable" in score) return `Score: unavailable (${escapeInline(score.unavailable)})`;
   const counted =
     score.clean === 0 || score.since === null
       ? `${score.clean} clean`
@@ -325,7 +338,7 @@ function scoreLine(door: GateMarker["door"], score: ScoreLine): string {
 /** What the snapshot layer adds after acting on a decision (S-004). */
 export interface GateCommentExtras {
   protection_notice: boolean;
-  score?: ScoreLine | null;
+  score?: ScoreShown | null;
   branch_delete_error?: string | null;
   /**
    * Only for `merge` reported as `not-merged` (§8.5): `state`, with

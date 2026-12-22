@@ -25,7 +25,8 @@
  * 6. A shadow verdict carries its door's score (§8.7, S-005): the
  *    repository's comments of the last 90 days, then each earlier verdict's
  *    pull request and, when merged at the verdict's commit, the check runs
- *    on its merge commit.
+ *    on its merge commit. A GitHub error while reading it leaves the verdict
+ *    standing with `Score: unavailable (<reason>)` (D-75).
  *
  * A GitHub error after the request was identified posts an `error` comment
  * and exits 1; before that, it exits 1 with no comment. Once a merge has
@@ -41,7 +42,7 @@ import {
   gateCommentFor,
   renderGateComment,
   type GateCommentExtras,
-  type ScoreLine,
+  type ScoreShown,
 } from "./comment.js";
 import { decideGate, decidePreDoor } from "./decide.js";
 import {
@@ -373,7 +374,7 @@ async function evaluate(o: EvaluateOptions, known: Known): Promise<EvaluateResul
     if (decision.outcome !== "merge") {
       const shadow = decision.outcome === "would-merge" || decision.outcome === "would-not-merge";
       if (shadow && (decision.door === "documentation" || decision.door === "standard")) {
-        const score = await readScore(o, {
+        const score = await readScoreOrReason(o, {
           repo,
           door: decision.door,
           rules: pre.rules,
@@ -523,7 +524,7 @@ interface ScoreContext {
  * check runs on its merge commit. Any read error is an error, never a score
  * of 0 (D-50).
  */
-async function readScore(o: EvaluateOptions, c: ScoreContext): Promise<ScoreLine> {
+async function readScore(o: EvaluateOptions, c: ScoreContext): Promise<ScoreShown> {
   const comments = await readRecentComments(o.runner, c.repo, scoreWindowStart(c.now));
   const fresh = loginsToCheck(comments).filter((l) => !c.checked.has(l));
   for (const login of fresh) c.checked.add(login);
@@ -562,6 +563,21 @@ async function readScore(o: EvaluateOptions, c: ScoreContext): Promise<ScoreLine
       ` (${score.verdicts.length} verdicts, ${misses} misses); bar ${score.met ? "met" : "not met"}`,
   );
   return { clean: score.clean, since: score.since, met: score.met };
+}
+
+/**
+ * The score, or why it is unavailable (§8.7 step 4, D-75): any error while
+ * reading it leaves the verdict standing, and an unavailable score never
+ * counts toward the bar.
+ */
+async function readScoreOrReason(o: EvaluateOptions, c: ScoreContext): Promise<ScoreShown> {
+  try {
+    return await readScore(o, c);
+  } catch (err) {
+    const why = err instanceof Error ? err.message : String(err);
+    o.log(`merge-gate evaluate: score unavailable, ${c.door} door: ${why}`);
+    return { unavailable: why };
+  }
 }
 
 /** Whether a rejected merge call means the pull request is already merged (D-58). */

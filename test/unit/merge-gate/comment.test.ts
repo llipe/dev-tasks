@@ -457,6 +457,30 @@ describe("score line (MU-38; §8.6, D-52 form only)", () => {
       renderGateComment(input({ marker: shadow, score: { clean: 0, since: null, met: false } })),
     ).toContain("Score, documentation door: 0 clean. Bar: 30 clean over 14 days. not met.");
   });
+
+  it("D-75: an unavailable score reads `Score: unavailable (<reason>)`, with no count and no bar", () => {
+    const shadow = marker({ outcome: "would-not-merge" });
+    const body = renderGateComment(
+      input({ marker: shadow, failed: "hold", score: { unavailable: "HTTP 502: Bad Gateway" } }),
+    );
+    expect(body).toContain("\nScore: unavailable (HTTP 502: Bad Gateway)\n");
+    expect(body).not.toContain("Bar:");
+    expect(body).not.toContain("clean");
+  });
+
+  it("D-75: the reason is GitHub's text, escaped onto one line", () => {
+    const body = renderGateComment(
+      input({
+        marker: marker({ outcome: "would-merge" }),
+        score: { unavailable: "boom\n| x | y |\n@owner #5" },
+      }),
+    );
+    const line = body.split("\n").find((l) => l.startsWith("Score: unavailable ("))!;
+    expect(line).toBeDefined();
+    expect(line).not.toContain("@owner");
+    expect(line).toContain("\\|");
+    expect(body.split("\n").filter((l) => l.startsWith("| x"))).toEqual([]);
+  });
 });
 
 describe("no secret (MU-39)", () => {

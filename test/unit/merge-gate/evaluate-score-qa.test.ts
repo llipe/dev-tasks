@@ -220,19 +220,24 @@ describe("evaluate: score inputs (qa-engineer, S-005 completion gate)", () => {
         o.scan!.push(note(4, "miss", "flaky", NOW - DAY));
       },
     ],
-  ])("D-50: %s: an error comment, exit 1, never a score", async (name, arrange) => {
-    const o = twoClean();
-    arrange(o);
-    const s = buildScenario({ comments: [request(minutesAgo(NOW, 1))], ...o });
-    if (name.includes("check runs")) s.responses[argv.mergeRuns(mergeOf(4))] = fail(502);
-    if (name.includes("permission")) s.responses[argv.permission("flaky")] = fail(500);
-    const r = await runScenario(s);
-    expect(r.exitCode).toBe(1);
-    expect(r.line).toMatchObject({ outcome: "error", door: "documentation" });
-    expect(r.posts.length).toBe(1);
-    expect(parseGateComment(r.posts[0])).toMatchObject({ marker: { outcome: "error" } });
-    expect(r.posts[0]).not.toContain("Score,");
-  });
+  ])(
+    "D-75: %s: the verdict stands, the score is unavailable, never counted",
+    async (name, arrange) => {
+      const o = twoClean();
+      arrange(o);
+      const s = buildScenario({ comments: [request(minutesAgo(NOW, 1))], ...o });
+      if (name.includes("check runs")) s.responses[argv.mergeRuns(mergeOf(4))] = fail(502);
+      if (name.includes("permission")) s.responses[argv.permission("flaky")] = fail(500);
+      const r = await runScenario(s);
+      expect(r.exitCode).toBe(0);
+      expect(r.line).toMatchObject({ outcome: "would-merge", door: "documentation" });
+      expect(r.posts.length).toBe(1);
+      expect(parseGateComment(r.posts[0])).toMatchObject({ marker: { outcome: "would-merge" } });
+      expect(r.posts[0]).toMatch(/^Score: unavailable \(.+\)$/m);
+      expect(r.posts[0]).not.toContain("Score,");
+      expect(r.posts[0]).not.toContain("Bar:");
+    },
+  );
 });
 
 describe("evaluate: D-70 edge (qa-engineer, S-005 completion gate)", () => {
