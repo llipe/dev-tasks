@@ -554,7 +554,11 @@ export async function readPullFate(
   };
 }
 
-/** Every check run on a merge commit, with its conclusion and completion time (§8.7). */
+/**
+ * Every check run on a merge commit, with its conclusion and completion time
+ * (§8.7): every run, re-runs included (`filter=all`), every page, so a
+ * failure later re-run green is still seen (D-73).
+ */
 export async function readMergeCommitRuns(
   runner: GhRunner,
   repo: string,
@@ -564,7 +568,7 @@ export async function readMergeCommitRuns(
   if (!SHA.test(sha)) shape(what, "the merge commit is not hexadecimal");
   const list = await paged(
     runner,
-    `repos/${repo}/commits/${sha}/check-runs?per_page=100&filter=latest`,
+    `repos/${repo}/commits/${sha}/check-runs?per_page=100&filter=all`,
     what,
   );
   return list.flatMap((page) => {

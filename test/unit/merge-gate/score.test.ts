@@ -227,16 +227,57 @@ describe("classification (MU-48; S-005 AC-1, D-20, D-52)", () => {
     expect(score(w).verdicts[0]).toMatchObject({ kind: "miss", at: iso(mergeAt + H) });
   });
 
-  it("only a concluded failure is a miss: cancelled, skipped, neutral and in-progress runs are not", () => {
+  it("D-73: success, skipped, neutral and a run not yet concluded are not a miss", () => {
+    const w = world();
+    addVerdict(w, 1, shaOf(1), verdictAt);
+    setPull(w, 1, merged(1, mergeAt));
+    w.runs.set(mergeCommitOf(1), [
+      { name: "a", conclusion: "success", completed_at: iso(mergeAt + H) },
+      { name: "b", conclusion: "skipped", completed_at: iso(mergeAt + H) },
+      { name: "c", conclusion: "neutral", completed_at: iso(mergeAt + H) },
+      { name: "d", conclusion: null, completed_at: null },
+    ]);
+    expect(score(w).verdicts[0].kind).toBe("clean");
+  });
+
+  it.each(["failure", "cancelled", "timed_out", "action_required", "stale", "startup_failure"])(
+    "D-73: a merge-commit run that concluded %s is a miss, dated by its completion",
+    (conclusion) => {
+      const w = world();
+      addVerdict(w, 1, shaOf(1), verdictAt);
+      setPull(w, 1, merged(1, mergeAt));
+      w.runs.set(mergeCommitOf(1), [
+        { name: "test", conclusion: "success", completed_at: iso(mergeAt + MIN) },
+        { name: "deploy", conclusion, completed_at: iso(mergeAt + 2 * H) },
+      ]);
+      expect(score(w).verdicts[0]).toMatchObject({
+        kind: "miss",
+        at: iso(mergeAt + 2 * H),
+        reason: `check deploy concluded ${conclusion} on the merge commit`,
+      });
+    },
+  );
+
+  it("D-73: a failure re-run green still counts (every run is read, not the latest)", () => {
+    const w = world();
+    addVerdict(w, 1, shaOf(1), verdictAt);
+    setPull(w, 1, merged(1, mergeAt));
+    w.runs.set(mergeCommitOf(1), [
+      { name: "deploy", conclusion: "failure", completed_at: iso(mergeAt + H) },
+      { name: "deploy", conclusion: "success", completed_at: iso(mergeAt + 2 * H) },
+    ]);
+    expect(score(w).verdicts[0]).toMatchObject({ kind: "miss", at: iso(mergeAt + H) });
+  });
+
+  it("D-73: /merge unrelated excuses a cancelled or timed-out run as it does a failure", () => {
     const w = world();
     addVerdict(w, 1, shaOf(1), verdictAt);
     setPull(w, 1, merged(1, mergeAt));
     w.runs.set(mergeCommitOf(1), [
       { name: "a", conclusion: "cancelled", completed_at: iso(mergeAt + H) },
-      { name: "b", conclusion: "skipped", completed_at: iso(mergeAt + H) },
-      { name: "c", conclusion: "neutral", completed_at: iso(mergeAt + H) },
-      { name: "d", conclusion: null, completed_at: null },
+      { name: "b", conclusion: "timed_out", completed_at: iso(mergeAt + H) },
     ]);
+    addNote(w, 1, "unrelated", mergeAt + 2 * H);
     expect(score(w).verdicts[0].kind).toBe("clean");
   });
 

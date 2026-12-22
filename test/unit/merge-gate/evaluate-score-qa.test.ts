@@ -159,7 +159,7 @@ describe("evaluate: score inputs (qa-engineer, S-005 completion gate)", () => {
     expect(r.posts[0]).toContain("Score, documentation door: 0 clean.");
   });
 
-  it("a failed deploy run on a merge commit is a miss; runs are read with filter=latest", async () => {
+  it("a failed deploy run on a merge commit is a miss; every run is read with filter=all (D-73)", async () => {
     const o = twoClean();
     o.mergeRuns![mergeOf(4)] = [
       {
@@ -171,8 +171,23 @@ describe("evaluate: score inputs (qa-engineer, S-005 completion gate)", () => {
     ];
     const r = await run(o);
     expect(callsMatching(r.log, /check-runs/).map((c) => c.argv.join(" "))).toEqual(
-      expect.arrayContaining([argv.checkRuns(mergeOf(3)), argv.checkRuns(mergeOf(4))]),
+      expect.arrayContaining([argv.mergeRuns(mergeOf(3)), argv.mergeRuns(mergeOf(4))]),
     );
+    expect(r.posts[0]).toContain("Score, documentation door: 0 clean.");
+  });
+
+  it("D-73: a deploy that failed, then was re-run green, is still a miss", async () => {
+    const o = twoClean();
+    o.mergeRuns![mergeOf(4)] = [
+      { name: "deploy", status: "completed", conclusion: "success", completed_at: iso(NOW - DAY) },
+      {
+        name: "deploy",
+        status: "completed",
+        conclusion: "timed_out",
+        completed_at: iso(NOW - 2 * DAY),
+      },
+    ];
+    const r = await run(o);
     expect(r.posts[0]).toContain("Score, documentation door: 0 clean.");
   });
 
@@ -209,7 +224,7 @@ describe("evaluate: score inputs (qa-engineer, S-005 completion gate)", () => {
     const o = twoClean();
     arrange(o);
     const s = buildScenario({ comments: [request(minutesAgo(NOW, 1))], ...o });
-    if (name.includes("check runs")) s.responses[argv.checkRuns(mergeOf(4))] = fail(502);
+    if (name.includes("check runs")) s.responses[argv.mergeRuns(mergeOf(4))] = fail(502);
     if (name.includes("permission")) s.responses[argv.permission("flaky")] = fail(500);
     const r = await runScenario(s);
     expect(r.exitCode).toBe(1);

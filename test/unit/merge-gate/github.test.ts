@@ -500,10 +500,10 @@ describe("the score's reads (S-005; §6 Score, D-52)", () => {
     await expect(readPullFate(runner, REPO, 3)).rejects.toBeInstanceOf(GitHubError);
   });
 
-  it("reads every check run on a merge commit with its completion time", async () => {
+  it("reads every check run on a merge commit, re-runs included (filter=all, D-73), with its completion time", async () => {
     const sha = "3edddddddddddddddddddddddddddddddddddddd";
     const { runner, log } = runnerFor(
-      only(argv.checkRuns(sha), pages(recorded("check-runs-merge-commit"))),
+      only(argv.mergeRuns(sha), pages(recorded("check-runs-merge-commit"))),
     );
     expect(await readMergeCommitRuns(runner, REPO, sha)).toEqual([
       { name: "test", conclusion: "success", completed_at: "2026-12-10T12:09:00Z" },
@@ -513,7 +513,31 @@ describe("the score's reads (S-005; §6 Score, D-52)", () => {
         completed_at: "2026-12-10T12:14:00Z",
       },
     ]);
-    expect(log.map((c) => c.argv.join(" "))).toEqual([argv.checkRuns(sha)]);
+    expect(log.map((c) => c.argv.join(" "))).toEqual([argv.mergeRuns(sha)]);
+    expect(argv.mergeRuns(sha)).toContain("filter=all");
+  });
+
+  it("reads every page of a merge commit's runs (D-50, D-73)", async () => {
+    const sha = "3edddddddddddddddddddddddddddddddddddddd";
+    const run = (name: string, conclusion: string) => ({
+      name,
+      status: "completed",
+      conclusion,
+      completed_at: "2026-12-10T12:14:00Z",
+    });
+    const { runner } = runnerFor(
+      only(
+        argv.mergeRuns(sha),
+        pages(
+          { total_count: 2, check_runs: [run("deploy", "failure")] },
+          { total_count: 2, check_runs: [run("deploy", "success")] },
+        ),
+      ),
+    );
+    expect((await readMergeCommitRuns(runner, REPO, sha)).map((r) => r.conclusion)).toEqual([
+      "failure",
+      "success",
+    ]);
   });
 });
 

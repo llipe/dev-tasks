@@ -117,6 +117,9 @@ export const argv = {
   permission: (login: string, r = REPO) => `api repos/${r}/collaborators/${login}/permission`,
   checkRuns: (sha = HEAD, r = REPO) =>
     `api --paginate repos/${r}/commits/${sha}/check-runs?per_page=100&filter=latest`,
+  /** Every run on a merge commit, re-runs included (§8.7, D-73): `filter=all`. */
+  mergeRuns: (sha: string, r = REPO) =>
+    `api --paginate repos/${r}/commits/${sha}/check-runs?per_page=100&filter=all`,
   status: (sha = HEAD, r = REPO) => `api --paginate repos/${r}/commits/${sha}/status?per_page=100`,
   hold: (n = 7, r = REPO) => `api repos/${r}/issues/${n}`,
   protection: (b = "main", r = REPO) => `api repos/${r}/branches/${b}/protection`,
@@ -257,7 +260,7 @@ export function buildScenario(o: ScenarioOptions = {}): Scenario {
       "exitCode" in pull || "stdout" in pull ? (pull as Answer) : ok(pull);
   }
   for (const [sha, runs] of Object.entries(o.mergeRuns ?? {})) {
-    r[argv.checkRuns(sha)] = pages({ total_count: runs.length, check_runs: runs });
+    r[argv.mergeRuns(sha)] = pages({ total_count: runs.length, check_runs: runs });
   }
   return {
     responses: r,

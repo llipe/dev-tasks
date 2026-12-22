@@ -11,8 +11,10 @@
  *    and commit count once.
  * 2. Each is a miss when its pull request was closed unmerged, merged at
  *    another commit, carries `/merge miss`, or has a check run on its merge
- *    commit that concluded `failure` (a deploy workflow included) and no
- *    `/merge unrelated`. A miss is dated when it became known: the close,
+ *    commit that concluded other than `success`, `neutral` or `skipped` (a
+ *    deploy workflow included; every run, so a failure re-run green still
+ *    counts, D-73) and no `/merge unrelated`. A run not yet concluded is not
+ *    a miss yet. A miss is dated when it became known: the close,
  *    the merge, the note, or the failed run's completion; with several
  *    reasons, the first. Clean when merged at the verdict's commit and not
  *    a miss; pending otherwise.
@@ -50,6 +52,9 @@ export interface PullFate {
   /** The merge commit, read only when `merged`. */
   merge_commit_sha: string | null;
 }
+
+/** The conclusions that are not a miss, as for the `checks` condition (D-73). */
+const PASSING_CONCLUSIONS: ReadonlySet<string> = new Set(["success", "neutral", "skipped"]);
 
 /** One check run on a merge commit. */
 export interface MergeCommitRun {
@@ -171,12 +176,11 @@ function classify(
     const unrelated = notes.some((n) => n.kind === "unrelated");
     const runs = input.merge_runs.get(fate.merge_commit_sha) ?? [];
     for (const run of runs) {
-      if (run.conclusion === "failure" && !unrelated) {
-        misses.push({
-          at: timeOr(run.completed_at, timeOr(fate.merged_at, now)),
-          reason: `check ${run.name} failed on the merge commit`,
-        });
-      }
+      if (unrelated || run.conclusion === null || PASSING_CONCLUSIONS.has(run.conclusion)) continue;
+      misses.push({
+        at: timeOr(run.completed_at, timeOr(fate.merged_at, now)),
+        reason: `check ${run.name} concluded ${run.conclusion} on the merge commit`,
+      });
     }
   }
 
