@@ -32,9 +32,11 @@
  * and exits 1; before that, it exits 1 with no comment. Once a merge has
  * succeeded nothing turns the outcome into `error`: a failed branch delete
  * or protection read is reported on stderr and the run exits 0 as `merged`
- * (D-70). The `merged` comment is retried up to three times; if it still
- * cannot be posted the run exits 1 with the JSON line saying `merged`
- * (D-74). Every run that exits 0 or 1 returns exactly one JSON line, an
+ * (D-70). The `merged` comment is retried up to three times, only after a
+ * network error or a 5xx, and each retry first re-reads the comments and
+ * stops if a trusted `merged` answer to the request is already there (D-76);
+ * if it still cannot be posted the run exits 1 with the JSON line saying
+ * `merged` (D-74). Every run that exits 0 or 1 returns exactly one JSON line, an
  * unexpected exception included (D-54). The clock and the retry delays are
  * parameters; no environment variable is read.
  */
@@ -50,6 +52,7 @@ import { decideGate, decidePreDoor } from "./decide.js";
 import {
   deleteBranch,
   detectPath,
+  GitHubError,
   mergePullRequest,
   postComment,
   readCheckRunPages,
@@ -275,6 +278,35 @@ async function evaluate(o: EvaluateOptions, known: Known): Promise<EvaluateResul
       now,
     });
 
+    /**
+     * Whether a trusted `merged` answer to the request being answered is
+     * already on the pull request (D-76), read before each retry of the
+     * post. A read that fails is "not known": the retry goes ahead.
+     */
+    const mergedAnswerThere = async (headSha: string): Promise<boolean> => {
+      if (answering === null) return false;
+      try {
+        const now = await readComments(o.runner, repo, o.pr);
+        const fresh = loginsToCheck(now).filter((l) => !checked.has(l));
+        if (fresh.length > 0) {
+          for (const l of fresh) checked.add(l);
+          permissions = { ...permissions, ...(await readPermissions(o.runner, repo, fresh)) };
+        }
+        const rules = pre.kind === "stop" ? null : pre.rules;
+        return answersTo(answering.request.id, now, rules?.fleet_app ?? null, permissions).some(
+          (a) =>
+            a.parsed.known &&
+            a.parsed.marker.outcome === "merged" &&
+            a.parsed.marker.sha === headSha.toLowerCase(),
+        );
+      } catch (err) {
+        o.log(
+          `merge-gate evaluate: the comments could not be re-read before the retry (${(err as Error).message}); posting again`,
+        );
+        return false;
+      }
+    };
+
     /** Post the answer for `decision` as `outcome`, then report it. */
     const answer = async (
       decision: GateDecision,
@@ -304,7 +336,8 @@ async function evaluate(o: EvaluateOptions, known: Known): Promise<EvaluateResul
       const body = renderGateComment(
         gateCommentFor(decision, outcome, { ...extras, protection_notice: notice }),
       );
-      // After a merge the answer is retried (D-74); any other answer is tried once.
+      // After a merge the answer is retried (D-74), only after a network
+      // error or a 5xx (D-76); any other answer is tried once.
       const retries = outcome === "merged" ? AFTER_MERGE_RETRIES : 0;
       for (let attempt = 0; ; attempt++) {
         try {
@@ -312,9 +345,16 @@ async function evaluate(o: EvaluateOptions, known: Known): Promise<EvaluateResul
           break;
         } catch (err) {
           const why = (err as Error).message;
-          if (attempt < retries) {
+          if (attempt < retries && retryablePost(err)) {
             o.log(`merge-gate evaluate: the comment could not be posted (${why}); trying again`);
             await afterMerge.sleep(afterMerge.delayMs);
+            // D-76: a post GitHub took but did not confirm is not posted twice.
+            if (await mergedAnswerThere(decision.sha)) {
+              o.log(
+                `merge-gate evaluate: merged: the merged answer is already there; not posting it again`,
+              );
+              return { exitCode: 0, line: reported };
+            }
             continue;
           }
           o.log(`merge-gate evaluate: ${outcome}, but the comment could not be posted: ${why}`);
@@ -628,6 +668,16 @@ async function reReadAfterMerge(
       await retry.sleep(retry.delayMs);
     }
   }
+}
+
+/**
+ * Whether a failed post of the `merged` answer is tried again (D-76): only
+ * after a network error (no HTTP status, or a runner that threw) or a 5xx.
+ * A 4xx is GitHub's answer and is not retried.
+ */
+function retryablePost(err: unknown): boolean {
+  if (err instanceof GitHubError) return err.status === null || err.status >= 500;
+  return !(err instanceof GhNotFoundError);
 }
 
 /** Whether a rejected merge call means the pull request is already merged (D-58). */

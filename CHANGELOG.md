@@ -38,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - fix(merge-gate): a check run on a shadow verdict's merge commit is a miss when it concluded anything but `success`, `neutral` or `skipped` (not only `failure`), and every run is read (`filter=all`), so a failure later re-run green still counts; `/merge unrelated` still excuses it (#376)
 - fix(merge-gate): a GitHub error while reading the shadow score no longer turns the verdict into an `error` answer: the verdict is posted with `Score: unavailable (<reason>)`, which never counts toward the bar (#376)
 - fix(merge-gate): after a merge, the `merged` comment is retried up to three times; if it still cannot be posted the run exits `1` with the JSON line still saying `merged`. After a merge call with no answer, a failing re-read is retried up to three times before the run answers `error` (#376)
+- fix(merge-gate): after a merge, the `merged` comment is retried only after a network error or a `5xx`, never after a `4xx`; before each retry the comments are re-read, and a trusted `merged` answer to the same request already there ends the retries as posted (#377)
 
 ### Changed
 
