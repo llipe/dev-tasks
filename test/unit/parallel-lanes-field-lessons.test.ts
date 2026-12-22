@@ -25,9 +25,13 @@ describe("parallel-lanes lessons from real use", () => {
     expect(read("references/worker.md")).toContain("A `REVIEW` from danny");
   });
 
-  it("merging to main stays with the owner", () => {
-    expect(read("references/lifecycle.md")).toContain("Nobody else merges.");
-    expect(read("SKILL.md")).toMatch(/merge to `main`;[^|]*\|\s*\*\*owner\*\*/);
+  it("merging to main stays with the owner, or the merge gate through a door set to on (D-56)", () => {
+    expect(read("references/lifecycle.md")).toContain(
+      "No session merges: danny asks the gate, and no session changes its rules or a door's mode.",
+    );
+    expect(read("SKILL.md")).toMatch(
+      /Merge to `main`\s*\|\s*\*\*owner\*\*, or the merge gate through a door set to `on`/,
+    );
   });
 
   it("the coordinator decides alone only with a source, and corrects in the open", () => {
