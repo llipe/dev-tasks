@@ -7,6 +7,7 @@
 | 1.0     | 2026-12-20 | Initial compliance test plan, Design Mode. New id series for this feature (MU, FX, MC, GG, PT, RT, MN, LT, RV, CT, EC, E2E, A), all starting at 1. 28 findings (A-1 to A-28). | verifier |
 | 1.1 | 2026-12-20 | Resolutions recorded: A-1 to A-27 resolved by D-45 to D-58 (specification v1.2, PRD v1.3, stories v1.2); A-28 acknowledged. Cases whose expected result the resolutions fix are listed per finding; the case tables are re-aligned by the implementing story. | product-engineer |
 | 1.2 | 2026-12-22 | Re-aligned to D-57, D-80 and D-81 (S-007 audit F-5): the hook changes in S-007. GG-8 and EC-49 expect a block; GG-9 is replaced by the raw API block's behaviour; PT-5, LT-3, LT-10, the S-007 AC summary, the D-35 row and A-23 no longer say the hook is unchanged or that a raw merge is allowed. | developer |
+| 1.3 | 2026-12-22 | S-007/AC-3 summary includes the chore-line change and the D-84 rule 7 and authority-table change (re-audit R4-3). | developer |
 
 ## Source Input Summary
 
@@ -87,7 +88,7 @@ IDs are written `S-00x/AC-n` in the matrix, numbered in the order the story list
 - **S-004** (#375), 11: AC-1 path from credential; AC-2 rules from the default branch (PRD AC-8); AC-3 no rules file (PRD AC-1); AC-4 merge happy path (PRD AC-4); AC-5 shadow (PRD AC-9); AC-6 rules-file PR gets no door (PRD AC-8); AC-7 rejected merge and failed branch delete; AC-8 `mergeable: null` re-read; AC-9 error comment and exit 1; AC-10 JSON line; AC-11 fork branch kept.
 - **S-005** (#376), 7: AC-1 classification; AC-2 score and dedupe; AC-3 reset (PRD AC-10); AC-4 bar (PRD AC-10); AC-5 score line per door (PRD AC-9); AC-6 bar changes nothing; AC-7 90-day window.
 - **S-006** (#377), 6: AC-1 hold set and comment (PRD AC-13); AC-2 not a gate merge; AC-3 run twice; AC-4 next `evaluate` refused (PRD AC-13); AC-5 no clearing or revert path; AC-6 null hold issue exits 1.
-- **S-007** (#378), 6: AC-1 D-21 paragraph in eight files (PRD AC-18); AC-2 parity test fails on a difference; AC-3 planner and github-ops sentences unchanged; AC-4 Hooks and README paragraphs; AC-5 guard test (PRD AC-16); AC-6 `git-guard.sh` blocks a session's raw API merge into the default branch (D-57; was "no diff to `git-guard.sh`").
+- **S-007** (#378), 6: AC-1 D-21 paragraph in eight files (PRD AC-18); AC-2 parity test fails on a difference; AC-3 the github-ops chore line names the merge gate on three platforms (and, by D-84, rule 7 and the authority-table row), and the specific-PR planner and github-ops lines are unchanged (D-56); AC-4 Hooks and README paragraphs; AC-5 guard test (PRD AC-16); AC-6 `git-guard.sh` blocks a session's raw API merge into the default branch (D-57; was "no diff to `git-guard.sh`").
 - **S-008** (#379), 7: AC-1 SKILL merge row; AC-2 lifecycle L5; AC-3 "Merged without you" and "Waiting on you" (PRD AC-19); AC-4 fallback and hold duties; AC-5 owner notes and worker limits; AC-6 `GATE` log kind; AC-7 a test asserts each.
 - **S-009** (#380), 5: AC-1 runbook passes docs-structure and is indexed; AC-2 topics covered; AC-3 limits stated; AC-4 the two manual checks with a result place; AC-5 CHANGELOG and roadmap.
 
