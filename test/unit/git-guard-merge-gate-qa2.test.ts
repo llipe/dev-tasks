@@ -149,7 +149,6 @@ describe("QA2: normal developer commands stay allowed (no over-blocking)", () =>
     `env -S 'pnpm run test'`,
     `ssh host "ls -la; uptime"`,
     `git commit -m "fix: mention gh api pulls/1/merge in text"`,
-    `git commit -m "test: cover gh api -X PUT ${EP} block"`,
     `bash -c "git commit -m 'fix: mention gh api pulls/1/merge in text'"`,
     `bash -c "git log --grep=mergePullRequest"`,
     `bash -c "grep -rn 'gh api' docs | grep merge"`,
@@ -180,6 +179,14 @@ describe("QA2: normal developer commands stay allowed (no over-blocking)", () =>
   it("allows a raw merge into a non-default base", () => {
     expect(runHook(`gh api -X PUT ${EP}`, NON_DEFAULT).status).toBe(0);
   });
+
+  // Fix pass 2 (R2-3): text naming a raw merge is judged like text naming
+  // `gh pr merge <n>`, so this commit message is allowed only when PR 12
+  // does not target the default branch (see git-guard-merge-gate-r2.test.ts).
+  it("allows a commit message naming a raw merge of a PR into a non-default base", () => {
+    const command = `git commit -m "test: cover gh api -X PUT ${EP} block"`;
+    expect(runHook(command, NON_DEFAULT).status).toBe(0);
+  });
 });
 
 describe("QA2: a long command does not hang the hook", () => {
@@ -197,7 +204,7 @@ describe("QA2: a long command does not hang the hook", () => {
   }, 60_000);
 });
 
-describe("QA2 must-fix finding (open)", () => {
+describe("QA2 must-fix finding G-1 (fixed in fix pass 2)", () => {
   // G-1 (high): a multi-line wrapper script whose first line is `echo`,
   // `printf` or `cat` hides the raw API merge. The outer executed view maps a
   // newline inside quotes to a space, so the re-scanned inner script is one
@@ -209,7 +216,7 @@ describe("QA2 must-fix finding (open)", () => {
   it("control: the sibling gh pr merge rule blocks the same shape", () => {
     expect(runHook(`bash -c 'echo hi\ngh pr merge 12 --merge'`).status).toBe(2);
   });
-  it.fails.each([
+  it.each([
     `bash -c 'echo hi\ngh api -X PUT ${EP}'`,
     `bash -c "echo hi\ngh api -X PUT ${EP}"`,
     `bash -c 'echo hi\n  gh api -X PUT ${EP}'`,
@@ -220,7 +227,7 @@ describe("QA2 must-fix finding (open)", () => {
   ])("G-1: blocks the REST merge after an echo-like first line %j", (command) => {
     expect(runHook(command).status).toBe(2);
   });
-  it.fails("G-1: blocks the GraphQL merge after an echo first line", () => {
+  it("G-1: blocks the GraphQL merge after an echo first line", () => {
     const command = `bash -c 'echo hi\ngh api graphql -f query="${MUTATION}"'`;
     expect(runHook(command, NON_DEFAULT).status).toBe(2);
   });
@@ -228,11 +235,8 @@ describe("QA2 must-fix finding (open)", () => {
 
 describe("QA2 inherent limits of a best-effort hook (reported, not fixed)", () => {
   const reason =
-    "inherent limit: the call is built by another interpreter, an escape the hook does not decode, a positional parameter, or a command too long for the hook timeout; branch protection is the control (AGENTS.md § Hooks)";
+    "inherent limit: the call is built from an escape the hook does not decode, a positional parameter, or a command too long for the hook timeout; branch protection is the control (AGENTS.md § Hooks)";
   it.skip.each([
-    `python3 -c "import os; os.system('gh api -X PUT ${EP}')"`,
-    `perl -e 'system("gh api -X PUT ${EP}")'`,
-    `node -e "require('child_process').execSync('gh api -X PUT ${EP}')"`,
     `bash -c $'gh\\x20api -X PUT ${EP}'`,
     `bash -c "gh api -X PUT \\$0" ${EP}`,
     `about 750 chained wrapper segments: the hook passes the 60 s timeout and Claude Code fails open (600 segments measured at 49 s)`,

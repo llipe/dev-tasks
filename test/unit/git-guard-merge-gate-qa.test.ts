@@ -291,19 +291,20 @@ describe("QA follow-up: wrappers, re-scanned as their own command line (F-1)", (
     expect(runHook(command, { GIT_GUARD_STUB_PR_BASE: "integration/x" }).status).toBe(2);
   });
 
-  it("an inner script the guard cannot parse fails closed", () => {
-    const { status, stderr } = runHook(`bash -c "gh api -X PUT 'repos/o/r/pulls/12/merge"`, {
-      GIT_GUARD_STUB_PR_BASE: "integration/x",
-    });
-    expect(status).toBe(2);
-    expect(stderr).toContain("fail-closed");
+  // Fix pass 2 (#378): the block reads segment text like the `gh pr merge`
+  // check, with no tokenizer and no depth limit, so an unbalanced inner
+  // quote or deep nesting no longer hides the PR number: the base is
+  // resolved, and only a default base is blocked.
+  it("an inner script with an unbalanced quote is still read and its base resolved", () => {
+    const c = `bash -c "gh api -X PUT 'repos/o/r/pulls/12/merge"`;
+    expect(runHook(c).status).toBe(2);
+    expect(runHook(c, { GIT_GUARD_STUB_PR_BASE: "integration/x" }).status).toBe(0);
   });
 
-  it("nesting past the depth limit fails closed, whatever the base", () => {
+  it("deep nesting is still read and its base resolved", () => {
     const c = `${"eval ".repeat(8)}gh api -X PUT ${EP}`;
-    const { status, stderr } = runHook(c, { GIT_GUARD_STUB_PR_BASE: "integration/x" });
-    expect(status).toBe(2);
-    expect(stderr).toContain("fail-closed");
+    expect(runHook(c).status).toBe(2);
+    expect(runHook(c, { GIT_GUARD_STUB_PR_BASE: "integration/x" }).status).toBe(0);
   });
 
   it.each([
@@ -362,14 +363,11 @@ describe("QA inherent limits of a best-effort hook (reported, not fixed)", () =>
     `echo ${EP} | xargs gh api -X PUT`,
     `xargs gh api -X PUT < endpoints.txt`,
     `E=${EP}; gh api -X PUT $E`,
-    `gh api -X PUT repos/o/r/pulls/$N/merge`,
-    `gh api -X PUT "$(echo ${EP})"`,
     `gh api graphql -F query=@merge.graphql`,
     `gh api graphql --input body.json`,
     `gh api graphql -f query="$(cat q.graphql)"`,
     `gh api graphql --input - <<'EOF'\n{"query":"mutation { \\u006dergePullRequest(input: {}) { clientMutationId } }"}\nEOF`,
-    `gh alias set m 'api -X PUT ${EP}' && gh m`,
-    `gh api -X PUT repos/o/r/pulls/12//merge (server-side path normalisation unverified)`,
-    `gh api -X PUT REPOS/o/r/pulls/12/merge (server-side case handling unverified)`,
+    `gh m (an alias set in an earlier command)`,
+    `gh api -X PUT repos/o/r/pulls/13/../12/merge (server-side path normalisation unverified)`,
   ])(`%j: ${reason}`, () => {});
 });
