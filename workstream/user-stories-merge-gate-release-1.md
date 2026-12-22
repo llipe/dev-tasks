@@ -6,6 +6,7 @@
 
 | Version | Date       | Summary                                                                 | Author                    |
 | ------- | ---------- | ----------------------------------------------------------------------- | ------------------------- |
+| 1.8 | 2026-12-22 | D-88 to D-91 from the S-008 audit: S-008 records the developer's calls; S-009 carries the lanes wording and test fixes. | @llipe / planner |
 | 1.7 | 2026-12-22 | D-76 to D-79 from the S-006 audit: S-007 carries the code fixes; S-009 names the workflow run URL. | @llipe / planner |
 | 1.6 | 2026-12-22 | D-73 to D-75 from the S-005 audit: S-006 carries the score and post fixes; S-009 tells the owner to report a merged pull request without a gate comment. | @llipe / planner |
 | 1.5 | 2026-12-21 | D-70 to D-72 from the S-004 audit: S-005 carries the `evaluate` fixes (merge after a lost answer, no `error` after a merge, JSON line on any exception, default-branch delete guard, hold-issue link, exit-code table); S-009 warns against `GITHUB_TOKEN` and lists the URL limitation. | @llipe / planner |
@@ -563,6 +564,10 @@ Specification §15.3. Skill text only; Claude Code only.
 - `test/unit/parallel-lanes-merge-gate.test.ts` - new
 - `test/unit/parallel-lanes-field-lessons.test.ts` - updated pins
 
+#### Recorded during implementation
+
+The owner's decisions D-88 to D-91 refine these criteria; S-009 carries the wording fixes. danny asks whenever the rules file exists on `main` unless it parses and sets every door to `off` (D-89), never about her own pull requests (D-90), and waits for the gate's answer before sending the owner the merge request. A fleet `error` answer also triggers the single fallback run (PRD FR-29). Neither a `/merge` nor the fallback runs while the `production-infra` lock is held or `main` is red (D-88). Only a pull request danny asked about that merged without a gate comment is reported (D-91).
+
 ---
 
 ### Story S-009: Runbook and release notes
@@ -588,6 +593,7 @@ Specification §15.4; PRD FR-38.
 - [ ] It states the limits: requests and fallback runs need a user token (§7); never run `evaluate` with a workflow's `GITHUB_TOKEN` (D-71); a GitHub issue URL in a file name can create a cross-reference (D-72); when posting the answer fails, the JSON line's outcome is the one to trust, and a merged pull request without a gate comment is reported to the owner (D-74); the fleet passes the workflow run's own URL (`workflow_run.html_url`) to `after-run` (D-78); single identity, Kiro and Copilot guards including the raw API merge (#369), no server-side protection required, the 90-day score window.
 - [ ] It lists the two checks to run on the first consumer before any door is `on` (path detection, App-token merge starts workflows) with a place to record the result.
 - [ ] `CHANGELOG.md` has the release entry; `docs/roadmap.md` row for release 1 is updated by the delivering run.
+- [ ] The S-008 review fixes: the lanes files state D-88 to D-91 in one wording; the CHANGELOG lanes entry names the fleet-`error` fallback trigger; tests pin the `error` trigger, the lock and red-`main` deferral of both the request and the fallback, the own-pull-request rule and the D-91 report scope.
 
 #### Business Rules
 

@@ -5,6 +5,7 @@
 | Version | Date       | Summary                                  | Author                    |
 | ------- | ---------- | ---------------------------------------- | ------------------------- |
 | 1.0     | 2026-12-20 | Initial plan, all nine stories selected. | @llipe / product-engineer |
+| 1.7 | 2026-12-22 | S-008 delivered; task 9.15 added for the S-008 review fixes (D-88 to D-91). | @llipe / planner |
 | 1.6 | 2026-12-22 | S-007 and S-009 sections regenerated from stories v1.7 (D-76 to D-79); delivered sections kept. | @llipe / planner |
 | 1.5 | 2026-12-22 | S-006 and S-009 sections regenerated from stories v1.6 (D-73 to D-75); delivered sections kept. | @llipe / planner |
 | 1.4 | 2026-12-21 | S-005 and S-009 sections regenerated from stories v1.5 (D-70 to D-72); delivered sections kept. | @llipe / planner |
@@ -338,6 +339,7 @@ Test-first: in every story the tests of a step are written before its code.
   - [ ] 9.10 Run Tests (Integration Tests): `pnpm run lint` (docs-structure).
   - [ ] 9.11 Run Tests (Manual/UI Testing): follow the runbook on a scratch repository up to the first shadow verdict using the fallback path.
   - [ ] 9.12 Record the acceptance-criteria-to-test mapping: criteria 1 and 5 to checks; 2 to 4 to a reviewer's read.
+  - [ ] 9.15 Apply the S-008 review fixes (D-88 to D-91, F-2, F-3, F-5, F-7): one wording for when danny asks in `SKILL.md`, `lifecycle.md`, `coordinator.md` and `shared-state.md`; no `/merge` and no fallback run while the `production-infra` lock is held or `main` is red; danny's own pull requests are not asked; the merged-without-comment report covers only pull requests danny asked about; the CHANGELOG names the fleet-`error` trigger; tests pin each, test first
   - [ ] 9.13 Run quality gates: `pnpm run validate` and `pnpm run audit`; add the `CHANGELOG.md` entry under `[Unreleased]`
   - [ ] 9.14 Run the completion gate: `qa-engineer` records `coverage_gate`, then the `verifier` audit
 

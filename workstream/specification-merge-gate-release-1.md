@@ -1,11 +1,12 @@
 # Specification: merge-gate, release 1
 
-> **Status: v1.9, amended during implementation with the owner's decisions D-59 to D-87 (2026-12-21 to 2026-12-22).** v1.2 was approved by @llipe on 2026-12-21; v1.1 on 2026-12-20.
+> **Status: v1.10, amended during implementation with the owner's decisions D-59 to D-91 (2026-12-21 to 2026-12-22).** v1.2 was approved by @llipe on 2026-12-21; v1.1 on 2026-12-20.
 
 ## Changelog
 
 | Version | Date       | Summary                                                                                              | Author                    |
 | ------- | ---------- | ---------------------------------------------------------------------------------------------------- | ------------------------- |
+| 1.10 | 2026-12-22 | S-008 audit resolved with D-88 to D-91 and the developer's recorded calls (§15.3): when danny asks, the fleet-`error` fallback, the lock and red-`main` deferral, own pull requests, and the scope of the merged-without-comment report. | @llipe / planner |
 | 1.9 | 2026-12-22 | S-007 closed with D-84 to D-87: the github-ops merge-authority wording carries the gate exception (D-84); the closing rule is a green regression corpus, later findings are limits (D-85); the raw API block adds a text backstop beside its parser (D-86) with no later-method override (D-87). | @llipe / planner |
 | 1.8 | 2026-12-22 | S-007 audits resolved with D-80 to D-83: the raw API block reads command text like the `gh pr merge` check, so text naming a REST merge into the default branch is blocked (§12, D-81) and text naming a GraphQL merge is always blocked (§12, D-80); other API writes are a follow-up (D-82); old merge wording outside the §15.2 list is updated (§15.2, D-83). | @llipe / planner |
 | 1.7 | 2026-12-22 | S-006 audit resolved with D-76 to D-79: post retry only on a network error or 5xx, with a re-read for a duplicate first (§8.5, D-76); score unavailable only for a GitHub read error (§8.7, D-77); `after-run` strips a URL fragment (§8.8, D-78) and refuses an App token when `fleet_app` is null (§8.8, D-79). | @llipe / planner |
@@ -427,8 +428,8 @@ The D-21 paragraph replaces the rule in: `CLAUDE.md`, `CLAUDE.md.template`, `AGE
 ### 15.3 `parallel-lanes` (PRD FR-35 to FR-37)
 
 - `SKILL.md` § 5: the merge row reads "owner, or the merge gate through a door set to `on`".
-- `references/lifecycle.md` L5: after marking a pull request ready, danny posts `/merge <head sha>` when the repository has a rules file. The evidence line gains `gate: <outcome>`.
-- `references/coordinator.md`: the "Merged without you" brief section; a refused or no-door pull request stays under "Waiting on you" with the gate's reason; after 30 minutes without an answer danny runs `evaluate` once and never after a refusal; a hold is reported and cleared only on the owner's word or after danny has diagnosed the red run; only the owner posts `/merge miss` and `/merge unrelated`.
+- `references/lifecycle.md` L5: after marking a pull request ready, danny posts `/merge <head sha>` when `.dev-tasks/merge-gate.json` exists on `main`, unless it parses and sets every door to `off`; an invalid file is asked, so the gate's `rules` refusal reaches the owner (D-89). danny does not ask about her own pull requests (D-90). danny waits for the gate's answer before sending the owner the merge request. The evidence line gains `gate: <outcome>`.
+- `references/coordinator.md`: the "Merged without you" brief section; a refused or no-door pull request stays under "Waiting on you" with the gate's reason; after 30 minutes without an answer, or on a fleet `error` answer, danny runs `evaluate` once and never after a refusal; danny neither posts `/merge` nor runs that fallback while the `production-infra` lock is held or `main` is red (D-88); a pull request danny asked about that was merged without a gate comment is reported (D-74, D-91); a hold is reported and cleared only on the owner's word or after danny has diagnosed the red run; only the owner posts `/merge miss` and `/merge unrelated`.
 - `references/worker.md`: a worker never posts `/merge` on its own pull request and never runs the gate.
 - `references/shared-state.md`: a `GATE` log kind.
 - `test/unit/parallel-lanes-field-lessons.test.ts` is updated where it pins the old wording (D-56).
@@ -517,6 +518,10 @@ None.
 | D-85 | S-007 closes after one bounded pass with the regression corpus green; later findings are documented limits. |
 | D-86 | A text backstop beside the parser reads the text that runs with quotes and backslashes removed; either check blocks. |
 | D-87 | The backstop has no later-method override: any PUT plus a merge endpoint counts as a merge. |
+| D-88 | No `/merge` and no fallback run while the `production-infra` lock is held or `main` is red. |
+| D-89 | danny asks whenever the rules file exists, unless it parses and sets every door to `off`. |
+| D-90 | danny does not ask the gate about her own pull requests. |
+| D-91 | Only a pull request danny asked about, merged without a gate comment, is reported. |
 
 WHAT-phase decisions cited above: D-16, D-18, D-21. D-44 (the request names its commit: `/merge <sha>`) was recorded at approval and refines D-18.
 
