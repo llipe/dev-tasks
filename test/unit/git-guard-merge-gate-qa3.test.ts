@@ -6,8 +6,8 @@
  *
  * Three kinds of case:
  * - `it`: the guard behaves as D-57 asks today.
- * - `it.fails`: a must-fix finding. The form is common, the guard claims to
- *   block it, and the sibling `gh pr merge` rule blocks the same shape.
+ * - The two must-fix findings, Q3-1 and Q3-2, were `it.fails` repros and are
+ *   now `it` cases: the final narrow fix pass (D-80 to D-83) closed both.
  * - `it.skip` with a reason: an inherent limit of a best-effort, local,
  *   pattern-matching hook (AGENTS.md § Hooks: "Hooks are advisory, not the
  *   gate"). Branch protection is the control.
@@ -219,16 +219,16 @@ describe("QA3 timings", () => {
 });
 
 describe("QA3 must-fix Q3-1: a quoted value before the method or endpoint", () => {
-  // The awk pass strips quotes, then cuts the segment at `;`, `&`, `|`, `)`,
-  // a backtick and every `gh` word, so a separator or `gh` inside a quoted
-  // field value splits one call in two. The method lands in one piece and
-  // the endpoint in the other, and neither piece is judged a merge. A
-  // conventional-commit title such as `feat(x): y` is enough. The sibling
-  // rule blocks the same shape: `gh pr merge 12 --subject "feat(x): y"`.
+  // The awk pass used to strip quotes, then cut the segment at `;`, `&`,
+  // `|`, `)`, a backtick and every `gh` word, so a separator or `gh` inside
+  // a quoted field value split one call in two. It now cuts only at
+  // separators and `gh` command words outside quotes, and removes quotes per
+  // piece. The sibling rule blocks the same shape:
+  // `gh pr merge 12 --subject "feat(x): y"`.
   it("control: the sibling gh pr merge rule blocks the same shape", () => {
     expect(runHook(`gh pr merge --subject "feat(x): y" 12`).status).toBe(2);
   });
-  it.fails.each([
+  it.each([
     `gh api -X PUT -f commit_title="feat(x): y" ${EP}`,
     `gh api ${EP} -f commit_title="feat(x): y" -X PUT`,
     `gh api ${EP} -f commit_title='feat(x): y' -X PUT`,
@@ -243,14 +243,15 @@ describe("QA3 must-fix Q3-1: a quoted value before the method or endpoint", () =
 });
 
 describe("QA3 must-fix Q3-2: a printf or echo -e escape glued to the endpoint", () => {
-  // Backslashes are deleted, so `merge\n` reads as `mergen` and the endpoint
-  // no longer matches. `printf`, `echo -e` and `$'...'` turn `\n` into a
+  // Backslashes used to be deleted, so `merge\n` read as `mergen` and the
+  // endpoint no longer matched. A `\n`, `\t`, `\r` or bare `\` escape is now
+  // a word boundary. `printf`, `echo -e` and `$'...'` turn `\n` into a
   // newline, so the shell on the other end of the pipe runs the merge. The
   // sibling rule blocks `printf 'gh pr merge 12\n' | sh`.
   it("control: the sibling gh pr merge rule blocks the same shape", () => {
     expect(runHook(`printf 'gh pr merge 12\\n' | sh`).status).toBe(2);
   });
-  it.fails.each([
+  it.each([
     `printf 'gh api -X PUT ${EP}\\n' | sh`,
     `echo -e 'gh api -X PUT ${EP}\\n' | bash`,
     `printf 'gh api -X PUT ${EP}\\ngh pr list\\n' | sh`,
@@ -267,6 +268,48 @@ describe("QA3 inherent limits of a best-effort hook (reported, not fixed)", () =
     `node -e 'require("child_process").execFileSync("gh",["api","-X","PUT","${EP}"])'`,
     `gh api -X PUT ./${EP}`,
     `gh api -X PUT repos/o/r/pulls/12/./merge`,
-    `750 chained raw merges into a non-default base: one gh pr view each (9.3 s with the stub), so a slow real gh passes the hook timeout and Claude Code fails open`,
+    `750 chained raw merges of distinct pull requests into a non-default base: one gh pr view each (a repeated pull request is looked up once) (9.3 s with the stub), so a slow real gh passes the hook timeout and Claude Code fails open`,
   ])(`%j: ${reason}`, () => {});
+});
+
+describe("Final fix pass (D-80, D-81): quote-aware cuts and escape boundaries", () => {
+  it.each([
+    `gh api -X PUT repos/o/r/pulls/12/m\\erge`,
+    `gh api -X PUT 'repos/o/r/pulls/12/m\\erge'`,
+    `g\\h api -X PUT ${EP}`,
+    `x=$(g\\h api -X PUT ${EP})`,
+    `gh api -f title='a;gh api -X PUT x' ${EP}`,
+    `bash -c "gh api -X PUT ${EP} -f t='feat(x): y'"`,
+    `bash -c 'echo "gh api -X PUT ${EP}" | sh'`,
+    `gh api -X PUT "$(echo ${EP})"`,
+    `"/usr/bin/gh" api -X PUT ${EP}`,
+  ])("still blocks %j (base main)", (command) => {
+    expect(runHook(command).status).toBe(2);
+  });
+
+  it.each([
+    `gh api ${EP} -f commit_title="feat(x): y" -X PUT`,
+    `printf 'gh api -X PUT ${EP}\\n' | sh`,
+  ])("allows the Q3 form %j into a non-default base", (command) => {
+    expect(runHook(command, NON_DEFAULT).status).toBe(0);
+  });
+
+  it.each([
+    `gh api repos/o/r/pulls/12 -f x='y) gh' -X GET`,
+    `git commit -m "fix(git-guard): cut raw API merge pieces only outside quotes (#378)"`,
+  ])("allows %j", (command) => {
+    expect(runHook(command).status).toBe(0);
+  });
+
+  // D-80: text naming the GraphQL merge mutation is always blocked, whatever
+  // the base, because a GraphQL merge names no pull request whose base can
+  // be read.
+  it.each([
+    `git commit -m "docs: gh api graphql with mergePullRequest is refused"`,
+    `git commit -m "docs: refuse the mergePullRequest mutation over gh api graphql"`,
+    `grep -rn "gh api graphql" docs | grep mergePullRequest`,
+    `pnpm vitest run -t "gh api graphql mergePullRequest"`,
+  ])("D-80: blocks the GraphQL merge text %j with a non-default stub base", (command) => {
+    expect(runHook(command, NON_DEFAULT).status).toBe(2);
+  });
 });

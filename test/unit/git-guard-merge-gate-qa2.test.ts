@@ -233,12 +233,27 @@ describe("QA2 must-fix finding G-1 (fixed in fix pass 2)", () => {
   });
 });
 
+describe("QA2 former limits the text-based block now covers (R3-3)", () => {
+  // Two entries of the QA2 limits list no longer describe the guard: the
+  // endpoint passed as `$0` sits in the same segment as the call, and the
+  // one awk pass judges hundreds of wrapped segments in milliseconds.
+  it("blocks the positional-parameter form", () => {
+    expect(runHook(`bash -c "gh api -X PUT \\$0" ${EP}`).status).toBe(2);
+  });
+  it("judges 750 chained wrapper segments with a merge at the end in under 5 s", () => {
+    const chain = Array.from(
+      { length: 750 },
+      () => `bash -c 'echo hi; gh api repos/o/r/pulls/12'`,
+    ).join(" && ");
+    const start = Date.now();
+    const result = runHook(`${chain} && bash -c 'gh api -X PUT ${EP}'`);
+    expect(result.status).toBe(2);
+    expect(Date.now() - start).toBeLessThan(5000);
+  });
+});
+
 describe("QA2 inherent limits of a best-effort hook (reported, not fixed)", () => {
   const reason =
-    "inherent limit: the call is built from an escape the hook does not decode, a positional parameter, or a command too long for the hook timeout; branch protection is the control (AGENTS.md § Hooks)";
-  it.skip.each([
-    `bash -c $'gh\\x20api -X PUT ${EP}'`,
-    `bash -c "gh api -X PUT \\$0" ${EP}`,
-    `about 750 chained wrapper segments: the hook passes the 60 s timeout and Claude Code fails open (600 segments measured at 49 s)`,
-  ])(`%j: ${reason}`, () => {});
+    "inherent limit: the call is built from an escape the hook does not decode; branch protection is the control (AGENTS.md § Hooks)";
+  it.skip.each([`bash -c $'gh\\x20api -X PUT ${EP}'`])(`%j: ${reason}`, () => {});
 });
