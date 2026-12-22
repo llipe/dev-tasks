@@ -280,10 +280,12 @@ Every answer is one comment whose first line is a hidden marker:
 ```text
 <!-- merge-gate:v1 request=<comment id> door=<documentation|standard|none> sha=<head> outcome=<outcome> path=<fleet|fallback> -->
 **Merge gate: <outcome in words>** · <door> door · `<sha7>` · <fleet | local fallback: reason>
+
+<detail: the first failed condition and why, or "every condition holds at <sha7>">
 ```
 
-followed by a table of the conditions `files`, `state`, `checks`,
-`review`, `hold` and `request`, each with its result.
+then a table of the conditions `files`, `state`, `checks`, `review`,
+`hold` and `request`, each with its result.
 
 | Outcome           | Meaning                                                                   |
 | ----------------- | ------------------------------------------------------------------------- |
@@ -292,12 +294,18 @@ followed by a table of the conditions `files`, `state`, `checks`,
 | `merged`          | On: the gate merged at the head commit and deleted the branch.            |
 | `not-merged`      | On: the named condition failed, or GitHub refused the merge (`state`).    |
 | `no-door`         | No door covers the pull request; the comment names the first file or why. |
-| `error`           | The gate could not read GitHub; the fallback may act.                     |
+| `error`           | The gate or the fleet job failed; the fallback may act.                   |
 
 A door set to `off` produces no comment. In release 1 a standard door set
 to `on` is still evaluated as `shadow`, and the comment says so.
 
-Each shadow verdict ends with its door's score:
+Each shadow verdict ends with its door's score. The first verdicts read:
+
+```text
+Score, documentation door: 0 clean. Bar: 30 clean over 14 days. not met.
+```
+
+and once merges have counted:
 
 ```text
 Score, documentation door: 12 clean since 2027-01-04. Bar: 30 clean over 14 days. not met.
@@ -423,18 +431,11 @@ pnpm exec dev-tasks merge-gate evaluate <pr> --repo <owner>/<repo>
 
 It prints exactly one JSON line on stdout:
 
-```json
-{
-  "marker": "merge-gate:v1",
-  "cli": "<version>",
-  "outcome": "would-merge",
-  "door": "documentation",
-  "sha": "<head>",
-  "path": "fallback",
-  "condition": null,
-  "detail": "..."
-}
+```text
+{"marker":"merge-gate:v1","cli":"<version>","outcome":"would-merge","door":"documentation","sha":"<head>","path":"fallback","condition":null,"detail":"every condition holds at <sha7>"}
 ```
+
+The condition results and other notes go to stderr.
 
 | Outcome   | What to do                                                                        |
 | --------- | --------------------------------------------------------------------------------- |
