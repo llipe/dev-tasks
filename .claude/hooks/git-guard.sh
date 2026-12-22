@@ -13,8 +13,9 @@
 #      reviewable path is `gh pr merge <n> --merge --delete-branch`), and the
 #      raw API merge (D-57): `gh api` `PUT` on `repos/<o>/<r>/pulls/<n>/merge`
 #      when the resolved base is the default branch, and `gh api graphql` with
-#      the `mergePullRequest` or `enablePullRequestAutoMerge` mutation.
-#      The merge gate's own `dev-tasks merge-gate ...` command is not blocked.
+#      the `mergePullRequest` or `enablePullRequestAutoMerge` mutation, also
+#      inside a `bash -c`/`sh -c`/`eval` wrapper (re-scanned as its own
+#      command line). The merge gate's own `dev-tasks merge-gate ...` command is not blocked.
 #   2. `git commit` messages must follow Conventional Commits.
 #   3. `gh issue|pr create|edit|comment|review` must not pass a multi-line body
 #      inline via `--body`; `--body-file` (or stdin `--body-file -`) is required.
@@ -765,81 +766,237 @@ norm="$_full_norm"
 # the merge `gh pr merge` performs. A session may not merge a pull request
 # into the default branch through `gh api` either:
 #   - REST: `PUT` (`-X PUT`, `-XPUT`, `-X=PUT`, `--method PUT`,
-#     `--method=PUT`, any case) on `repos/<o>/<r>/pulls/<n>/merge`, with or
-#     without a leading `/`, a host prefix, or a query string. The base is
-#     resolved through `gh pr view <n>` exactly like `gh pr merge` above, and
-#     the block fails CLOSED when it cannot be resolved; a raw merge into a
-#     non-default base is allowed.
-#   - GraphQL: `gh api graphql` whose executed text carries the
-#     `mergePullRequest` or `enablePullRequestAutoMerge` mutation. Those name
-#     the pull request by node id, which `gh pr view` cannot resolve to a
-#     base, so they always fail closed.
+#     `--method=PUT`, a short-flag group such as `-iX PUT` or `-iXPUT`, any
+#     case) on `repos/<o>/<r>/pulls/<n>/merge`, with or without a leading
+#     `/`, a host prefix, a query string or a `#fragment` (gh drops it). The
+#     base is resolved through `gh pr view <n>` exactly like `gh pr merge`
+#     above, and the block fails CLOSED when it cannot be resolved; a raw
+#     merge into a non-default base is allowed.
+#   - GraphQL: `gh api` on any endpoint whose path ends in `graphql`
+#     (`graphql`, `/graphql`, `https://<host>/graphql`,
+#     `https://<host>/api/graphql`) whose segment carries the
+#     `mergePullRequest` or `enablePullRequestAutoMerge` mutation, read after
+#     shell quote removal (`merge''PullRequest`). The whole command line
+#     counts as well when the query can come from outside the segment: a
+#     pipe, a heredoc, `--input`, a file, a variable or a substitution. Those
+#     mutations name the pull request by node id, which `gh pr view` cannot
+#     resolve to a base, so they always fail closed.
+#   - Wrappers: the inner script of a shell wrapper (`bash -c`, `sh -c`,
+#     `zsh -c`, `sudo bash -c`, `env -S`, ...) or of `eval` is re-scanned as
+#     its own command line, recursively up to $_gh_api_max_depth levels. An
+#     inner script the guard cannot tokenize, or one nested deeper, fails
+#     CLOSED when its text holds `gh`, `api` and either merge pattern.
+# Not seen (branch protection is the control): a query read from a file
+# (`-F query=@file`, `--input file`), an endpoint built in a variable or
+# `$(...)`, a `gh alias`, `xargs`, and JSON `\u` escapes.
 # Like every rule here, this reads the executed view: merge-endpoint text in
 # a quoted heredoc or an `echo` that never runs is not a call. The merge
 # gate's own `dev-tasks merge-gate` command is untouched: its CLI calls `gh`
 # through `execFile`, which no hook sees (D-35).
-_gh_api_merge_re='^(https?://[^/]+(/api/v3)?)?/?repos/([^/]+)/([^/]+)/pulls/([0-9]+)/merge/?(\?.*)?$'
-while IFS= read -r _api_seg; do
-  _api_seen=0
-  _api_method=""
-  _api_want_method=0
-  _api_endpoint=""
-  _api_graphql=0
+_gh_api_merge_re='^(https?://[^/]+(/api/v3)?)?/?repos/([^/]+)/([^/]+)/pulls/([0-9]+)/merge/?([?#].*)?$'
+_gh_api_mutation_re='mergePullRequest|enablePullRequestAutoMerge'
+# Words whose arguments are themselves a command line: a shell's `-c` script,
+# `eval`'s words, or a command a wrapper runs through a shell (`su -c`,
+# `env -S`, `watch`, `ssh`). A whitespace-carrying argument after one of them
+# is re-scanned as its own command line (F-1).
+_gh_api_wrappers=" bash sh zsh ksh dash ash mksh fish csh tcsh busybox su runuser sudo doas env ssh watch script nohup timeout "
+_gh_api_max_depth=4
+
+# Text with shell quotes and backslashes removed, so `merge''PullRequest`,
+# `"merge"PullRequest` and `merge\PullRequest` read as the mutation name (F-5).
+_gh_api_unquote() {
+  printf '%s' "$1" | tr -d "\"'\\\\"
+}
+
+# Fail-closed text test for a script the guard cannot parse, or nests too
+# deeply: `gh`, `api`, and either merge pattern anywhere in the text.
+_gh_api_text_is_merge() {
+  local t
+  t="$(_gh_api_unquote "$1")"
+  printf '%s' "$t" | grep -q 'gh' && printf '%s' "$t" | grep -q 'api' \
+    && printf '%s' "$t" | grep -Eq "pulls/[0-9]+/+merge|$_gh_api_mutation_re"
+}
+
+_gh_api_fail_closed() {
+  block "a 'gh api' call inside a shell wrapper or 'eval' names a pull request merge, and the guard could not parse it (or it nests more than $_gh_api_max_depth levels deep), so its target cannot be verified (fail-closed). A session never merges; ask the merge gate ('/merge' on the PR), or ask the user to merge it."
+}
+
+# The method a short-flag group sets, pflag style (F-3): `-X PUT`, `-XPUT`,
+# `-X=PUT`, `-iX PUT`, `-iXPUT`. Prints `want` when the method is the next
+# token, the method when it is attached, and nothing when the group has no
+# `X` or a value-taking flag before `X` consumes the rest of the group.
+_gh_api_short_method() {
+  local t="${1#-}" c i rest
+  for ((i = 0; i < ${#t}; i++)); do
+    c="${t:i:1}"
+    case "$c" in
+      X)
+        rest="${t:i+1}"
+        rest="${rest#=}"
+        if [ -z "$rest" ]; then printf 'want'; else printf '=%s' "$rest"; fi
+        return 0
+        ;;
+      f | F | H | p | q | t) return 0 ;;
+    esac
+  done
+}
+
+# The command word of token $1: leading `(`, `{`, `$`, backtick and quotes
+# stripped, then the path (`/usr/bin/gh` -> `gh`).
+_gh_api_word() {
+  local b="$1"
+  while :; do
+    case "$b" in
+      [\(\{\$\`\"\']*) b="${b:1}" ;;
+      *) break ;;
+    esac
+  done
+  printf '%s' "${b##*/}"
+}
+
+# REST merge: resolve PR $3 in $1/$2 through `gh pr view` and block when its
+# base is the default branch or cannot be resolved.
+_gh_api_rest_check() {
+  local owner="$1" repo="$2" num="$3" base="" lookup_ok=0 default_branch
+  if command -v gh >/dev/null 2>&1; then
+    case "$owner/$repo" in
+      *"{"* | *":"*)
+        base="$(gh pr view "$num" --json baseRefName -q .baseRefName 2>/dev/null </dev/null)" && lookup_ok=1
+        ;;
+      *)
+        base="$(gh pr view "$num" --repo "$owner/$repo" --json baseRefName -q .baseRefName 2>/dev/null </dev/null)" && lookup_ok=1
+        ;;
+    esac
+  fi
+  if [ "$lookup_ok" -ne 1 ] || [ -z "$base" ]; then
+    block "could not verify the base branch of PR #$num for 'gh api -X PUT .../pulls/$num/merge' via 'gh pr view' (gh missing, unauthenticated, or a network error). Refusing to merge (fail-closed): an unverified base could be the default branch. Do not fall back to another merge path or tool surface — stop and ask the user."
+  fi
+  default_branch="$(resolve_default_branch </dev/null)"
+  if [ "$base" = "$default_branch" ]; then
+    block "merging a PR into '$default_branch' through 'gh api' (PUT .../pulls/$num/merge) is not allowed. A session never merges; ask the merge gate ('/merge' on the PR), or ask the user to merge it."
+  fi
+}
+
+# Check one executed-view segment $1. $2 is the command-line context the
+# segment came from (for a stdin-fed or variable-built GraphQL query), $3 the
+# wrapper depth.
+_gh_api_check_segment() {
+  local seg="$1" ctx="$2" depth="$3"
+  local toks rc tok word gh_seen=0 seen=0 method="" want=0 endpoint="" graphql=0
+  local wrap=0 is_eval=0 eval_rest="" m path scope
+
+  toks="$(tokenize "$seg")"
+  rc=$?
+  if [ "$rc" -ne 0 ] && _gh_api_text_is_merge "$seg"; then
+    _gh_api_fail_closed
+  fi
+
   while IFS= read -r tok; do
-    if [ "$_api_seen" -eq 0 ]; then
-      [ "$tok" = "api" ] && _api_seen=1
+    [ -z "$tok" ] && continue
+    if [ "$is_eval" -eq 1 ]; then
+      eval_rest="$eval_rest $tok"
+    fi
+    if [ "$seen" -eq 0 ]; then
+      word="$(_gh_api_word "$tok")"
+      case "$_gh_api_wrappers" in
+        *" $word "*) wrap=1; continue ;;
+      esac
+      if [ "$word" = "eval" ] && [ "$is_eval" -eq 0 ]; then
+        is_eval=1
+        continue
+      fi
+      if [ "$wrap" -eq 1 ]; then
+        case "$tok" in
+          *[[:space:]\;\&\|]*) _gh_api_scan_text "$tok" "$ctx" $((depth + 1)) ;;
+        esac
+      fi
+      if [ "$word" = "gh" ]; then
+        gh_seen=1
+        continue
+      fi
+      [ "$gh_seen" -eq 1 ] && [ "$tok" = "api" ] && seen=1
       continue
     fi
     tok="$(printf '%s' "$tok" | sed "s/[)\`\"']*\$//")"
-    if [ "$_api_want_method" -eq 1 ]; then
-      _api_method="$tok"
-      _api_want_method=0
+    if [ "$want" -eq 1 ]; then
+      method="$tok"
+      want=0
       continue
     fi
     case "$tok" in
-      -X | --method) _api_want_method=1 ;;
-      -X=* | --method=*) _api_method="${tok#*=}" ;;
-      -X*) _api_method="${tok#-X}" ;;
-      graphql | /graphql) _api_graphql=1 ;;
+      --method) want=1 ;;
+      --method=*) method="${tok#*=}" ;;
+      --*) ;;
+      -[!-]*)
+        m="$(_gh_api_short_method "$tok")"
+        case "$m" in
+          want) want=1 ;;
+          =*) method="${m#=}" ;;
+        esac
+        ;;
       *)
-        if [ -z "$_api_endpoint" ] && printf '%s' "$tok" | grep -Eq -- "$_gh_api_merge_re"; then
-          _api_endpoint="$tok"
+        path="${tok%%[?#]*}"
+        path="${path%/}"
+        case "$path" in
+          graphql | */graphql) graphql=1 ;;
+        esac
+        if [ -z "$endpoint" ] && printf '%s' "$tok" | grep -Eq -- "$_gh_api_merge_re"; then
+          endpoint="$tok"
         fi
         ;;
     esac
-  done < <(tokenize "$_api_seg")
+  done <<<"$toks"
 
-  if [ "$_api_graphql" -eq 1 ] && printf '%s' "$exec_norm" | grep -Eq 'mergePullRequest|enablePullRequestAutoMerge'; then
-    block "'gh api graphql' with the mergePullRequest or enablePullRequestAutoMerge mutation is not allowed: the pull request is named by node id, so its base cannot be verified (fail-closed). A session never merges; ask the merge gate ('/merge' on the PR), or ask the user to merge it."
+  if [ "$is_eval" -eq 1 ] && [ -n "$eval_rest" ]; then
+    _gh_api_scan_text "$eval_rest" "$ctx" $((depth + 1))
   fi
 
-  _api_method_uc="$(printf '%s' "$_api_method" | tr '[:lower:]' '[:upper:]')"
-  if [ -n "$_api_endpoint" ] && [ "$_api_method_uc" = "PUT" ]; then
-    _api_path="$(printf '%s' "$_api_endpoint" | sed -E 's/\?.*$//')"
-    _api_owner="$(printf '%s' "$_api_path" | sed -E "s#${_gh_api_merge_re}#\\3#")"
-    _api_repo="$(printf '%s' "$_api_path" | sed -E "s#${_gh_api_merge_re}#\\4#")"
-    _api_num="$(printf '%s' "$_api_path" | sed -E "s#${_gh_api_merge_re}#\\5#")"
-    base=""
-    lookup_ok=0
-    if command -v gh >/dev/null 2>&1; then
-      case "$_api_owner/$_api_repo" in
-        *"{"* | *":"*)
-          base="$(gh pr view "$_api_num" --json baseRefName -q .baseRefName 2>/dev/null </dev/null)" && lookup_ok=1
-          ;;
-        *)
-          base="$(gh pr view "$_api_num" --repo "$_api_owner/$_api_repo" --json baseRefName -q .baseRefName 2>/dev/null </dev/null)" && lookup_ok=1
-          ;;
-      esac
+  if [ "$graphql" -eq 1 ]; then
+    # Scope (F-6): the segment itself. The whole command line counts too when
+    # the query can come from outside the segment: stdin (a pipe or heredoc),
+    # a file, a variable or a substitution.
+    scope="$seg"
+    if printf '%s' "$ctx" | grep -q '[|<>$`@]' || printf '%s' "$seg" | grep -q -- '--input'; then
+      scope="$scope $ctx"
     fi
-    if [ "$lookup_ok" -ne 1 ] || [ -z "$base" ]; then
-      block "could not verify the base branch of PR #$_api_num for 'gh api -X PUT .../pulls/$_api_num/merge' via 'gh pr view' (gh missing, unauthenticated, or a network error). Refusing to merge (fail-closed): an unverified base could be the default branch. Do not fall back to another merge path or tool surface — stop and ask the user."
-    fi
-    default_branch="$(resolve_default_branch </dev/null)"
-    if [ "$base" = "$default_branch" ]; then
-      block "merging a PR into '$default_branch' through 'gh api' (PUT .../pulls/$_api_num/merge) is not allowed. A session never merges; ask the merge gate ('/merge' on the PR), or ask the user to merge it."
+    if printf '%s %s' "$scope" "$(_gh_api_unquote "$scope")" | grep -Eq "$_gh_api_mutation_re"; then
+      block "'gh api graphql' with the mergePullRequest or enablePullRequestAutoMerge mutation is not allowed: the pull request is named by node id, so its base cannot be verified (fail-closed). A session never merges; ask the merge gate ('/merge' on the PR), or ask the user to merge it."
     fi
   fi
-done < <(segments_matching "${_cmd_prefix}gh +api([[:space:]]|$)")
+
+  method="$(printf '%s' "$method" | tr '[:lower:]' '[:upper:]')"
+  if [ -n "$endpoint" ] && [ "$method" = "PUT" ]; then
+    path="$(printf '%s' "$endpoint" | sed -E 's/[?#].*$//')"
+    _gh_api_rest_check \
+      "$(printf '%s' "$path" | sed -E "s#${_gh_api_merge_re}#\\3#")" \
+      "$(printf '%s' "$path" | sed -E "s#${_gh_api_merge_re}#\\4#")" \
+      "$(printf '%s' "$path" | sed -E "s#${_gh_api_merge_re}#\\5#")"
+  fi
+}
+
+# Check every segment of executed-view segments $1 that mentions both `gh`
+# and `api`. $2 is the context, $3 the depth.
+_gh_api_scan_segments() {
+  local segs="$1" ctx="$2" depth="$3" seg
+  while IFS= read -r seg; do
+    case "$seg" in *gh*api*) ;; *) continue ;; esac
+    _gh_api_check_segment "$seg" "$ctx" "$depth"
+  done < <(printf '%s\n' "$segs" | tr -s ' \t' '  ')
+}
+
+# Re-scan text $1 (a wrapper's inner script) as its own command line, through
+# the same executed view (F-1). Past the depth limit, fail closed on text.
+_gh_api_scan_text() {
+  local text="$1" ctx="$2" depth="$3" segs
+  if [ "$depth" -gt "$_gh_api_max_depth" ]; then
+    _gh_api_text_is_merge "$text" && _gh_api_fail_closed
+    return 0
+  fi
+  segs="$(cmd="$text" executed_view | tail -n +2)"
+  _gh_api_scan_segments "$segs" "$ctx $(printf '%s' "$segs" | tr '\n' ' ')" "$depth"
+}
+
+_gh_api_scan_segments "$exec_segments" "$exec_norm" 0
 
 # --- Rule 2: Conventional Commits for git commit ------------------------------
 # Inspect inline -m / --message messages. Commits via editor or -F file are not

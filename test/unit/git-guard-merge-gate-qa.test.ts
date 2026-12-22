@@ -7,9 +7,9 @@
  *
  * Three kinds of case:
  * - `it`: the guard behaves as D-57 asks today.
- * - `it.fails`: a must-fix finding, kept as a failing repro. Each one is a
- *   form the guard's own design claims to cover (a sibling rule blocks it,
- *   or the header names it). Flip to `it` once fixed.
+ * - The must-fix findings F-1 to F-6 were kept as `it.fails` repros and are
+ *   now fixed: each is a form the guard's own design claims to cover (a
+ *   sibling rule blocks it, or the header names it).
  * - `it.skip` with a reason: an inherent limit of a best-effort, local,
  *   pattern-matching hook (AGENTS.md § Hooks: "Hooks are advisory, not the
  *   gate"). Branch protection is the control; these are reported, not fixed.
@@ -77,6 +77,8 @@ function runHook(command: string, env: Record<string, string> = {}): Result {
 }
 
 const EP = "repos/o/r/pulls/12/merge";
+/** The mutation without inner double quotes, so it can sit inside `bash -c "..."`. */
+const PLAIN_MUTATION = `'mutation { mergePullRequest(input: {}) { clientMutationId } }'`;
 const MUTATION = `'mutation { mergePullRequest(input: {pullRequestId: "PR_x"}) { clientMutationId } }'`;
 
 describe("QA: REST merge forms the guard blocks (base main)", () => {
@@ -197,14 +199,14 @@ describe("QA: GraphQL merge forms the guard blocks (fail closed)", () => {
   });
 });
 
-describe("QA must-fix findings (failing repros)", () => {
-  // F-1 (high): the REST rule tokenizes with xargs, so `bash -c "<cmd>"` is one
-  // token and the word `api` is never seen. The sibling `gh pr merge` rule
-  // greps the segment text and blocks the same wrapper.
+describe("QA must-fix findings (fixed)", () => {
+  // F-1 (high): the REST rule tokenized with xargs, so `bash -c "<cmd>"` was
+  // one token and the word `api` was never seen. The guard now re-scans the
+  // inner script of a shell wrapper or `eval` as its own command line.
   it("control: bash -c around gh pr merge is blocked today", () => {
     expect(runHook(`bash -c "gh pr merge 12 --merge"`).status).toBe(2);
   });
-  it.fails.each([
+  it.each([
     `bash -c "gh api -X PUT ${EP}"`,
     `bash -c 'gh api -X PUT ${EP}'`,
     `sh -c 'gh api --method=PUT /${EP}'`,
@@ -215,7 +217,7 @@ describe("QA must-fix findings (failing repros)", () => {
   // F-2 (high): GraphQL is detected only by the bare `graphql` or `/graphql`
   // token. A full URL reaches the same endpoint (the REST rule accepts full
   // URLs; the header says GraphQL always fails closed).
-  it.fails.each([
+  it.each([
     `gh api https://api.github.com/graphql -f query=${MUTATION}`,
     `gh api https://ghe.example.com/api/graphql -f query=${MUTATION}`,
   ])("F-2: blocks the GraphQL merge at a full URL %j", (command) => {
@@ -224,7 +226,7 @@ describe("QA must-fix findings (failing repros)", () => {
 
   // F-3 (medium): combined short flags. pflag reads `-iX PUT` and `-iXPUT` as
   // `--include --method PUT`; the guard only reads a token starting `-X`.
-  it.fails.each([`gh api -iX PUT ${EP}`, `gh api -iXPUT ${EP}`])(
+  it.each([`gh api -iX PUT ${EP}`, `gh api -iXPUT ${EP}`])(
     "F-3: blocks the combined short flag %j",
     (command) => {
       expect(runHook(command).status).toBe(2);
@@ -234,7 +236,7 @@ describe("QA must-fix findings (failing repros)", () => {
   // F-4 (medium): a `#fragment` on the endpoint. gh builds the request with
   // Go's URL parser, which drops the fragment, so the call still hits
   // `.../merge`; the endpoint regex is anchored at `$` and allows only `?`.
-  it.fails.each([`gh api -X PUT ${EP}#x`, `gh api -X PUT ${EP}#`])(
+  it.each([`gh api -X PUT ${EP}#x`, `gh api -X PUT ${EP}#`])(
     "F-4: blocks the endpoint with a fragment %j",
     (command) => {
       expect(runHook(command).status).toBe(2);
@@ -244,7 +246,7 @@ describe("QA must-fix findings (failing repros)", () => {
   // F-5 (medium): the GraphQL check greps the raw executed text, not the
   // shell-unquoted words, so adjacent quotes split the mutation name. The
   // REST rule unquotes (xargs) and blocks the same trick (`'re''pos/...'`).
-  it.fails.each([
+  it.each([
     `gh api graphql -f query='mutation { merge''PullRequest(input: {pullRequestId: "PR_x"}) { clientMutationId } }'`,
   ])("F-5: blocks the GraphQL mutation split by adjacent quotes %j", (command) => {
     expect(runHook(command, { GIT_GUARD_STUB_PR_BASE: "integration/x" }).status).toBe(2);
@@ -252,10 +254,100 @@ describe("QA must-fix findings (failing repros)", () => {
 
   // F-6 (low, over-block): the GraphQL check reads the whole command, so the
   // mutation name in another segment blocks a read-only GraphQL query.
-  it.fails("F-6: allows a read-only GraphQL query chained with an unrelated mention", () => {
+  it("F-6: allows a read-only GraphQL query chained with an unrelated mention", () => {
     const { status } = runHook(
       `gh api graphql -f query='query { viewer { login } }'; git log --grep=mergePullRequest`,
     );
+    expect(status).toBe(0);
+  });
+});
+
+describe("QA follow-up: wrappers, re-scanned as their own command line (F-1)", () => {
+  it.each([
+    `eval 'gh api -X PUT ${EP}'`,
+    `eval gh api -X PUT ${EP}`,
+    `zsh -c "gh api -X PUT ${EP}"`,
+    `bash -lc "gh api -X PUT ${EP}"`,
+    `bash -e -c "gh api -X PUT ${EP}"`,
+    `sudo bash -c "gh api -X PUT ${EP}"`,
+    `timeout 30 sh -c 'gh api -X PUT ${EP}'`,
+    `bash -c "true;gh api -X PUT ${EP}"`,
+    `bash -c "true && gh api -X PUT ${EP}"`,
+    `bash -c "bash -c 'gh api -X PUT ${EP}'"`,
+    `sh -c "eval 'gh api -X PUT ${EP}'"`,
+    `bash -c "gh api -iX PUT ${EP}#x"`,
+    `env -S 'gh api -X PUT ${EP}'`,
+  ])("blocks the REST merge inside %j", (command) => {
+    expect(runHook(command).status).toBe(2);
+  });
+
+  it.each([
+    `bash -c "gh api graphql -f query=${PLAIN_MUTATION}"`,
+    `eval "gh api graphql -f query=${PLAIN_MUTATION}"`,
+    `sh -c "gh api https://api.github.com/graphql -f query=${PLAIN_MUTATION}"`,
+    `bash -c "gh api graphql -f query='mutation { merge''PullRequest(input: {}) { clientMutationId } }'"`,
+    `echo '{"query":"mutation { mergePullRequest(input: {}) { clientMutationId } }"}' | bash -c 'gh api graphql --input -'`,
+  ])("blocks the GraphQL merge inside %j with a non-default stub base", (command) => {
+    expect(runHook(command, { GIT_GUARD_STUB_PR_BASE: "integration/x" }).status).toBe(2);
+  });
+
+  it("an inner script the guard cannot parse fails closed", () => {
+    const { status, stderr } = runHook(`bash -c "gh api -X PUT 'repos/o/r/pulls/12/merge"`, {
+      GIT_GUARD_STUB_PR_BASE: "integration/x",
+    });
+    expect(status).toBe(2);
+    expect(stderr).toContain("fail-closed");
+  });
+
+  it("nesting past the depth limit fails closed, whatever the base", () => {
+    const c = `${"eval ".repeat(8)}gh api -X PUT ${EP}`;
+    const { status, stderr } = runHook(c, { GIT_GUARD_STUB_PR_BASE: "integration/x" });
+    expect(status).toBe(2);
+    expect(stderr).toContain("fail-closed");
+  });
+
+  it.each([
+    [`bash -c "gh api -X PUT ${EP}"`, { GIT_GUARD_STUB_PR_BASE: "integration/x" }],
+    [`bash -c "gh api -X PUT repos/o/r/pulls/12/update-branch"`, {}],
+    [`bash -c "gh api graphql -f query='query { viewer { login } }'"`, {}],
+    [`sh -c 'gh pr view 12'`, {}],
+    [`bash -c "dev-tasks merge-gate evaluate 12"`, {}],
+  ] as [string, Record<string, string>][])("allows %j", (command, env) => {
+    const { status, stderr } = runHook(command, env);
+    expect(stderr).toBe("");
+    expect(status).toBe(0);
+  });
+});
+
+describe("QA follow-up: flag, endpoint and quoting forms (F-2 to F-6)", () => {
+  it.each([
+    `gh api -X PUT ${EP}/#x`,
+    `gh api -X PUT ${EP}?a=1#x`,
+    `gh api -i -X PUT ${EP}`,
+    `gh api -iX=PUT ${EP}`,
+  ])("blocks the REST merge %j", (command) => {
+    expect(runHook(command).status).toBe(2);
+  });
+
+  it.each([
+    `gh api /graphql -f query=${MUTATION}`,
+    `gh api https://api.github.com/graphql/ -f query=${MUTATION}`,
+    `gh api graphql -f query='mutation { "merge"PullRequest(input: {}) { clientMutationId } }'`,
+    `gh api graphql -f query='mutation { enable''PullRequestAutoMerge(input: {}) { clientMutationId } }'`,
+    `gh api graphql --input - <<'EOF'\n{"query":"mutation { mergePullRequest(input: {}) { clientMutationId } }"}\nEOF`,
+    `Q='mutation { mergePullRequest(input: {}) { clientMutationId } }'; gh api graphql -f query="$Q"`,
+  ])("blocks the GraphQL merge %j", (command) => {
+    expect(runHook(command, { GIT_GUARD_STUB_PR_BASE: "integration/x" }).status).toBe(2);
+  });
+
+  it.each([
+    // -f takes a value, so -fX is not the method flag
+    [`gh api -fX=PUT ${EP}`, {}],
+    [`gh api -iX GET ${EP}`, {}],
+    [`gh api graphql -f query='query { viewer { login } }' && git log --grep=enablePullRequestAutoMerge`, {}],
+  ] as [string, Record<string, string>][])("allows %j", (command, env) => {
+    const { status, stderr } = runHook(command, env);
+    expect(stderr).toBe("");
     expect(status).toBe(0);
   });
 });
