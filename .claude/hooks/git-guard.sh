@@ -1076,10 +1076,10 @@ _gh_api_find_merges() {
 #     the next word, any case. Redirections between the flag and its value
 #     are passed over (`-X 2>/dev/null PUT`, `-X <<<'' PUT`), and a
 #     substitution value counts when it holds the word PUT (`-X $(echo PUT)`).
-#     A later method in the same stretch of text (up to the next `gh` word or
-#     `;`, `&`, `|`, newline) wins, as in gh (`-X PUT ... -X GET` is a GET),
-#     unless that later method word starts inside quotes (`-f b=' -X GET'`
-#     is still a PUT).
+#     No later method overrides a PUT (D-87): the text cannot tell whether gh
+#     reads a later `-X` as a method, another flag's value (`-f -X=1`) or a
+#     wrapper shell's argument (`bash -s <<<gh\ api... -- -X GET`), so
+#     `-X PUT ... -X GET` on a merge endpoint counts as a merge too.
 #     Words also split at `,`, `[` and `]`, so an argument list written in
 #     another language (`['gh','api','-X','PUT',...]`) reads as words.
 #     Every endpoint found is judged: a literal number is resolved through
@@ -1156,38 +1156,20 @@ _gh_api_backstop() {
       if (lt !~ /(^|[^a-z0-9_.\/-])api([^a-z0-9_.\/-]|$)/) exit
       if (index(lt, "graphql") && t ~ /mergePullRequest|enablePullRequestAutoMerge/ && !freed()) print "GRAPHQL"
 
-      # Is there a PUT method that no later method in its stretch overrides?
-      # Words are cut from each segment as written, so the quote state at a
-      # word start is known: a method word that starts inside quotes may
-      # set PUT (a wrapper script) but never overrides one (a quoted -f value).
+      # Is there a PUT method anywhere? No later method overrides it (D-87).
       nt = 0
       for (i = 1; i <= ns; i++) {
-        nw = split(seg[i], rw, /[ \t]+/); q = ""
+        nw = split(seg[i], rw, /[ \t]+/)
         for (j = 1; j <= nw; j++) {
-          r = rw[j]; sq = q
-          if (r ~ /["\047\\]/) {
-            for (y = 1; y <= length(r); y++) {
-              c = substr(r, y, 1)
-              if (q == "\047") { if (c == "\047") q = ""; continue }
-              if (c == "\\") { y++; continue }
-              if (q == "\"") { if (c == "\"") q = ""; continue }
-              if (c == "\"" || c == "\047") q = c
-            }
-            gsub(/["\047\\]/, "", r)
-          }
+          r = rw[j]
+          gsub(/["\047\\]/, "", r)
           nsub = split(r, sw, /[],[]+/)
-          for (y = 1; y <= nsub; y++) if (sw[y] != "") { tk[++nt] = sw[y]; tq[nt] = (sq != "") }
+          for (y = 1; y <= nsub; y++) if (sw[y] != "") tk[++nt] = sw[y]
         }
-        tk[++nt] = ";"; tq[nt] = 0
+        tk[++nt] = ";"
       }
-      put = 0; last = ""
-      for (x = 1; x <= nt; x++) {
-        if (tolower(tk[x]) ~ /(^|[^a-z0-9_.-])gh$/) { if (last == "PUT") put = 1; last = ""; continue }
-        m = method_at(x)
-        if (m == "PUT" || (m != "" && !tq[x])) last = m
-        if (tk[x] ~ /[;|]|&&/ || tk[x] == "&") { if (last == "PUT") put = 1; last = "" }
-      }
-      if (last == "PUT") put = 1
+      put = 0
+      for (x = 1; x <= nt && !put; x++) if (method_at(x) == "PUT") put = 1
       if (!put) exit
 
       # Judge every `pulls/<n>/merge` endpoint in the text.
