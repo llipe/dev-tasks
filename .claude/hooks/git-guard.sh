@@ -10,7 +10,11 @@
 #      `gh pr merge --admin` (blocked outright), `gh pr merge --auto` when the
 #      resolved base is the default branch, and the raw-git escape of merging a
 #      `story/*`/`issue/*` branch directly into an `integration/*` branch (the
-#      reviewable path is `gh pr merge <n> --merge --delete-branch`).
+#      reviewable path is `gh pr merge <n> --merge --delete-branch`), and the
+#      raw API merge (D-57): `gh api` `PUT` on `repos/<o>/<r>/pulls/<n>/merge`
+#      when the resolved base is the default branch, and `gh api graphql` with
+#      the `mergePullRequest` or `enablePullRequestAutoMerge` mutation.
+#      The merge gate's own `dev-tasks merge-gate ...` command is not blocked.
 #   2. `git commit` messages must follow Conventional Commits.
 #   3. `gh issue|pr create|edit|comment|review` must not pass a multi-line body
 #      inline via `--body`; `--body-file` (or stdin `--body-file -`) is required.
@@ -76,7 +80,8 @@
 # Any unexpected error exits 0 (fail-open) so the guard never wedges a session.
 #
 # Fail-open exception (rules 1 and 5 only): resolving a `gh pr merge` (or
-# `mcp__github__merge_pull_request` / `enable_pr_auto_merge`) PR's base
+# `gh api` merge, or `mcp__github__merge_pull_request` /
+# `enable_pr_auto_merge`) PR's base
 # branch requires calling `gh pr view`. If that lookup fails for any reason —
 # `gh` missing, unauthenticated, network error, or (rule 5 only) the MCP
 # payload not carrying enough information to identify the PR at all — this
@@ -755,6 +760,86 @@ while IFS= read -r norm; do
   fi
 done < <(segments_matching "${_cmd_prefix}gh +pr +merge([[:space:]]|$)")
 norm="$_full_norm"
+
+# `gh api` merge (D-57, merge-gate S-007): the raw REST and GraphQL forms of
+# the merge `gh pr merge` performs. A session may not merge a pull request
+# into the default branch through `gh api` either:
+#   - REST: `PUT` (`-X PUT`, `-XPUT`, `-X=PUT`, `--method PUT`,
+#     `--method=PUT`, any case) on `repos/<o>/<r>/pulls/<n>/merge`, with or
+#     without a leading `/`, a host prefix, or a query string. The base is
+#     resolved through `gh pr view <n>` exactly like `gh pr merge` above, and
+#     the block fails CLOSED when it cannot be resolved; a raw merge into a
+#     non-default base is allowed.
+#   - GraphQL: `gh api graphql` whose executed text carries the
+#     `mergePullRequest` or `enablePullRequestAutoMerge` mutation. Those name
+#     the pull request by node id, which `gh pr view` cannot resolve to a
+#     base, so they always fail closed.
+# Like every rule here, this reads the executed view: merge-endpoint text in
+# a quoted heredoc or an `echo` that never runs is not a call. The merge
+# gate's own `dev-tasks merge-gate` command is untouched: its CLI calls `gh`
+# through `execFile`, which no hook sees (D-35).
+_gh_api_merge_re='^(https?://[^/]+(/api/v3)?)?/?repos/([^/]+)/([^/]+)/pulls/([0-9]+)/merge/?(\?.*)?$'
+while IFS= read -r _api_seg; do
+  _api_seen=0
+  _api_method=""
+  _api_want_method=0
+  _api_endpoint=""
+  _api_graphql=0
+  while IFS= read -r tok; do
+    if [ "$_api_seen" -eq 0 ]; then
+      [ "$tok" = "api" ] && _api_seen=1
+      continue
+    fi
+    tok="$(printf '%s' "$tok" | sed "s/[)\`\"']*\$//")"
+    if [ "$_api_want_method" -eq 1 ]; then
+      _api_method="$tok"
+      _api_want_method=0
+      continue
+    fi
+    case "$tok" in
+      -X | --method) _api_want_method=1 ;;
+      -X=* | --method=*) _api_method="${tok#*=}" ;;
+      -X*) _api_method="${tok#-X}" ;;
+      graphql | /graphql) _api_graphql=1 ;;
+      *)
+        if [ -z "$_api_endpoint" ] && printf '%s' "$tok" | grep -Eq -- "$_gh_api_merge_re"; then
+          _api_endpoint="$tok"
+        fi
+        ;;
+    esac
+  done < <(tokenize "$_api_seg")
+
+  if [ "$_api_graphql" -eq 1 ] && printf '%s' "$exec_norm" | grep -Eq 'mergePullRequest|enablePullRequestAutoMerge'; then
+    block "'gh api graphql' with the mergePullRequest or enablePullRequestAutoMerge mutation is not allowed: the pull request is named by node id, so its base cannot be verified (fail-closed). A session never merges; ask the merge gate ('/merge' on the PR), or ask the user to merge it."
+  fi
+
+  _api_method_uc="$(printf '%s' "$_api_method" | tr '[:lower:]' '[:upper:]')"
+  if [ -n "$_api_endpoint" ] && [ "$_api_method_uc" = "PUT" ]; then
+    _api_path="$(printf '%s' "$_api_endpoint" | sed -E 's/\?.*$//')"
+    _api_owner="$(printf '%s' "$_api_path" | sed -E "s#${_gh_api_merge_re}#\\3#")"
+    _api_repo="$(printf '%s' "$_api_path" | sed -E "s#${_gh_api_merge_re}#\\4#")"
+    _api_num="$(printf '%s' "$_api_path" | sed -E "s#${_gh_api_merge_re}#\\5#")"
+    base=""
+    lookup_ok=0
+    if command -v gh >/dev/null 2>&1; then
+      case "$_api_owner/$_api_repo" in
+        *"{"* | *":"*)
+          base="$(gh pr view "$_api_num" --json baseRefName -q .baseRefName 2>/dev/null </dev/null)" && lookup_ok=1
+          ;;
+        *)
+          base="$(gh pr view "$_api_num" --repo "$_api_owner/$_api_repo" --json baseRefName -q .baseRefName 2>/dev/null </dev/null)" && lookup_ok=1
+          ;;
+      esac
+    fi
+    if [ "$lookup_ok" -ne 1 ] || [ -z "$base" ]; then
+      block "could not verify the base branch of PR #$_api_num for 'gh api -X PUT .../pulls/$_api_num/merge' via 'gh pr view' (gh missing, unauthenticated, or a network error). Refusing to merge (fail-closed): an unverified base could be the default branch. Do not fall back to another merge path or tool surface — stop and ask the user."
+    fi
+    default_branch="$(resolve_default_branch </dev/null)"
+    if [ "$base" = "$default_branch" ]; then
+      block "merging a PR into '$default_branch' through 'gh api' (PUT .../pulls/$_api_num/merge) is not allowed. A session never merges; ask the merge gate ('/merge' on the PR), or ask the user to merge it."
+    fi
+  fi
+done < <(segments_matching "${_cmd_prefix}gh +api([[:space:]]|$)")
 
 # --- Rule 2: Conventional Commits for git commit ------------------------------
 # Inspect inline -m / --message messages. Commits via editor or -F file are not
