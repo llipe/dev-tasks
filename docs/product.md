@@ -135,7 +135,7 @@ Alternatives include ad hoc prompting, platform-specific agent files, coding-age
 - Playwright-style committed E2E tests are the authoritative source for repeatable browser behavior; live browser tooling augments diagnosis and exploratory validation.
 - Supabase Cloud is the primary initial backend profile, with local Supabase support retained as a deterministic alternative.
 - JavaScript/TypeScript is the first mutation-testing reference ecosystem, while the capability contract remains implementation-neutral.
-- Humans remain accountable for intentional requirement changes, production writes, sensitive security decisions, and merges to the default branch.
+- Humans remain accountable for intentional requirement changes, production writes, sensitive security decisions, and merges to the default branch: the user merges every pull request, or sets which merge-gate doors are `on` for the gate to merge through.
 
 ## Open Questions
 

@@ -55,6 +55,15 @@ const THREE_PLATFORMS = {
   ],
 } as const;
 
+/** Files outside the D-21 list that carried old merge wording (D-83). */
+const OLD_WORDING_FILES = [
+  ".claude/commands/github-ops.md",
+  ".claude/skills/activity-init/SKILL.md",
+  ".github/skills/activity-init/SKILL.md",
+  ".kiro/skills/activity-init/SKILL.md",
+  "docs/product.md",
+] as const;
+
 function read(path: string): string {
   return readFileSync(resolve(ROOT, path), "utf8");
 }
@@ -177,6 +186,30 @@ describe("D-21 merge rule parity (S-007)", () => {
       );
       expect(hooks, path).toContain("dev-tasks merge-gate");
     }
+  });
+
+  // D-83 (S-007 audit F-6): old merge wording outside the D-21 file list.
+  it.each(OLD_WORDING_FILES)("%s carries no unqualified 'no agent merges' sentence", (path) => {
+    const text = squash(read(path));
+    expect(text, `${path} still says no agent merges`).not.toMatch(/no agent (may )?merges?\b/i);
+    expect(text, `${path} still says merges need user approval`).not.toMatch(
+      /merges? into `main` without user approval/i,
+    );
+  });
+
+  it("the D-83 matcher rejects the old sentences", () => {
+    const re = /no agent (may )?merges?\b/i;
+    expect(re.test('the actual gate for "no agent merges into the default branch."')).toBe(true);
+    expect(re.test("no agent merges into `main` without user approval")).toBe(true);
+    expect(re.test("No session may merge into the default branch.")).toBe(false);
+  });
+
+  it("docs/product.md names the doors the user sets to on where humans stay accountable", () => {
+    const line = read("docs/product.md")
+      .split("\n")
+      .find((l) => l.includes("Humans remain accountable"));
+    expect(line, "docs/product.md: no accountability line").toBeDefined();
+    expect(line).toContain("`on`");
   });
 
   // PT-7, S-001/AC-6: the rules file is consumer-owned, the directory is not.

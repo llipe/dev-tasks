@@ -7,4 +7,4 @@ Delegate to the **`github-ops` subagent** (via the Task tool) to enforce GitHub 
 
 **Scope:** $ARGUMENTS
 
-Pass the repository (`owner/repo`) and the requested scope. The subagent produces a compliance report, applies auto-fixable corrections (title format, label taxonomy, body structure), and escalates anything that needs a human decision. It enforces the merge-authority policy: no agent merges into `main` without user approval.
+Pass the repository (`owner/repo`) and the requested scope. The subagent produces a compliance report, applies auto-fixable corrections (title format, label taxonomy, body structure), and escalates anything that needs a human decision. It enforces the merge-authority policy: no session may merge into the default branch. The user merges every pull request, with one exception: the merge gate may merge a pull request through a door the user has set to `on`, when that pull request meets every condition of that door.
