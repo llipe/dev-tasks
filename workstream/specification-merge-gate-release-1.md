@@ -1,11 +1,12 @@
 # Specification: merge-gate, release 1
 
-> **Status: v1.6, amended during implementation with the owner's decisions D-59 to D-75 (2026-12-21 to 2026-12-22).** v1.2 was approved by @llipe on 2026-12-21; v1.1 on 2026-12-20.
+> **Status: v1.7, amended during implementation with the owner's decisions D-59 to D-79 (2026-12-21 to 2026-12-22).** v1.2 was approved by @llipe on 2026-12-21; v1.1 on 2026-12-20.
 
 ## Changelog
 
 | Version | Date       | Summary                                                                                              | Author                    |
 | ------- | ---------- | ---------------------------------------------------------------------------------------------------- | ------------------------- |
+| 1.7 | 2026-12-22 | S-006 audit resolved with D-76 to D-79: post retry only on a network error or 5xx, with a re-read for a duplicate first (§8.5, D-76); score unavailable only for a GitHub read error (§8.7, D-77); `after-run` strips a URL fragment (§8.8, D-78) and refuses an App token when `fleet_app` is null (§8.8, D-79). | @llipe / planner |
 | 1.6 | 2026-12-22 | S-005 audit resolved with D-73 to D-75: a failed merge-commit run is any conclusion but success, neutral or skipped, over all runs (§8.7, D-73); post retried, exit 1 if it fails after a merge (§8.5, D-74); score unavailable on a read error (§8.6, §8.7, D-75); §9 failure handling aligned with D-74. `path` is `null` when the run fails before the credential is read (§6); a miss with several reasons is dated by the earliest (§8.7). | @llipe / planner |
 | 1.5 | 2026-12-21 | S-004 audit resolved with D-70 to D-72: merge reported after a lost answer (§8.5, D-70); `GITHUB_TOKEN` and issue-URL risks recorded (§16, D-71, D-72). | @llipe / planner |
 | 1.4 | 2026-12-21 | S-003 audit resolved with D-65 to D-69: rules refusal dedupe (§8.1, D-65); fallback refuses on `fleet_app: null` (§5.1, D-66); tolerant v1 marker read (§5.3, D-67); `/merge` keyword without regard to case (§5.2, §5.4, D-68); parity scope (§14, D-69); requests and fallback runs use a user token (§7). | @llipe / planner |
@@ -307,7 +308,7 @@ The reviewer's comment is recognised by its marker `<!-- code-review-agent:v1 ru
 
 ### 8.5 Merge (PRD FR-18)
 
-Immediately before the call, re-read the pull request's comments; if another trusted answer to the same request has appeared, end with `nothing` (D-58). Then `PUT .../merge` with `merge_method=merge` and `sha=<head>`. GitHub rejects the call if the head moved, which closes the gap between reading and merging. A call answered "already merged" (405) ends with `nothing` and no comment. A call that gets no answer is followed by a re-read; if the pull request is merged at the sha the gate sent, the outcome is `merged` (D-70). Once the merge succeeded, a failure to delete the branch, read protection or post the comment is reported but never changes the outcome to `error` (D-70). The post is retried up to three times; if it still fails, the run exits 1 with the JSON line saying `merged` (D-74). After a merge call with no answer, the re-read is retried up to three times before the run answers `error`. On success, delete the head branch when it lives in the same repository. A rejected merge is `not-merged: state` with GitHub's message. A failed branch delete is reported in the comment and does not change the outcome.
+Immediately before the call, re-read the pull request's comments; if another trusted answer to the same request has appeared, end with `nothing` (D-58). Then `PUT .../merge` with `merge_method=merge` and `sha=<head>`. GitHub rejects the call if the head moved, which closes the gap between reading and merging. A call answered "already merged" (405) ends with `nothing` and no comment. A call that gets no answer is followed by a re-read; if the pull request is merged at the sha the gate sent, the outcome is `merged` (D-70). Once the merge succeeded, a failure to delete the branch, read protection or post the comment is reported but never changes the outcome to `error` (D-70). The post is retried up to three times, only after a network error or a 5xx; before each retry the comments are re-read, and the retries stop if a trusted `merged` answer to the same request is already there (D-76). If it still fails, the run exits 1 with the JSON line saying `merged` (D-74). After a merge call with no answer, the re-read is retried up to three times before the run answers `error`. On success, delete the head branch when it lives in the same repository. A rejected merge is `not-merged: state` with GitHub's message. A failed branch delete is reported in the comment and does not change the outcome.
 
 ### 8.6 Comment body
 
@@ -333,13 +334,14 @@ Computed on every shadow verdict, per door, from comments created in the last 90
    - **clean** when it merged at the verdict's commit and is not a miss;
    - **pending** otherwise (still open).
 3. The score is the number of clean verdicts whose merge came after the newest miss became known, with the date of the first such merge. With no miss, all clean verdicts count.
-4. A GitHub error while reading the score leaves the verdict standing; the score line reads `Score: unavailable (<reason>)`, which never counts toward the bar (D-75).
+4. A GitHub error while reading the score leaves the verdict standing; the score line reads `Score: unavailable (<reason>)`, which never counts toward the bar (D-75). Any other exception is the normal `error` answer (D-77).
 5. The bar is met when the score is 30 or more and that first date is at least 14 times 24 hours before now.
 
 Meeting the bar changes no mode (PRD FR-26).
 
 ### 8.8 `after-run` (PRD FR-21, D-58)
 
+0. Strip a trailing `#fragment` from the run URL, then check it; a URL that is still unsafe exits 2 before any call (D-78). On an App token with `fleet_app: null`, print the reason and exit 1 (D-79).
 1. Find the pull requests for `<sha>`. If none carries a trusted gate comment with outcome `merged`: print "not a gate merge", exit 0.
 2. If `merge_hold_issue` is `null`, or the issue is not found: print the reason, exit 1.
 3. Add the `merge-hold` label to the hold issue (reopening it if closed). If the merged pull request has no comment starting `<!-- merge-gate-hold:v1 sha=<sha> -->`, post one with the run URL and the sentence that gate merges are held until the hold is cleared.
@@ -499,6 +501,10 @@ None.
 | D-73 | A failed merge-commit run is any conclusion but success, neutral or skipped, over all runs. |
 | D-74 | A post that fails after a merge is retried, then exits 1 with `merged`. |
 | D-75 | A score read error prints `Score: unavailable`; the verdict stands. |
+| D-76 | The post-merge retry covers only network errors and 5xx, after a duplicate check. |
+| D-77 | Only a GitHub read error makes the score unavailable. |
+| D-78 | `after-run` strips a run URL fragment before checking it. |
+| D-79 | `after-run` refuses an App token when `fleet_app` is null. |
 
 WHAT-phase decisions cited above: D-16, D-18, D-21. D-44 (the request names its commit: `/merge <sha>`) was recorded at approval and refines D-18.
 

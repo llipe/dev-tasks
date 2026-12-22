@@ -1,11 +1,12 @@
 # User Stories: merge-gate, release 1
 
-> **Status: v1.6, amended during implementation with D-59 to D-75 (2026-12-21 to 2026-12-22).** v1.2 was approved by @llipe on 2026-12-21; v1.1 on 2026-12-20.
+> **Status: v1.7, amended during implementation with D-59 to D-79 (2026-12-21 to 2026-12-22).** v1.2 was approved by @llipe on 2026-12-21; v1.1 on 2026-12-20.
 
 ## Changelog
 
 | Version | Date       | Summary                                                                 | Author                    |
 | ------- | ---------- | ----------------------------------------------------------------------- | ------------------------- |
+| 1.7 | 2026-12-22 | D-76 to D-79 from the S-006 audit: S-007 carries the code fixes; S-009 names the workflow run URL. | @llipe / planner |
 | 1.6 | 2026-12-22 | D-73 to D-75 from the S-005 audit: S-006 carries the score and post fixes; S-009 tells the owner to report a merged pull request without a gate comment. | @llipe / planner |
 | 1.5 | 2026-12-21 | D-70 to D-72 from the S-004 audit: S-005 carries the `evaluate` fixes (merge after a lost answer, no `error` after a merge, JSON line on any exception, default-branch delete guard, hold-issue link, exit-code table); S-009 warns against `GITHUB_TOKEN` and lists the URL limitation. | @llipe / planner |
 | 1.4 | 2026-12-21 | D-65 to D-69 from the S-003 audit: S-004 carries the hardening (rules-refusal dedupe, fallback refusal on `fleet_app: null`, tolerant marker read, case-insensitive keyword, `gateCommentFor` and escaping fixes); S-004, S-008 and S-009 state that requests and fallback runs use a user token. | @llipe / planner |
@@ -458,7 +459,7 @@ So that the gate's authority is written down once and nothing else gained any.
 
 #### Context
 
-Specification §15.2 and §12; D-21, D-35, D-56, D-57.
+Specification §15.2 and §12; D-21, D-35, D-56, D-57. Also the S-006 review fixes (D-76 to D-79).
 
 #### Acceptance Criteria
 
@@ -468,6 +469,12 @@ Specification §15.2 and §12; D-21, D-35, D-56, D-57.
 - [ ] `AGENTS.md` § Hooks and `README.md` each gain a paragraph describing the gate and the new raw API block.
 - [ ] A test runs the Claude Code `git-guard` against `dev-tasks merge-gate evaluate 12`, `init` and `after-run …` and gets no block; the same test confirms `gh pr merge`, `--admin`, `--auto` and the MCP merge tools into the default branch are still blocked (PRD AC-16).
 - [ ] `git-guard.sh` blocks a session's `gh api` merge of a pull request into the default branch: `-X PUT` (or `--method PUT`) on `repos/<o>/<r>/pulls/<n>/merge`, and `gh api graphql` with the `mergePullRequest` or `enablePullRequestAutoMerge` mutation. The base is resolved like `gh pr merge` and the block fails closed when it cannot be. A raw merge into a non-default base is allowed (PRD AC-16, D-57).
+
+- [ ] Fixes carried from the S-006 review, in `core/merge-gate/evaluate.ts`, `after-run.ts` and `bin/parse-args.ts`:
+  - after a merge, the answer post is retried only after a network error or a 5xx, and each retry first re-reads the comments and stops if a trusted `merged` answer to the same request is already there (D-76);
+  - only a GitHub read error makes the score `unavailable`; any other exception is the normal `error` answer (D-77);
+  - `after-run` strips a trailing `#fragment` from the run URL before checking it (D-78);
+  - `after-run` on an App token with `fleet_app: null` prints the reason and exits 1 (D-79).
 
 #### Business Rules
 
@@ -578,7 +585,7 @@ Specification §15.4; PRD FR-38.
 
 - [ ] `docs/runbooks/runbook-operate-merge-gate.md` passes `core/checks/docs-structure.ts` and is linked from `docs/runbooks/README.md`.
 - [ ] It covers: `init`; adding the consumer's own deploy-script and other one-way patterns to `always_outside`, since none ships by default (D-64); setting `fleet_app` and `reviewer_app` and checking that `fleet_app` matches the author of the fleet's first gate comment (D-51); creating and pinning the hold issue and the `merge-hold` label; the fleet rules (pointing to the fleet's documentation); setting a door to `shadow`; reading verdicts and the score; `/merge miss` and `/merge unrelated`; switching a door on and off by pull request; clearing a hold; the local fallback.
-- [ ] It states the limits: requests and fallback runs need a user token (§7); never run `evaluate` with a workflow's `GITHUB_TOKEN` (D-71); a GitHub issue URL in a file name can create a cross-reference (D-72); when posting the answer fails, the JSON line's outcome is the one to trust, and a merged pull request without a gate comment is reported to the owner (D-74); single identity, Kiro and Copilot guards including the raw API merge (#369), no server-side protection required, the 90-day score window.
+- [ ] It states the limits: requests and fallback runs need a user token (§7); never run `evaluate` with a workflow's `GITHUB_TOKEN` (D-71); a GitHub issue URL in a file name can create a cross-reference (D-72); when posting the answer fails, the JSON line's outcome is the one to trust, and a merged pull request without a gate comment is reported to the owner (D-74); the fleet passes the workflow run's own URL (`workflow_run.html_url`) to `after-run` (D-78); single identity, Kiro and Copilot guards including the raw API merge (#369), no server-side protection required, the 90-day score window.
 - [ ] It lists the two checks to run on the first consumer before any door is `on` (path detection, App-token merge starts workflows) with a place to record the result.
 - [ ] `CHANGELOG.md` has the release entry; `docs/roadmap.md` row for release 1 is updated by the delivering run.
 
