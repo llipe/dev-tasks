@@ -131,7 +131,97 @@ export const argv = {
   scan: (since: string, r = REPO) =>
     `api --paginate repos/${r}/issues/comments?since=${since}&per_page=100`,
   scanPrefix: (r = REPO) => `api --paginate repos/${r}/issues/comments?since=`,
+  /** `after-run` (S-006, §6 "Gate merge lookup", "Hold"). */
+  commitPulls: (sha = MERGE_SHA, r = REPO) =>
+    `api --paginate repos/${r}/commits/${sha}/pulls?per_page=100`,
+  holdLabel: (n = 7, r = REPO) =>
+    `api -X POST repos/${r}/issues/${n}/labels -f labels[]=merge-hold`,
+  reopen: (n = 7, r = REPO) => `api -X PATCH repos/${r}/issues/${n} -f state=open`,
 };
+
+/** `after-run`'s commit: the merge commit of `GATE_PR` in `commit-pulls.json`. */
+export const MERGE_SHA = "9d1e0b2c3a4f5e6d7c8b9a0f1e2d3c4b5a697887";
+/** The pull request the gate merged at `MERGE_SHA`, and its head. */
+export const GATE_PR = 11;
+export const GATE_PR_HEAD = "b11a2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d";
+export const RUN_URL = "https://github.com/llipe/riel/actions/runs/4242";
+
+/** The fleet's `merged` answer on `GATE_PR`, as `evaluate` writes it. */
+export const gateMerged = (
+  over: Partial<Comment> = {},
+  fields = `request=8001 door=documentation sha=${GATE_PR_HEAD} outcome=merged path=fleet`,
+): Comment => ({
+  id: 8002,
+  user: { login: `${FLEET}[bot]` },
+  body: `<!-- merge-gate:v1 ${fields} -->\n**Merge gate: merged** · documentation door\n`,
+  created_at: "2026-12-19T12:00:05Z",
+  ...over,
+});
+
+export interface AfterRunScenarioOptions {
+  token?: "app" | "user" | "none";
+  rules?: Record<string, unknown> | string | null | Answer;
+  /** The answer of `GET /commits/{sha}/pulls`: pull requests, or a failed call. */
+  pulls?: Record<string, unknown>[] | Answer;
+  /** Comments per pull request number; `GATE_PR` defaults to one fleet `merged` answer. */
+  comments?: Record<number, Comment[]>;
+  /** Login to `permission`; a login not listed answers 404. */
+  permissions?: Record<string, string>;
+  /** The hold issue's read; a list answers call by call. */
+  hold?: { state: "open" | "closed"; labels: string[] } | Answer | Answer[];
+  label?: Answer;
+  reopen?: Answer;
+  post?: Answer;
+}
+
+/** A hold issue's `GET` answer. */
+export const holdIssue = (state: "open" | "closed", labels: string[]): Answer =>
+  ok({
+    ...recorded("issue-hold"),
+    state,
+    labels: labels.map((name, id) => ({ id, name })),
+  });
+
+/** The whole table for one `after-run <MERGE_SHA>` (S-006). */
+export function buildAfterRunScenario(o: AfterRunScenarioOptions = {}): Scenario {
+  const base = buildScenario({ token: o.token, rules: o.rules, comments: [] });
+  const r: Record<string, Entry> = {};
+  for (const key of [argv.installation, argv.user, argv.repoView, argv.repo(), argv.rules()]) {
+    r[key] = base.responses[key];
+  }
+  const pulls = o.pulls ?? recorded("commit-pulls");
+  r[argv.commitPulls()] = Array.isArray(pulls) ? pages(pulls) : (pulls as Answer);
+  const comments = o.comments ?? { [GATE_PR]: [gateMerged()] };
+  const logins = new Set<string>();
+  for (const [n, list] of Object.entries(comments)) {
+    r[argv.comments(REPO, Number(n))] = pages(list);
+    for (const c of list) logins.add(c.user?.login ?? "ghost");
+  }
+  const perms = o.permissions ?? { coordinator: "write", owner: "admin" };
+  for (const login of Object.keys(perms)) logins.add(login);
+  for (const login of logins) {
+    if (login.endsWith("[bot]")) continue;
+    r[argv.permission(login)] =
+      perms[login] !== undefined
+        ? ok({ ...recorded("permission"), permission: perms[login], user: { login } })
+        : fail(404);
+  }
+  const hold = o.hold ?? { state: "open", labels: ["pinned"] };
+  r[argv.hold()] = Array.isArray(hold)
+    ? hold
+    : "exitCode" in hold || "stdout" in hold
+      ? (hold as Answer)
+      : holdIssue(
+          (hold as { state: "open" | "closed" }).state,
+          (hold as { labels: string[] }).labels,
+        );
+  r[argv.holdLabel()] = o.label ?? ok(recorded("labels-added"));
+  r[argv.reopen()] = o.reopen ?? ok(recorded("issue-reopened"));
+  for (const n of Object.keys(comments)) {
+    r[argv.post(REPO, Number(n))] = o.post ?? ok(recorded("comment-created"));
+  }
+  return { responses: r };
+}
 
 export interface ScenarioOptions {
   /** `app`: an App installation token; `user`: a user token; `none`: neither works. */

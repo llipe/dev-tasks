@@ -40,6 +40,7 @@ import {
 } from "#core/migrate-projects/index.js";
 import { formatMergeGateInit, initMergeGate } from "#core/merge-gate/init.js";
 import { runEvaluate, unexpectedErrorLine } from "#core/merge-gate/evaluate.js";
+import { runAfterRun } from "#core/merge-gate/after-run.js";
 
 const COMMANDS = [
   "install",
@@ -113,7 +114,8 @@ Commands:
   unpin      Remove the version pin
   doctor     Check environment prerequisites
   migrate    Migrate from legacy dev-tasks.sh installation
-  merge-gate Set up the merge gate (init) and answer a /merge request (evaluate)
+  merge-gate Set up the merge gate (init), answer a /merge request (evaluate),
+             and set the merge hold after a red run (after-run)
 
 Sub-commands:
   migrate docs   Report the foundation-document rename
@@ -138,6 +140,12 @@ Sub-commands:
                  condition holds. The path (fleet or local fallback) comes
                  from the gh credential. Prints one JSON line on stdout.
                  --repo defaults to the working directory's repository.
+  merge-gate after-run <sha> --run-url <url> [--repo <owner/name>]
+                 After the default branch's run failed on <sha>: if the
+                 commit is a gate merge, add the merge-hold label to the
+                 hold issue (reopening it), and comment once on the merged
+                 pull request with the run URL. Otherwise prints "not a
+                 gate merge". Never removes the label and never reverts.
 
 Options:
   --profile <p>  Platform profile: copilot, claude, kiro, both, all (default: all)
@@ -506,6 +514,12 @@ async function main(): Promise<void> {
  * nothing else there (D-54). The clock is the real one, the `mergeable`
  * re-read waits five seconds and the retries after a merge call two: no
  * environment variable changes any of them.
+ *
+ * `after-run` sets the merge hold after a red run on a gate merge: 0 the
+ * hold is set or the commit is not a gate merge, 1 an error (no hold issue
+ * configured, the hold issue not found, a GitHub error), 2 bad usage, 11
+ * `gh` missing or not authenticated. It prints one summary line, on stdout
+ * for 0 and on stderr otherwise; no JSON line (§6 binds it to `evaluate`).
  */
 async function mergeGate(
   args: ReturnType<typeof parseArgs>,
@@ -516,6 +530,32 @@ async function mergeGate(
   if (!parsed.ok) {
     process.stderr.write(`merge-gate: ${parsed.error}\n${MERGE_GATE_USAGE}\n`);
     process.exit(ExitCode.InvalidUsage);
+  }
+  if (parsed.verb === "after-run") {
+    // Never throws (D-54 pattern); the summary goes to stdout on 0, stderr otherwise.
+    let tmp: string | null = null;
+    let result;
+    try {
+      tmp = mkdtempSync(join(tmpdir(), "dev-tasks-merge-gate-"));
+      result = await runAfterRun({
+        runner: createGhRunner({ cwd: targetDir }),
+        sha: parsed.sha,
+        runUrl: parsed.runUrl,
+        repo: parsed.repo,
+        tmpDir: tmp,
+        log: (line) => process.stderr.write(line + "\n"),
+      });
+    } catch (err) {
+      result = {
+        exitCode: ExitCode.GeneralError,
+        message: `error: ${err instanceof Error ? err.message : String(err)}`,
+      };
+    } finally {
+      if (tmp !== null) rmSync(tmp, { recursive: true, force: true });
+    }
+    if (result.exitCode === ExitCode.Success) process.stdout.write(result.message + "\n");
+    else process.stderr.write(`merge-gate after-run: ${result.message}\n`);
+    process.exit(result.exitCode);
   }
   if (parsed.verb === "evaluate") {
     // D-54: even a failure outside `runEvaluate` (the temporary directory)

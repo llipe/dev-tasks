@@ -1,0 +1,12 @@
+[
+  {
+    "id": 1,
+    "name": "pinned",
+    "color": "ededed"
+  },
+  {
+    "id": 2,
+    "name": "merge-hold",
+    "color": "b60205"
+  }
+]

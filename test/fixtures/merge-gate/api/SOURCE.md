@@ -22,3 +22,6 @@ Hand-written for S-004 (#375) from GitHub's REST documentation for the endpoints
 | `pull-merged.json` | `GET /repos/{o}/{r}/pulls/{n}` for a merged pull request, with `merged_at`, `closed_at` and `merge_commit_sha` (S-005) |
 | `check-runs-merge-commit.json` | one page of `.../commits/{merge sha}/check-runs`, with `completed_at` and a failed deploy run (S-005) |
 | `comment-created.json` | `POST /repos/{o}/{r}/issues/{n}/comments` |
+| `commit-pulls.json` | `GET /repos/{o}/{r}/commits/{sha}/pulls` for a merge commit: the pull request it merged, with `merged_at` and `merge_commit_sha` (S-006) |
+| `labels-added.json` | `POST /repos/{o}/{r}/issues/{h}/labels`: the issue's labels after `merge-hold` is added (S-006) |
+| `issue-reopened.json` | `PATCH /repos/{o}/{r}/issues/{h}` with `state=open` (S-006) |

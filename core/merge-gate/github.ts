@@ -606,3 +606,98 @@ export async function postComment(
     rmSync(file, { force: true });
   }
 }
+
+/** A pull request `GET /commits/{sha}/pulls` lists (§6 "Gate merge lookup"). */
+export interface CommitPull {
+  number: number;
+  /** `merged_at` is set. */
+  merged: boolean;
+  /** Lower case; `null` when GitHub gives none. */
+  merge_commit_sha: string | null;
+}
+
+/**
+ * The pull requests GitHub associates with `sha`, every page (`after-run`,
+ * §8.8). A pull request that merely contains the commit is listed too; the
+ * caller keeps the one whose merge commit is `sha`.
+ */
+export async function readCommitPulls(
+  runner: GhRunner,
+  repo: string,
+  sha: string,
+): Promise<CommitPull[]> {
+  const what = `the pull requests of commit ${sha.slice(0, 7)}`;
+  if (!SHA.test(sha)) shape(what, "the commit is not hexadecimal");
+  const items = (
+    await paged(runner, `repos/${repo}/commits/${sha}/pulls?per_page=100`, what)
+  ).flatMap((page) => (Array.isArray(page) ? page : shape(what, "a page is not a list")));
+  return items.map((p) => {
+    if (!isObject(p) || typeof p.number !== "number" || !Number.isSafeInteger(p.number)) {
+      shape(what, "a pull request without number");
+    }
+    const merge = typeof p.merge_commit_sha === "string" ? p.merge_commit_sha.toLowerCase() : null;
+    return {
+      number: p.number,
+      merged: typeof p.merged_at === "string" && p.merged_at !== "",
+      merge_commit_sha: merge !== null && SHA.test(merge) ? merge : null,
+    };
+  });
+}
+
+/**
+ * The merge-hold issue for `after-run` (§8.8 step 2): its state and labels,
+ * `null` when GitHub answers 404 (not found). Any other failure throws, and
+ * so does a number that is a pull request rather than an issue.
+ */
+export async function readHoldIssue(
+  runner: GhRunner,
+  repo: string,
+  issue: number,
+): Promise<{ state: "open" | "closed"; labels: string[] } | null> {
+  const what = `the merge-hold issue #${issue}`;
+  const a = await call(runner, ["api", `repos/${repo}/issues/${issue}`]);
+  if (!a.ok) {
+    if (a.status === 404) return null;
+    throw new GitHubError(what, a.status, a.message);
+  }
+  if (!isObject(a.json)) shape(what, "not an object");
+  if (a.json.pull_request !== undefined) {
+    throw new GitHubError(what, null, "is a pull request, not an issue");
+  }
+  const { state, labels } = a.json;
+  if ((state !== "open" && state !== "closed") || !Array.isArray(labels)) {
+    shape(what, "no state or labels");
+  }
+  return {
+    state,
+    labels: labels.flatMap((l: unknown) =>
+      typeof l === "string" ? [l] : isObject(l) && typeof l.name === "string" ? [l.name] : [],
+    ),
+  };
+}
+
+/**
+ * Add `label` to issue `n` (§6 "Hold"): `POST .../labels`, which keeps the
+ * labels the issue has. The gate never removes a label (PRD FR-22).
+ */
+export async function addLabel(
+  runner: GhRunner,
+  repo: string,
+  n: number,
+  label: string,
+): Promise<void> {
+  await must(
+    runner,
+    ["api", "-X", "POST", `repos/${repo}/issues/${n}/labels`, "-f", `labels[]=${label}`],
+    `the label ${label} on issue #${n}`,
+  );
+}
+
+/** Reopen issue `n` (§6 "Hold"). The gate never closes an issue (PRD FR-22). */
+export async function reopenIssue(runner: GhRunner, repo: string, n: number): Promise<void> {
+  await must(
+    runner,
+    ["api", "-X", "PATCH", `repos/${repo}/issues/${n}`, "-f", "state=open"],
+    `reopening issue #${n}`,
+  );
+}
