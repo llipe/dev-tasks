@@ -294,7 +294,7 @@ Test-first: in every story the tests of a step are written before its code.
   - [x] 7.17 Run quality gates: `pnpm run validate` and `pnpm run audit`; add the `CHANGELOG.md` entry under `[Unreleased]`
   - [x] 7.18 Run the completion gate: `qa-engineer` records `coverage_gate`, then the `verifier` audit
 
-- [ ] 8.0 Implement Story S-008: `parallel-lanes` asks the gate and reports it (#379)
+- [x] 8.0 Implement Story S-008: `parallel-lanes` asks the gate and reports it (#379)
 
   - [x] 8.1 Write the assertions
   - [x] 8.2 Edit the five files (D-18, D-23, D-56)
@@ -322,7 +322,7 @@ Test-first: in every story the tests of a step are written before its code.
     - Mirrors: none tracked; `.claude/skills` ships recursively from source (`core/distribution/profiles.ts`), and no bundle fixture or manifest lists the lanes files
     - 8.14: `pnpm run validate` (typecheck, lint, format:check, test) passes except the 4 known root-only tests; `pnpm run audit` passes; `CHANGELOG.md` entry under `[Unreleased]` › Added
   - [x] 8.14 Run quality gates: `pnpm run validate` and `pnpm run audit`; add the `CHANGELOG.md` entry under `[Unreleased]`
-  - [ ] 8.15 Run the completion gate: `qa-engineer` records `coverage_gate`, then the `verifier` audit
+  - [x] 8.15 Run the completion gate: `qa-engineer` records `coverage_gate`, then the `verifier` audit
 
 - [ ] 9.0 Implement Story S-009: Runbook and release notes (#380)
 
