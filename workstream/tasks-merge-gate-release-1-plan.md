@@ -236,7 +236,7 @@ Test-first: in every story the tests of a step are written before its code.
   - [x] 5.16 Run quality gates: `pnpm run validate` and `pnpm run audit`; add the `CHANGELOG.md` entry under `[Unreleased]`
   - [x] 5.17 Run the completion gate: `qa-engineer` records `coverage_gate`, then the `verifier` audit
 
-- [ ] 6.0 Implement Story S-006: `merge-gate after-run` and the merge hold (#377)
+- [x] 6.0 Implement Story S-006: `merge-gate after-run` and the merge hold (#377)
 
   - [x] 6.1 Tests; implement detection and the three writes (D-19, D-40, D-58, D-73, D-74, D-75)
   - [x] 6.2 Register the verb and flag
@@ -260,7 +260,7 @@ Test-first: in every story the tests of a step are written before its code.
     - AC-7 (S-005 review fixes): D-73 `score.test.ts` "D-73" (three cases), `github.test.ts` "filter=all", "every page of a merge commit's runs", `evaluate-score-qa.test.ts` "D-73"; D-74 `evaluate.test.ts` "D-74" (four cases), `evaluate-qa.test.ts` "the comment post failing keeps merged", `evaluate-cli.test.ts` "D-74 spawned"; D-75 `comment.test.ts` "D-75" (two cases), `evaluate.test.ts` "D-75" (two cases), `evaluate-score-qa.test.ts` "D-75" (three cases); re-read retry `evaluate.test.ts` "after a merge call with no answer" (two cases), `evaluate-score-qa.test.ts` "D-70 edge"
     - Edge cases (6.12): no pull request "AC-2 (MU-63)", "MC-47"; two pull requests "MU-62"; `--run-url` missing "MC-52"; hold issue 404 "MC-53"
   - [x] 6.14 Run quality gates: `pnpm run validate` and `pnpm run audit`; add the `CHANGELOG.md` entry under `[Unreleased]`
-  - [ ] 6.15 Run the completion gate: `qa-engineer` records `coverage_gate`, then the `verifier` audit
+  - [x] 6.15 Run the completion gate: `qa-engineer` records `coverage_gate`, then the `verifier` audit
 
 - [ ] 7.0 Implement Story S-007: The reworded merge rule and the guard test (#378)
 

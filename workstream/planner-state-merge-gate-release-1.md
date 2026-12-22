@@ -21,15 +21,15 @@
 | 3        | S-003    | #374    | ✅ Done    | 484c556..b632dc6 | gates PASS; coverage_gate PASS; verifier High/Major (9) |
 | 4        | S-004    | #375    | ✅ Done    | a45d4cf..4876ff9 | gates PASS; coverage_gate PASS; verifier High/Minor (6); 4.23 deferred to S-009 |
 | 5        | S-005    | #376    | ✅ Done    | 3cf38a2..65b5a8a | gates PASS; coverage_gate PASS; verifier High/Minor (6) |
-| 6        | S-006    | #377    | ⏳ Pending | —       | —     |
+| 6        | S-006    | #377    | ✅ Done    | ee7de96..e706968 | gates PASS; coverage_gate PASS; verifier High/Minor (4) |
 | 7        | S-007    | #378    | ⏳ Pending | —       | —     |
 | 8        | S-008    | #379    | ⏳ Pending | —       | —     |
 | 9        | S-009    | #380    | ⏳ Pending | —       | —     |
 
 ## Current Position
 
-- Next story: S-006 (held for @llipe's decisions on the S-005 findings)
-- Integration branch HEAD: 65b5a8a
+- Next story: S-007 (held for @llipe's decisions on the S-006 findings)
+- Integration branch HEAD: e706968
 
 ## Decisions Log
 
@@ -45,3 +45,4 @@
 - 2026-12-21: S-004 closed. Open for @llipe: merge confirmed only by re-read (F-1), Actions `GITHUB_TOKEN` takes the fleet path (F-3), issue URLs in details (F-4). Fixes for S-005: QA bugs 1-3, hold-issue link, exit-code table, brief note on v1 fields.
 - 2026-12-21: D-70 to D-72 approved by @llipe and recorded (908bfa7).
 - 2026-12-21: S-005 closed (with the S-004 review fixes). Open for @llipe: what counts as a failed run for the score, a merge whose comment was not posted, a score read error, plus spec write-backs (`path: null`, miss dating). Node engine `>=24` vs Node 22 in this environment noted for housekeeping.
+- 2026-12-22: D-73 to D-75 recorded (b547763). S-006 closed with the S-005 fixes. Open for @llipe: duplicate or futile post retries (F-1), score fallback catches every exception (F-2), run URL limits (F-3), `after-run` with `fleet_app: null` on an App token (F-4).

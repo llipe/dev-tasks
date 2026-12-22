@@ -6,7 +6,7 @@
 
 | Version | Date       | Summary                                                                                              | Author                    |
 | ------- | ---------- | ---------------------------------------------------------------------------------------------------- | ------------------------- |
-| 1.6 | 2026-12-22 | S-005 audit resolved with D-73 to D-75: a failed merge-commit run is any conclusion but success, neutral or skipped, over all runs (§8.7, D-73); post retried, exit 1 if it fails after a merge (§8.5, D-74); score unavailable on a read error (§8.6, §8.7, D-75). `path` is `null` when the run fails before the credential is read (§6); a miss with several reasons is dated by the earliest (§8.7). | @llipe / planner |
+| 1.6 | 2026-12-22 | S-005 audit resolved with D-73 to D-75: a failed merge-commit run is any conclusion but success, neutral or skipped, over all runs (§8.7, D-73); post retried, exit 1 if it fails after a merge (§8.5, D-74); score unavailable on a read error (§8.6, §8.7, D-75); §9 failure handling aligned with D-74. `path` is `null` when the run fails before the credential is read (§6); a miss with several reasons is dated by the earliest (§8.7). | @llipe / planner |
 | 1.5 | 2026-12-21 | S-004 audit resolved with D-70 to D-72: merge reported after a lost answer (§8.5, D-70); `GITHUB_TOKEN` and issue-URL risks recorded (§16, D-71, D-72). | @llipe / planner |
 | 1.4 | 2026-12-21 | S-003 audit resolved with D-65 to D-69: rules refusal dedupe (§8.1, D-65); fallback refuses on `fleet_app: null` (§5.1, D-66); tolerant v1 marker read (§5.3, D-67); `/merge` keyword without regard to case (§5.2, §5.4, D-68); parity scope (§14, D-69); requests and fallback runs use a user token (§7). | @llipe / planner |
 | 1.3 | 2026-12-21 | Implementation findings resolved with D-59 to D-64: condition order is §8.4 (§8.4, D-59); a marked reviewer comment with an unrecognised header fails `review` (§8.4, D-60); statuses from the combined endpoint (§6, §8.4, D-61); distinct file names counted (§8.3, D-62); empty-segment patterns invalid (§5.1, D-63); no default deploy-script pattern (§5.1, D-64). | @llipe / planner |
@@ -354,7 +354,7 @@ Writes §5.1's content when the file is absent and prints: create and pin the me
 ## 9. Integration Details
 
 - **Fleet.** Two webhook rules: `issue_comment` whose body starts with `/merge ` in any letter case (D-68) → `evaluate <pr>`; `workflow_run` completed with conclusion `failure` on the default branch → `after-run <head sha> --run-url <url>`. The job exports the App installation token as `GH_TOKEN` and runs `npx @llipe.com/dev-tasks@<pinned> merge-gate …` (D-34). If the job fails before the CLI can post, the fleet posts an `error` comment in §5.3's form so the fallback can recognise a broken fleet.
-- **Failure handling.** `evaluate` makes no retry except the `mergeable` re-read. Its delay is a function parameter, so tests run the re-read in process without waiting (D-54). A GitHub error after the request was identified produces an `error` comment and exit 1.
+- **Failure handling.** `evaluate` retries only the `mergeable` re-read, and after a merge the answer post and the re-read after a merge call with no answer (D-74, §8.5). Each delay is a function parameter, so tests run the re-read in process without waiting (D-54). A GitHub error after the request was identified produces an `error` comment and exit 1.
 - **No other integration.** No model call, no memo write, no network host other than GitHub through `gh`.
 
 ## 10. User Interface & Client Behavior
