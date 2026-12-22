@@ -238,20 +238,28 @@ Test-first: in every story the tests of a step are written before its code.
 
 - [ ] 6.0 Implement Story S-006: `merge-gate after-run` and the merge hold (#377)
 
-  - [ ] 6.1 Tests; implement detection and the three writes (D-19, D-40, D-58, D-73, D-74, D-75)
-  - [ ] 6.2 Register the verb and flag
-  - [ ] 6.3 Verify Acceptance Criterion: `after-run <sha> --run-url <url>` for a commit whose pull request carries a trusted `merged` gate comment adds the label `merge-hold` to the hold issue, reopens the issue if closed, and comments on the merged pull request with the run URL (PRD AC-13).
-  - [ ] 6.4 Verify Acceptance Criterion: For any other commit it prints "not a gate merge", changes nothing, and exits 0.
-  - [ ] 6.5 Verify Acceptance Criterion: Its comment starts with `<!-- merge-gate-hold:v1 sha=<sha> -->`; run twice for the same commit, it adds no second comment (D-58).
-  - [ ] 6.6 Verify Acceptance Criterion: With the label set, the next `evaluate` answers `not-merged: hold` (PRD AC-13).
-  - [ ] 6.7 Verify Acceptance Criterion: No code path removes the label, closes the issue, or opens a revert.
-  - [ ] 6.8 Verify Acceptance Criterion: With `merge_hold_issue` null, or a hold issue that is not found, it reports the reason and exits 1 (D-58).
-  - [ ] 6.9 Verify Acceptance Criterion: Fixes carried from the S-005 review, in `core/merge-gate/score.ts`, `github.ts` and `evaluate.ts`: - a merge-commit check run is a miss when it concluded other than `success`, `neutral` or `skipped`; every run is read (`filter=all`), so a failure re-run green still counts; `/merge unrelated` excuses it (D-73); - a gate comment that cannot be posted after a merge is retried up to three times, then the run exits 1 with the JSON line saying `merged` (D-74); - a GitHub error while reading the score keeps the verdict and prints `Score: unavailable (<reason>)`, never counted toward the bar (D-75); - after a merge call with no answer, the re-read is retried up to three times before `error`.
-  - [ ] 6.10 Run Tests (Unit Tests): gate-merge detection from comments.
-  - [ ] 6.11 Run Tests (Integration Tests): fake `gh` for each criterion; a search of the call log for any label removal or revert.
-  - [ ] 6.12 Run Tests (Edge-Case Matrix): commit with no pull request; commit with two pull requests; `--run-url` missing (exit 2); hold issue 404 (exit 1).
-  - [ ] 6.13 Record the acceptance-criteria-to-test mapping: each criterion to a named scenario.
-  - [ ] 6.14 Run quality gates: `pnpm run validate` and `pnpm run audit`; add the `CHANGELOG.md` entry under `[Unreleased]`
+  - [x] 6.1 Tests; implement detection and the three writes (D-19, D-40, D-58, D-73, D-74, D-75)
+  - [x] 6.2 Register the verb and flag
+  - [x] 6.3 Verify Acceptance Criterion: `after-run <sha> --run-url <url>` for a commit whose pull request carries a trusted `merged` gate comment adds the label `merge-hold` to the hold issue, reopens the issue if closed, and comments on the merged pull request with the run URL (PRD AC-13).
+  - [x] 6.4 Verify Acceptance Criterion: For any other commit it prints "not a gate merge", changes nothing, and exits 0.
+  - [x] 6.5 Verify Acceptance Criterion: Its comment starts with `<!-- merge-gate-hold:v1 sha=<sha> -->`; run twice for the same commit, it adds no second comment (D-58).
+  - [x] 6.6 Verify Acceptance Criterion: With the label set, the next `evaluate` answers `not-merged: hold` (PRD AC-13).
+  - [x] 6.7 Verify Acceptance Criterion: No code path removes the label, closes the issue, or opens a revert.
+  - [x] 6.8 Verify Acceptance Criterion: With `merge_hold_issue` null, or a hold issue that is not found, it reports the reason and exits 1 (D-58).
+  - [x] 6.9 Verify Acceptance Criterion: Fixes carried from the S-005 review, in `core/merge-gate/score.ts`, `github.ts` and `evaluate.ts`: - a merge-commit check run is a miss when it concluded other than `success`, `neutral` or `skipped`; every run is read (`filter=all`), so a failure re-run green still counts; `/merge unrelated` excuses it (D-73); - a gate comment that cannot be posted after a merge is retried up to three times, then the run exits 1 with the JSON line saying `merged` (D-74); - a GitHub error while reading the score keeps the verdict and prints `Score: unavailable (<reason>)`, never counted toward the bar (D-75); - after a merge call with no answer, the re-read is retried up to three times before `error`.
+  - [x] 6.10 Run Tests (Unit Tests): gate-merge detection from comments.
+  - [x] 6.11 Run Tests (Integration Tests): fake `gh` for each criterion; a search of the call log for any label removal or revert.
+  - [x] 6.12 Run Tests (Edge-Case Matrix): commit with no pull request; commit with two pull requests; `--run-url` missing (exit 2); hold issue 404 (exit 1).
+  - [x] 6.13 Record the acceptance-criteria-to-test mapping: each criterion to a named scenario.
+    - AC-1 (label, reopen, comment on the merged PR): `after-run.test.ts` "AC-1" (three cases); `after-run-cli.test.ts` "MC-46"
+    - AC-2 (not a gate merge, nothing changed, exit 0): `after-run.test.ts` "MU-61" (table), "AC-2 (MU-63)", "AC-2" (three cases); `after-run-cli.test.ts` "MC-47" (two cases), "MC-54"
+    - AC-3 (marker, no second comment): `after-run.test.ts` "hold marker (D-58)", "AC-3 (MC-48)", "AC-3"; `after-run-cli.test.ts` "MC-48"
+    - AC-4 (next `evaluate` answers `not-merged: hold`): `after-run.test.ts` "AC-4 (MC-49)"; `after-run-cli.test.ts` "MC-49, E2E-5"
+    - AC-5 (no label removal, no close, no revert): `after-run.test.ts` "AC-5"; `after-run-cli.test.ts` `afterEach` "MC-50" over every scenario
+    - AC-6 (null or missing hold issue exits 1): `after-run.test.ts` "AC-6 (MC-51)", "AC-6 (MC-53)"; `after-run-cli.test.ts` "MC-51", "MC-53"
+    - AC-7 (S-005 review fixes): D-73 `score.test.ts` "D-73" (three cases), `github.test.ts` "filter=all", "every page of a merge commit's runs", `evaluate-score-qa.test.ts` "D-73"; D-74 `evaluate.test.ts` "D-74" (four cases), `evaluate-qa.test.ts` "the comment post failing keeps merged", `evaluate-cli.test.ts` "D-74 spawned"; D-75 `comment.test.ts` "D-75" (two cases), `evaluate.test.ts` "D-75" (two cases), `evaluate-score-qa.test.ts` "D-75" (three cases); re-read retry `evaluate.test.ts` "after a merge call with no answer" (two cases), `evaluate-score-qa.test.ts` "D-70 edge"
+    - Edge cases (6.12): no pull request "AC-2 (MU-63)", "MC-47"; two pull requests "MU-62"; `--run-url` missing "MC-52"; hold issue 404 "MC-53"
+  - [x] 6.14 Run quality gates: `pnpm run validate` and `pnpm run audit`; add the `CHANGELOG.md` entry under `[Unreleased]`
   - [ ] 6.15 Run the completion gate: `qa-engineer` records `coverage_gate`, then the `verifier` audit
 
 - [ ] 7.0 Implement Story S-007: The reworded merge rule and the guard test (#378)
