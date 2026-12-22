@@ -344,7 +344,10 @@ describe("QA follow-up: flag, endpoint and quoting forms (F-2 to F-6)", () => {
     // -f takes a value, so -fX is not the method flag
     [`gh api -fX=PUT ${EP}`, {}],
     [`gh api -iX GET ${EP}`, {}],
-    [`gh api graphql -f query='query { viewer { login } }' && git log --grep=enablePullRequestAutoMerge`, {}],
+    [
+      `gh api graphql -f query='query { viewer { login } }' && git log --grep=enablePullRequestAutoMerge`,
+      {},
+    ],
   ] as [string, Record<string, string>][])("allows %j", (command, env) => {
     const { status, stderr } = runHook(command, env);
     expect(stderr).toBe("");

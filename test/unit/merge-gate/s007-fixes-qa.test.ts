@@ -274,8 +274,9 @@ describe("D-77 (QA): only a GitHubError makes the score unavailable", () => {
   });
 
   it("a GitHubError outside the score read keeps the 'GitHub error' label", async () => {
-    const r = await evaluate(buildScenario({ comments: [request(minutesAgo(NOW, 1))] }), (inner) =>
-      async (args) => {
+    const r = await evaluate(
+      buildScenario({ comments: [request(minutesAgo(NOW, 1))] }),
+      (inner) => async (args) => {
         if (/pulls\/12\/files/.test(args.join(" "))) {
           throw new GitHubError("the changed files", 500, "server exploded");
         }
