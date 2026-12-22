@@ -1,11 +1,12 @@
 # Specification: merge-gate, release 1
 
-> **Status: v1.5, amended during implementation with the owner's decisions D-59 to D-72 (2026-12-21).** v1.2 was approved by @llipe on 2026-12-21; v1.1 on 2026-12-20.
+> **Status: v1.6, amended during implementation with the owner's decisions D-59 to D-75 (2026-12-21 to 2026-12-22).** v1.2 was approved by @llipe on 2026-12-21; v1.1 on 2026-12-20.
 
 ## Changelog
 
 | Version | Date       | Summary                                                                                              | Author                    |
 | ------- | ---------- | ---------------------------------------------------------------------------------------------------- | ------------------------- |
+| 1.6 | 2026-12-22 | S-005 audit resolved with D-73 to D-75: a failed merge-commit run is any conclusion but success, neutral or skipped, over all runs (§8.7, D-73); post retried, exit 1 if it fails after a merge (§8.5, D-74); score unavailable on a read error (§8.6, §8.7, D-75). `path` is `null` when the run fails before the credential is read (§6); a miss with several reasons is dated by the earliest (§8.7). | @llipe / planner |
 | 1.5 | 2026-12-21 | S-004 audit resolved with D-70 to D-72: merge reported after a lost answer (§8.5, D-70); `GITHUB_TOKEN` and issue-URL risks recorded (§16, D-71, D-72). | @llipe / planner |
 | 1.4 | 2026-12-21 | S-003 audit resolved with D-65 to D-69: rules refusal dedupe (§8.1, D-65); fallback refuses on `fleet_app: null` (§5.1, D-66); tolerant v1 marker read (§5.3, D-67); `/merge` keyword without regard to case (§5.2, §5.4, D-68); parity scope (§14, D-69); requests and fallback runs use a user token (§7). | @llipe / planner |
 | 1.3 | 2026-12-21 | Implementation findings resolved with D-59 to D-64: condition order is §8.4 (§8.4, D-59); a marked reviewer comment with an unrecognised header fails `review` (§8.4, D-60); statuses from the combined endpoint (§6, §8.4, D-61); distinct file names counted (§8.3, D-62); empty-segment patterns invalid (§5.1, D-63); no default deploy-script pattern (§5.1, D-64). | @llipe / planner |
@@ -198,7 +199,7 @@ Exit codes (`core/exit-codes.ts`):
 Every run of `evaluate` that exits 0 or 1 prints exactly one JSON line on stdout and nothing else there (D-54):
 
 ```json
-{"marker":"merge-gate:v1","cli":"<version>","outcome":"<outcome>","door":"<door or null>","sha":"<head or null>","path":"<fleet or fallback>","condition":"<name or null>","detail":"<text>"}
+{"marker":"merge-gate:v1","cli":"<version>","outcome":"<outcome>","door":"<door or null>","sha":"<head or null>","path":"<fleet, fallback, or null before the credential is read>","condition":"<name or null>","detail":"<text>"}
 ```
 
 `outcome` is one of the six comment outcomes, or `nothing` (no gate, door `off`, already answered, fallback with no door) or `wait` (fallback before fleet silence). Condition names are `rules`, `request`, `files`, `state`, `checks`, `review`, `hold`. Human-readable lines go to stderr.
@@ -306,7 +307,7 @@ The reviewer's comment is recognised by its marker `<!-- code-review-agent:v1 ru
 
 ### 8.5 Merge (PRD FR-18)
 
-Immediately before the call, re-read the pull request's comments; if another trusted answer to the same request has appeared, end with `nothing` (D-58). Then `PUT .../merge` with `merge_method=merge` and `sha=<head>`. GitHub rejects the call if the head moved, which closes the gap between reading and merging. A call answered "already merged" (405) ends with `nothing` and no comment. A call that gets no answer is followed by a re-read; if the pull request is merged at the sha the gate sent, the outcome is `merged` (D-70). Once the merge succeeded, a failure to delete the branch, read protection or post the comment is reported but never changes the outcome to `error` (D-70). On success, delete the head branch when it lives in the same repository. A rejected merge is `not-merged: state` with GitHub's message. A failed branch delete is reported in the comment and does not change the outcome.
+Immediately before the call, re-read the pull request's comments; if another trusted answer to the same request has appeared, end with `nothing` (D-58). Then `PUT .../merge` with `merge_method=merge` and `sha=<head>`. GitHub rejects the call if the head moved, which closes the gap between reading and merging. A call answered "already merged" (405) ends with `nothing` and no comment. A call that gets no answer is followed by a re-read; if the pull request is merged at the sha the gate sent, the outcome is `merged` (D-70). Once the merge succeeded, a failure to delete the branch, read protection or post the comment is reported but never changes the outcome to `error` (D-70). The post is retried up to three times; if it still fails, the run exits 1 with the JSON line saying `merged` (D-74). After a merge call with no answer, the re-read is retried up to three times before the run answers `error`. On success, delete the head branch when it lives in the same repository. A rejected merge is `not-merged: state` with GitHub's message. A failed branch delete is reported in the comment and does not change the outcome.
 
 ### 8.6 Comment body
 
@@ -328,11 +329,12 @@ Computed on every shadow verdict, per door, from comments created in the last 90
 
 1. Collect trusted gate comments with outcome `would-merge` for the door. Keep the newest per pull request and commit.
 2. Classify each:
-   - **miss** when the pull request was closed unmerged; or it merged at a different head commit; or it carries `/merge miss`; or a check run on its merge commit concluded `failure` and it carries no `/merge unrelated`. A deploy that runs as a GitHub Actions workflow on the merge commit is such a check run. A miss is dated when it became known: the close, the merge, the `/merge miss` comment, or the failed run's completion;
+   - **miss** when the pull request was closed unmerged; or it merged at a different head commit; or it carries `/merge miss`; or a check run on its merge commit, over all runs including re-runs, concluded other than `success`, `neutral` or `skipped` and it carries no `/merge unrelated` (D-73). A miss with several reasons is dated by the earliest. A deploy that runs as a GitHub Actions workflow on the merge commit is such a check run. A miss is dated when it became known: the close, the merge, the `/merge miss` comment, or the failed run's completion;
    - **clean** when it merged at the verdict's commit and is not a miss;
    - **pending** otherwise (still open).
 3. The score is the number of clean verdicts whose merge came after the newest miss became known, with the date of the first such merge. With no miss, all clean verdicts count.
-4. The bar is met when the score is 30 or more and that first date is at least 14 times 24 hours before now.
+4. A GitHub error while reading the score leaves the verdict standing; the score line reads `Score: unavailable (<reason>)`, which never counts toward the bar (D-75).
+5. The bar is met when the score is 30 or more and that first date is at least 14 times 24 hours before now.
 
 Meeting the bar changes no mode (PRD FR-26).
 
@@ -494,6 +496,9 @@ None.
 | D-70 | A lost merge answer confirmed by re-read is `merged`; later failures never make it `error`. |
 | D-71 | Never run `evaluate` with `GITHUB_TOKEN`; documented, checked on the first consumer. |
 | D-72 | Issue URLs in details are not escaped; accepted limitation. |
+| D-73 | A failed merge-commit run is any conclusion but success, neutral or skipped, over all runs. |
+| D-74 | A post that fails after a merge is retried, then exits 1 with `merged`. |
+| D-75 | A score read error prints `Score: unavailable`; the verdict stands. |
 
 WHAT-phase decisions cited above: D-16, D-18, D-21. D-44 (the request names its commit: `/merge <sha>`) was recorded at approval and refines D-18.
 

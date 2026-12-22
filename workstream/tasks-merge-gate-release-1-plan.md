@@ -5,15 +5,16 @@
 | Version | Date       | Summary                                  | Author                    |
 | ------- | ---------- | ---------------------------------------- | ------------------------- |
 | 1.0     | 2026-12-20 | Initial plan, all nine stories selected. | @llipe / product-engineer |
+| 1.5 | 2026-12-22 | S-006 and S-009 sections regenerated from stories v1.6 (D-73 to D-75); delivered sections kept. | @llipe / planner |
 | 1.4 | 2026-12-21 | S-005 and S-009 sections regenerated from stories v1.5 (D-70 to D-72); delivered sections kept. | @llipe / planner |
 | 1.3 | 2026-12-21 | S-004, S-008 and S-009 sections regenerated from stories v1.4 (D-65 to D-69); delivered sections kept. | @llipe / planner |
 | 1.2 | 2026-12-21 | S-003, S-004 and S-009 sections regenerated from stories v1.3 (D-59 to D-64); S-001 and S-002 sections kept as delivered. | @llipe / planner |
 | 1.1     | 2026-12-20 | Regenerated from stories v1.2 after the Design Mode findings (D-45 to D-58). | @llipe / product-engineer |
 
-Source: `workstream/user-stories-merge-gate-release-1.md` v1.5 — all 9 stories selected (#372 to #380).
+Source: `workstream/user-stories-merge-gate-release-1.md` v1.6 — all 9 stories selected (#372 to #380).
 Wave issue: #370
-Spec: `workstream/specification-merge-gate-release-1.md` v1.5
-Decisions: `workstream/decisions-merge-gate.md` (D-01 to D-72)
+Spec: `workstream/specification-merge-gate-release-1.md` v1.6
+Decisions: `workstream/decisions-merge-gate.md` (D-01 to D-75)
 Test plan: `workstream/test-plan-merge-gate-release-1.md` and `workstream/traceability-matrix-merge-gate-release-1.md`.
 Repository shape: single-package — package brackets omitted per `docs/tech.md`.
 Order: 1.0 (S-001) → 2.0 (S-002) → 3.0 (S-003) → 4.0 (S-004) → 5.0 (S-005) and 6.0 (S-006); 7.0 (S-007) can start at once; 8.0 (S-008) after 3.0; 9.0 (S-009) last.
@@ -237,7 +238,7 @@ Test-first: in every story the tests of a step are written before its code.
 
 - [ ] 6.0 Implement Story S-006: `merge-gate after-run` and the merge hold (#377)
 
-  - [ ] 6.1 Tests; implement detection and the three writes (D-19, D-40, D-58)
+  - [ ] 6.1 Tests; implement detection and the three writes (D-19, D-40, D-58, D-73, D-74, D-75)
   - [ ] 6.2 Register the verb and flag
   - [ ] 6.3 Verify Acceptance Criterion: `after-run <sha> --run-url <url>` for a commit whose pull request carries a trusted `merged` gate comment adds the label `merge-hold` to the hold issue, reopens the issue if closed, and comments on the merged pull request with the run URL (PRD AC-13).
   - [ ] 6.4 Verify Acceptance Criterion: For any other commit it prints "not a gate merge", changes nothing, and exits 0.
@@ -245,12 +246,13 @@ Test-first: in every story the tests of a step are written before its code.
   - [ ] 6.6 Verify Acceptance Criterion: With the label set, the next `evaluate` answers `not-merged: hold` (PRD AC-13).
   - [ ] 6.7 Verify Acceptance Criterion: No code path removes the label, closes the issue, or opens a revert.
   - [ ] 6.8 Verify Acceptance Criterion: With `merge_hold_issue` null, or a hold issue that is not found, it reports the reason and exits 1 (D-58).
-  - [ ] 6.9 Run Tests (Unit Tests): gate-merge detection from comments.
-  - [ ] 6.10 Run Tests (Integration Tests): fake `gh` for each criterion; a search of the call log for any label removal or revert.
-  - [ ] 6.11 Run Tests (Edge-Case Matrix): commit with no pull request; commit with two pull requests; `--run-url` missing (exit 2); hold issue 404 (exit 1).
-  - [ ] 6.12 Record the acceptance-criteria-to-test mapping: each criterion to a named scenario.
-  - [ ] 6.13 Run quality gates: `pnpm run validate` and `pnpm run audit`; add the `CHANGELOG.md` entry under `[Unreleased]`
-  - [ ] 6.14 Run the completion gate: `qa-engineer` records `coverage_gate`, then the `verifier` audit
+  - [ ] 6.9 Verify Acceptance Criterion: Fixes carried from the S-005 review, in `core/merge-gate/score.ts`, `github.ts` and `evaluate.ts`: - a merge-commit check run is a miss when it concluded other than `success`, `neutral` or `skipped`; every run is read (`filter=all`), so a failure re-run green still counts; `/merge unrelated` excuses it (D-73); - a gate comment that cannot be posted after a merge is retried up to three times, then the run exits 1 with the JSON line saying `merged` (D-74); - a GitHub error while reading the score keeps the verdict and prints `Score: unavailable (<reason>)`, never counted toward the bar (D-75); - after a merge call with no answer, the re-read is retried up to three times before `error`.
+  - [ ] 6.10 Run Tests (Unit Tests): gate-merge detection from comments.
+  - [ ] 6.11 Run Tests (Integration Tests): fake `gh` for each criterion; a search of the call log for any label removal or revert.
+  - [ ] 6.12 Run Tests (Edge-Case Matrix): commit with no pull request; commit with two pull requests; `--run-url` missing (exit 2); hold issue 404 (exit 1).
+  - [ ] 6.13 Record the acceptance-criteria-to-test mapping: each criterion to a named scenario.
+  - [ ] 6.14 Run quality gates: `pnpm run validate` and `pnpm run audit`; add the `CHANGELOG.md` entry under `[Unreleased]`
+  - [ ] 6.15 Run the completion gate: `qa-engineer` records `coverage_gate`, then the `verifier` audit
 
 - [ ] 7.0 Implement Story S-007: The reworded merge rule and the guard test (#378)
 
@@ -297,7 +299,7 @@ Test-first: in every story the tests of a step are written before its code.
   - [ ] 9.3 Changelog
   - [ ] 9.4 Verify Acceptance Criterion: `docs/runbooks/runbook-operate-merge-gate.md` passes `core/checks/docs-structure.ts` and is linked from `docs/runbooks/README.md`.
   - [ ] 9.5 Verify Acceptance Criterion: It covers: `init`; adding the consumer's own deploy-script and other one-way patterns to `always_outside`, since none ships by default (D-64); setting `fleet_app` and `reviewer_app` and checking that `fleet_app` matches the author of the fleet's first gate comment (D-51); creating and pinning the hold issue and the `merge-hold` label; the fleet rules (pointing to the fleet's documentation); setting a door to `shadow`; reading verdicts and the score; `/merge miss` and `/merge unrelated`; switching a door on and off by pull request; clearing a hold; the local fallback.
-  - [ ] 9.6 Verify Acceptance Criterion: It states the limits: requests and fallback runs need a user token (§7); never run `evaluate` with a workflow's `GITHUB_TOKEN` (D-71); a GitHub issue URL in a file name can create a cross-reference (D-72); when posting the answer fails, the JSON line's outcome is the one to trust; single identity, Kiro and Copilot guards including the raw API merge (#369), no server-side protection required, the 90-day score window.
+  - [ ] 9.6 Verify Acceptance Criterion: It states the limits: requests and fallback runs need a user token (§7); never run `evaluate` with a workflow's `GITHUB_TOKEN` (D-71); a GitHub issue URL in a file name can create a cross-reference (D-72); when posting the answer fails, the JSON line's outcome is the one to trust, and a merged pull request without a gate comment is reported to the owner (D-74); single identity, Kiro and Copilot guards including the raw API merge (#369), no server-side protection required, the 90-day score window.
   - [ ] 9.7 Verify Acceptance Criterion: It lists the two checks to run on the first consumer before any door is `on` (path detection, App-token merge starts workflows) with a place to record the result.
   - [ ] 9.8 Verify Acceptance Criterion: `CHANGELOG.md` has the release entry; `docs/roadmap.md` row for release 1 is updated by the delivering run.
   - [ ] 9.9 Run Tests (Unit Tests): `runbook-coverage-parity.test.ts` index check passes.
@@ -355,3 +357,6 @@ Test-first: in every story the tests of a step are written before its code.
 | D-70 | A lost merge answer confirmed by re-read is `merged`; later failures never make it `error`. |
 | D-71 | Never run `evaluate` with `GITHUB_TOKEN`; documented, checked on the first consumer. |
 | D-72 | Issue URLs in details are not escaped; accepted limitation. |
+| D-73 | A failed merge-commit run is any conclusion but success, neutral or skipped, over all runs. |
+| D-74 | A post that fails after a merge is retried, then exits 1 with `merged`. |
+| D-75 | A score read error prints `Score: unavailable`; the verdict stands. |
