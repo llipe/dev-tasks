@@ -62,6 +62,10 @@ const OLD_WORDING_FILES = [
   ".github/skills/activity-init/SKILL.md",
   ".kiro/skills/activity-init/SKILL.md",
   "docs/product.md",
+  // D-84: the github-ops agent files, whose rule 7 now carries the exception.
+  ".claude/agents/github-ops.md",
+  ".github/agents/github-ops.agent.md",
+  ".kiro/agents/github-ops.md",
 ] as const;
 
 function read(path: string): string {
@@ -155,7 +159,6 @@ describe("D-21 merge rule parity (S-007)", () => {
     expect(text).toContain(
       "`github-ops` **MUST** refuse and remind the caller that user approval is required.",
     );
-    expect(text).toContain("Only the user may approve and merge.");
   });
 
   it.each(THREE_PLATFORMS.planner)("%s keeps the planner's user-only merge line", (path) => {
@@ -196,6 +199,25 @@ describe("D-21 merge rule parity (S-007)", () => {
       /merges? into `main` without user approval/i,
     );
   });
+
+  // D-84 (S-007 re-audit R4-2): rule 7 and the authority table carry the
+  // gate exception, like the chore line in the same file.
+  it.each(THREE_PLATFORMS.githubOps)(
+    "%s rule 7 and the authority table name the merge gate's door",
+    (path) => {
+      const lines = read(path).split("\n");
+      const rule = lines.find((l) => l.startsWith("7. **No merging into `main`"));
+      expect(rule, `${path}: no rule 7`).toBeDefined();
+      expect(rule).toContain(
+        "Only the user may approve and merge, or the merge gate may merge through a door the user has set to `on`.",
+      );
+      const row = lines.find((l) => l.startsWith("| Default branch (`main`)"));
+      expect(row, `${path}: no authority-table row`).toBeDefined();
+      expect(row).toMatch(
+        /\*\*User\*\* merges, or the merge gate through a door the user has set to `on` +\|$/,
+      );
+    },
+  );
 
   it("the D-83 matcher rejects the old sentences", () => {
     const re = /no agent (may )?merges?\b/i;
