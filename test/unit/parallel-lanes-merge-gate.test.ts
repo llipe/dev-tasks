@@ -130,3 +130,82 @@ describe("parallel-lanes and the merge gate", () => {
     }
   });
 });
+
+// S-009 (#380), task 9.15: the S-008 review fixes. Decisions D-88 to D-91 in
+// workstream/decisions-merge-gate.md; audit findings F-1 to F-5 and F-7.
+describe("parallel-lanes and the merge gate: S-008 review fixes (D-88 to D-91)", () => {
+  const TRIGGER =
+    "when `.dev-tasks/merge-gate.json` exists on `main`, unless it parses and every door in it is `off`";
+  const TRIGGER_FILES = [
+    "SKILL.md",
+    "references/lifecycle.md",
+    "references/coordinator.md",
+    "references/shared-state.md",
+  ];
+  const l5 = (): string => section(read("references/lifecycle.md"), "## L5", "## L6");
+  const gate = (): string =>
+    section(read("references/coordinator.md"), "## The merge gate", "\n## ");
+
+  it("D-89: one trigger wording in SKILL.md, lifecycle, coordinator and shared-state (F-1, F-2)", () => {
+    for (const file of TRIGGER_FILES) {
+      expect(read(file), file).toContain(TRIGGER);
+    }
+    for (const file of FILES) {
+      const text = read(file);
+      expect(text, file).not.toContain("sets at least one door");
+      expect(text, file).not.toContain("when the repository has one");
+      expect(text, file).not.toContain("has a merge-gate rules file");
+      expect(text, file).not.toContain("exists on `main` and sets");
+    }
+  });
+
+  it("D-89: an invalid rules file is still asked, so the gate's rules refusal reaches the owner", () => {
+    const invalid = "an invalid file is asked too, so the gate's `rules` refusal reaches the owner";
+    expect(l5()).toContain(invalid);
+    expect(gate()).toContain(invalid);
+  });
+
+  it("FR-29: a fleet error answer also triggers the single fallback run (F-5)", () => {
+    expect(gate()).toContain(
+      "or the answer is an `error` from the fleet, run `dev-tasks merge-gate evaluate <pr>` once",
+    );
+  });
+
+  it("D-88: neither the request nor the fallback runs while production-infra is locked or main is red, in L5 and coordinator (F-4)", () => {
+    expect(l5()).toContain(
+      "danny neither posts `/merge` nor runs the fallback while the `production-infra` lock is held or `main` is red",
+    );
+    expect(gate()).toContain(
+      "Neither post `/merge` nor run the fallback while the `production-infra` lock is held or `main` is red",
+    );
+    const waits =
+      "the fallback waits until the lock is released and `main` is green, and still never runs after a refusal";
+    expect(l5()).toContain(waits);
+    expect(gate()).toContain(waits);
+  });
+
+  it("D-90: danny does not ask the gate about danny's own pull requests; the owner merges them", () => {
+    expect(l5()).toContain(
+      "danny does not ask the gate about danny's own pull requests, the roadmap PR included; the owner merges them",
+    );
+    expect(gate()).toContain(
+      "You do not post `/merge` on a pull request you opened, the roadmap PR included.",
+    );
+  });
+
+  it("D-91: the merged-without-gate-comment report covers only a pull request danny asked about (F-3)", () => {
+    expect(gate()).toContain(
+      "That covers only a pull request you asked the gate about (D-74); an owner merge of a pull request you never asked about is not reported.",
+    );
+  });
+
+  it("CHANGELOG: the lanes entry names the fleet error answer as a fallback trigger and the D-89 trigger (F-7)", () => {
+    const entry =
+      readFileSync("CHANGELOG.md", "utf8")
+        .split("\n")
+        .find((line) => line.startsWith("- feat(parallel-lanes): danny asks the merge gate")) ?? "";
+    expect(entry).toContain("or at once after an `error` answer from the fleet");
+    expect(entry).toContain("unless it parses and every door in it is `off`");
+    expect(entry).not.toContain("sets a door to `shadow` or `on`");
+  });
+});
