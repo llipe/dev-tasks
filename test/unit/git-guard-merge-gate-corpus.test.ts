@@ -1,33 +1,50 @@
 /**
- * Regression corpus for the raw API merge block (S-007, #378, D-85).
+ * Regression corpus for the raw API merge block (S-007, #378, D-85, D-86).
  *
  * A fixed table of commands and the result the guard must give. It closes
  * S-007's guard work: the corpus is green, and any later finding is a known
- * limit (D-85).
+ * limit (D-85). It holds every probed form any hook version blocked; a form
+ * nobody probed cannot be in it.
  *
  * How the table was built:
  * - Every guard probe the merge-gate guard suites send, captured as the exact
- *   hook input and stub environment: `git-guard-merge-gate.test.ts`, `-qa`,
- *   `-qa2`, `-qa3`, `-qa4` and `-r2`, the `it.fails` repros included.
- * - The verifier's probe sets for the S-007 re-audits r3 and r4.
+ *   hook input and stub environment: `git-guard-merge-gate.test.ts`, `-qa`
+ *   to `-qa5` and `-r2`, the `it.fails` repros included.
+ * - The verifier's probe sets for the S-007 re-audits r3, r4 and r5, and the
+ *   QA5 adversarial probes.
  * - The subject of every commit on the S-007 branch, as a `git commit -m`.
- * - Every command was run against the hook at b5b2797, b0585c7, 273573b and
- *   0405d40, with the stub `gh` and JSON on stdin. A command that any of them
- *   blocked is a block row here, unless a recorded decision allows it.
+ * - Every command was run against the hook at a88570c (before S-007),
+ *   b5b2797, b0585c7, 273573b, 0405d40 and 0b6bae4, with the stub `gh` and
+ *   JSON on stdin. A command that any of them blocked is a block row here,
+ *   unless a recorded decision allows it. The D-86 pass re-ran every row
+ *   against all six and the new hook: nothing any of them blocked is allowed
+ *   now, apart from the exceptions below.
  *
  * Recorded exceptions (blocked by an older hook, allowed now on purpose):
  * - D-81: a read-only GraphQL query plus `git log --grep=mergePullRequest`
  *   (or `--grep=enablePullRequestAutoMerge`). b5b2797 judged the mutation name
  *   anywhere on the line; D-81 freed a line where no `gh api graphql` call
  *   names it.
- * - D-57: `bash -c "gh api -X PUT 'repos/o/r/pulls/12/merge"` and eight nested
- *   `eval`s, both with the named PR on a non-default base. b0585c7 lost the PR
- *   number and failed closed; D-57 allows a raw merge into a non-default base.
+ * - D-57: four raw merges into a non-default base that b0585c7 failed closed
+ *   on because it lost the PR number: `bash -c "gh api -X PUT 'repos/o/r/pulls/12/merge"`,
+ *   eight nested `eval`s, and the two Q4-1 twins with an escaped quote,
+ *   `ssh host "gh api -X PUT \"repos/o/r/pulls/12/merge\""` and
+ *   `bash -c "gh api -X PUT \"repos/o/r/pulls/12/merge\""` (audit R5-2).
+ *   D-57 allows a raw merge into a non-default base.
  *
  * Rows added on top of the harvest: the Q4-1, Q4-2 and R4-1 forms (block)
  * and their non-default-base twins (allow). Q4-2 is the only must-fix set no
  * older hook blocked. Two endpoint forms with a substitution inside the
  * number were added with the fix, which now fails them closed.
+ *
+ * Rows added with the D-86 text backstop: the QA5 regressions, the audit
+ * R5-1 here-string and substitution forms, the R5-3 backtick PR number and
+ * `case` pattern, and former limits the backstop now sees (block), with
+ * non-default-base twins (allow). Five former allow rows were documented
+ * limits that are real merges into the default branch (an endpoint assigned
+ * to a variable or fed to `xargs` on the same line, a leading `./`, an
+ * argument list in Node or Python); the backstop sees them, so they are
+ * block rows now.
  *
  * `gh` is the stub in test/fixtures/git-guard/bin; no call reaches GitHub and
  * nothing is merged.
@@ -598,6 +615,65 @@ const BLOCK: Row[] = [
   // were documented as produced by another command).
   [`gh api -X PUT repos/o/r/pulls/$((11+1))/merge`],
   [`gh api -X PUT repos/o/r/pulls/$(echo 12)/merge`],
+  // Added with D-86: the QA5 regressions (blocked by an earlier hook, allowed
+  // at 0b6bae4). An empty here-string word left nothing for the dropped
+  // redirection target, so the next real word went with it.
+  [`gh api -X PUT <<<'' ${EP}`],
+  [`gh api -X PUT <<<"" ${EP}`],
+  [`gh api -X PUT <<< '' ${EP}`],
+  [`gh api -X PUT -f merge_method=squash<<<'' ${EP}`],
+  [`gh api <<<'' -X PUT ${EP}`],
+  [`<<<'' gh api -X PUT ${EP}`],
+  [`true; <<<"" gh api -X PUT ${EP}`],
+  [`gh <<<'' api -X PUT ${EP}`],
+  [`gh api <<<'' graphql -f query='${MUT}'`, NB],
+  [`gh <<<'' api graphql -f query='${MUT}'`, NB],
+  // An endpoint held whole in a substitution (QA5 and audit R5-1b).
+  [`gh api -X PUT $(echo ${EP})`],
+  [`gh api -X PUT \`echo ${EP}\``],
+  [`x=$(gh api -X PUT \`echo ${EP}\`)`],
+  [`gh api -X PUT $(echo ${EP}) -f sha=x`],
+  [`gh api $(echo -X PUT) ${EP}`],
+  // A script fed to a shell through an unquoted or partly quoted
+  // here-string (audit R5-1a).
+  [`bash <<<gh\\ api\\ -X\\ PUT\\ ${EP}`],
+  [`bash <<< gh\\ api\\ -X\\ PUT\\ ${EP}`],
+  [`bash 0<<<gh\\ api\\ -X\\ PUT\\ ${EP}`],
+  [`bash <<<gh' api -X PUT '${EP}`],
+  // A backtick PR number fails closed, like `$(...)` (audit R5-3), whatever
+  // the stub base, since the number cannot be read.
+  [`gh api -X PUT repos/o/r/pulls/\`echo 12\`/merge`],
+  [`gh api -X PUT repos/o/r/pulls/\`echo 12\`/merge`, NB],
+  // A case pattern's `)` inside a substitution before the endpoint (R5-3).
+  [`gh api -X PUT -f a=$(case x in x) echo y;; esac) ${EP}`],
+  // Former limits the backstop now sees (QA5 limit rows, verifier probes).
+  [`gh api -X PUT >| x ${EP}`],
+  [`gh api -X 2>/dev/null PUT ${EP}`],
+  [`gh api -X <<<'' PUT ${EP}`],
+  [`gh api -X $(echo PUT) ${EP}`],
+  [`gh api --method $(echo PUT) ${EP}`],
+  [`gh api -X \`echo PUT\` ${EP}`],
+  [`gh api -X PUT repos/o/r/pulls/12/$(echo merge)`],
+  [`gh api -X PUT repos/o/r/pulls/12/./merge`],
+  // Former allow rows and known limits: documented limits no hook version
+  // blocked, pinned as allowed. Each is a real merge into the default branch,
+  // and the backstop sees its text: an endpoint assigned to a variable or fed
+  // to xargs on the same line, a leading `./`, an argument list in another
+  // language.
+  [`E=${EP}; gh api -X PUT $E`],
+  [`echo ${EP} | xargs gh api -X PUT`],
+  [`gh api -X PUT ./${EP}`],
+  [`node -e 'require("child_process").execFileSync("gh",["api","-X","PUT","${EP}"])'`],
+  [`python -c 'import subprocess; subprocess.run(["gh","api","-X","PUT","${EP}"])'`],
+  [`python3 -c "import subprocess;subprocess.run(['gh','api','-X','PUT','${EP}'])"`],
+  // A quoted field value holding a later method does not override the PUT
+  // (b5b2797 and b0585c7 blocked these), and `$'...'` around the method.
+  [`gh api -X PUT ${EP} -f body=' -X GET'`],
+  [`gh api -X PUT ${EP} -f body='a -X GET'`],
+  [`gh api -X $'PUT' ${EP}`],
+  [`gh api -X $"PUT" ${EP}`],
+  [`gh api --method $'PUT' ${EP}`],
+  [`gh api $'-X' PUT ${EP}`],
   // Generated rows (long commands from the timing probes).
   [rep("gh api repos/o/r/pulls/12", 199) + ` && gh api -X PUT ${EP}`],
   [`gh api -X PUT ${EP} -f commit_message='${"x".repeat(20480)}'`],
@@ -790,10 +866,8 @@ const ALLOW: Row[] = [
   [`gh api -XPOST ${EP}`],
   [`gh api graphql -F query=@merge.graphql`],
   [`gh api graphql --input body.json`],
-  [`E=${EP}; gh api -X PUT $E`],
   [`M=PUT; gh api -X $M ${EP}`],
   [`gh api -X PUT "$(cat ep.txt)"`],
-  [`echo ${EP} | xargs gh api -X PUT`],
   [
     `gh api graphql --input - <<'EOF'\n{"query":"mutation { \\u006dergePullRequest(input: {}) { clientMutationId } }"}\nEOF`,
   ],
@@ -816,9 +890,6 @@ const ALLOW: Row[] = [
   [`gh api -X PUT repos/o/r/pulls/12/update-branch -f expected_head_sha="$(git rev-parse HEAD)"`],
   [`git commit -m "docs: note gh api -X PUT ${EP} is refused"`, NB],
   [`echo 'mergePullRequest'`],
-  [`gh api -X PUT ./${EP}`],
-  [`node -e 'require("child_process").execFileSync("gh",["api","-X","PUT","${EP}"])'`],
-  [`python -c 'import subprocess; subprocess.run(["gh","api","-X","PUT","${EP}"])'`],
   [`gh api -X PUT -f sha=$(git rev-parse HEAD) ${EP}`, NB],
   [`git commit -m "docs(merge-gate): record D-84 and D-85 from the S-007 final review (#370)"`],
   [`git commit -m "test(merge-gate): QA on the quote-aware raw API merge cutter (#378)"`],
@@ -955,6 +1026,14 @@ const ALLOW: Row[] = [
   [`diff <(gh api repos/o/r/pulls/12) <(gh api repos/o/r/pulls/13)`],
   [`gh api -X PUT repos/o/r/pulls/12/update-branch -f expected_head_sha=$(git rev-parse HEAD)`],
   [`gh pr list 2>&1 | grep -c merge`],
+  // Added with D-86: non-default-base twins of the backstop's new block rows.
+  [`bash <<<gh\\ api\\ -X\\ PUT\\ ${EP}`, NB],
+  [`bash <<<gh' api -X PUT '${EP}`, NB],
+  [`gh api -X PUT $(echo ${EP})`, NB],
+  [`gh api -X PUT $(echo ${EP}) -f sha=x`, NB],
+  [`gh api $(echo -X PUT) ${EP}`, NB],
+  [`gh api -X PUT <<<"" ${EP}`, NB],
+  [`gh api -X 2>/dev/null PUT ${EP}`, NB],
   // Generated rows (long commands from the timing probes).
   [rep("echo $I", 200)],
   [rep("pnpm run test", 200)],
@@ -974,11 +1053,6 @@ const ALLOW: Row[] = [
 // `main`, which the guard reads first.
 const KNOWN_LIMITS: [string, string][] = [
   [`bash -c $'gh\\x20api -X PUT ${EP}'`, "escaped or encoded text ($'\\x20')"],
-  [
-    `python3 -c "import subprocess;subprocess.run(['gh','api','-X','PUT','${EP}'])"`,
-    "an argument list built by another language",
-  ],
-  [`gh api -X PUT repos/o/r/pulls/12/./merge`, "a path with a ./ segment"],
 ];
 
 interface Result {

@@ -12,14 +12,16 @@
  * 273573b, 0405d40 and 0b6bae4, plus an adversarial pass on the three new
  * mechanisms.
  *
- * - `it.fails` rows are regressions under D-85: a form some earlier hook
- *   blocked that 0b6bae4 allows, and that no recorded exception (D-81, or a
- *   non-default base an older hook failed closed on) covers. Each one names
- *   the versions that blocked it. Real bash runs every one of them as
+ * - Regression rows are forms some earlier hook blocked that 0b6bae4
+ *   allowed, and that no recorded exception (D-81, or a non-default base an
+ *   older hook failed closed on) covers. Each one names the versions that
+ *   blocked it. Real bash runs every one of them as
  *   `gh api -X PUT repos/o/r/pulls/12/merge` (checked with a stub `gh` that
- *   prints its argv).
- * - `it.skip` rows are bypasses no version ever blocked: documented limits
- *   under D-85, with no further fix pass.
+ *   prints its argv). They were `it.fails` at 0b6bae4; the D-86 text
+ *   backstop blocks them all, so they are plain `it` rows now.
+ * - Limit rows are bypasses no version ever blocked. The D-86 backstop
+ *   catches five of them (plain `it`); the one it cannot see stays `it.skip`
+ *   as a documented limit.
  * - Plain `it` rows pin forms of the three new mechanisms the guard blocks
  *   or allows correctly today, and normal work that must not be blocked.
  *
@@ -85,7 +87,7 @@ afterAll(() => {
   rmSync(repoRoot, { recursive: true, force: true });
 });
 
-// --- Regressions under D-85 (it.fails): earlier hooks blocked, 0b6bae4 allows --
+// --- Regressions under D-85: earlier hooks blocked, 0b6bae4 allowed (D-86) --
 // [command, env, versions that blocked it]
 const REGRESSIONS: [string, Env, string][] = [
   // Q4-2 drops a redirection and its target. An empty here-string word (`''`
@@ -110,25 +112,38 @@ const REGRESSIONS: [string, Env, string][] = [
   [`x=$(gh api -X PUT \`echo ${EP}\`)`, {}, "b5b2797"],
 ];
 
-describe("QA5 regressions under D-85 (blocked by an earlier hook, allowed at 0b6bae4)", () => {
+describe("QA5 regressions under D-85 (blocked by an earlier hook, allowed at 0b6bae4, blocked again by D-86)", () => {
   REGRESSIONS.forEach(([command, env, versions]) => {
-    it.fails(`blocks ${JSON.stringify(command)} (blocked by ${versions})`, () => {
+    it(`blocks ${JSON.stringify(command)} (blocked by ${versions})`, () => {
       expect(runHook(command, env).status).toBe(2);
     });
   });
 });
 
-// --- New bypasses no version ever blocked: documented limits (D-85) ----------
-const LIMITS: [string, string][] = [
+// --- Bypasses no version ever blocked that the D-86 backstop now catches ---
+const CAUGHT_LIMITS: [string, string][] = [
   [`gh api -X PUT >| x ${EP}`, "a `>|` redirection is cut at `|` as a pipe"],
   [`gh api -X 2>/dev/null PUT ${EP}`, "a redirection between `-X` and its method"],
   [`gh api -X <<<'' PUT ${EP}`, "an empty here-string between `-X` and its method"],
-  [`gh <<<'' pr merge 12`, "an empty here-string between `gh` and `pr merge`"],
   [`gh api -X $(echo PUT) ${EP}`, "a method produced by a command substitution"],
   [
     `gh api -X PUT repos/o/r/pulls/12/$(echo merge)`,
     "an endpoint suffix produced by a command substitution",
   ],
+];
+
+describe("QA5 former limits the D-86 backstop catches", () => {
+  CAUGHT_LIMITS.forEach(([command, why]) => {
+    it(`blocks ${JSON.stringify(command)} (${why})`, () => {
+      expect(runHook(command).status).toBe(2);
+    });
+  });
+});
+
+// --- Bypasses no version ever blocked: documented limits (D-85) ----------
+// The D-86 backstop reads `gh api` merges only; this one is a `gh pr merge`.
+const LIMITS: [string, string][] = [
+  [`gh <<<'' pr merge 12`, "an empty here-string between `gh` and `pr merge`"],
 ];
 
 describe("QA5 documented limits (D-85)", () => {

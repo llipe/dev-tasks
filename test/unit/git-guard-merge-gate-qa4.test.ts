@@ -258,14 +258,14 @@ describe("QA4 must-fix Q4-2: a redirection glued to the endpoint or method", () 
   });
 });
 
-describe("QA4 inherent limits of a best-effort hook (reported, not fixed)", () => {
-  it.skip.each([
+describe("QA4 limits: former ones the D-86 backstop sees, and the one left (reported, not fixed)", () => {
+  it.each([
     `gh api -X $'PUT' ${EP}`,
     `gh api -X $"PUT" ${EP}`,
     `gh api --method $'PUT' ${EP}`,
     `gh api $'-X' PUT ${EP}`,
   ])(
-    "inherent limit: a $'...' or $\"...\" quoted method or flag reads as `$PUT` or `$-X`; AGENTS.md § Hooks lists $'...' text as not seen and branch protection is the control: %j",
+    "former limit the D-86 text backstop sees: a $'...' or $\"...\" quoted method or flag reads as `$PUT` or `$-X`, and the backstop reads past the `$`: %j",
     (command) => {
       expect(runHook(command).status).toBe(2);
     },

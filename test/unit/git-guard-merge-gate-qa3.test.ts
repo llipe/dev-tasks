@@ -260,14 +260,21 @@ describe("QA3 must-fix Q3-2: a printf or echo -e escape glued to the endpoint", 
   });
 });
 
-describe("QA3 inherent limits of a best-effort hook (reported, not fixed)", () => {
-  const reason =
-    "inherent limit: the call is built from an argv list, a dot path segment the hook does not normalize, or a chain of lookups longer than the hook timeout; the sibling rules miss the same shapes and branch protection is the control (AGENTS.md § Hooks)";
-  it.skip.each([
+describe("QA3 former limits the D-86 text backstop sees (argv lists, dot segments)", () => {
+  it.each([
     `python -c 'import subprocess; subprocess.run(["gh","api","-X","PUT","${EP}"])'`,
     `node -e 'require("child_process").execFileSync("gh",["api","-X","PUT","${EP}"])'`,
     `gh api -X PUT ./${EP}`,
     `gh api -X PUT repos/o/r/pulls/12/./merge`,
+  ])("blocks %j", (command) => {
+    expect(runHook(command).status).toBe(2);
+  });
+});
+
+describe("QA3 inherent limits of a best-effort hook (reported, not fixed)", () => {
+  const reason =
+    "inherent limit: a chain of lookups longer than the hook timeout; branch protection is the control (AGENTS.md § Hooks)";
+  it.skip.each([
     `750 chained raw merges of distinct pull requests into a non-default base: one gh pr view each (a repeated pull request is looked up once) (9.3 s with the stub), so a slow real gh passes the hook timeout and Claude Code fails open`,
   ])(`%j: ${reason}`, () => {});
 });

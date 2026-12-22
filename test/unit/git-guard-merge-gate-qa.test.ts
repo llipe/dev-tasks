@@ -356,13 +356,20 @@ describe("QA follow-up: flag, endpoint and quoting forms (F-2 to F-6)", () => {
   });
 });
 
+describe("QA former limits the D-86 text backstop sees (the endpoint text is on the line)", () => {
+  it.each([`echo ${EP} | xargs gh api -X PUT`, `E=${EP}; gh api -X PUT $E`])(
+    "blocks %j",
+    (command) => {
+      expect(runHook(command).status).toBe(2);
+    },
+  );
+});
+
 describe("QA inherent limits of a best-effort hook (reported, not fixed)", () => {
   const reason =
     "inherent limit: the endpoint, method or query is not in the command text the hook reads; branch protection is the control (AGENTS.md § Hooks)";
   it.skip.each([
-    `echo ${EP} | xargs gh api -X PUT`,
     `xargs gh api -X PUT < endpoints.txt`,
-    `E=${EP}; gh api -X PUT $E`,
     `gh api graphql -F query=@merge.graphql`,
     `gh api graphql --input body.json`,
     `gh api graphql -f query="$(cat q.graphql)"`,
