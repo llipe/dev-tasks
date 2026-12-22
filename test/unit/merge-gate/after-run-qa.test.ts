@@ -212,7 +212,9 @@ describe("security-negative: runAfterRun refuses unsafe input itself, before any
     ["Markdown link syntax", "https://x.example/a)[b](https://evil.example"],
     ["a space", `${RUN_URL} hello`],
     ["a mention", `${RUN_URL}/@owner`],
-    ["an issue reference", `${RUN_URL}#7`],
+    // D-78: a trailing fragment of URL characters (`#7`) is stripped and
+    // never written; a fragment with anything unsafe is still refused.
+    ["an issue reference in an unsafe fragment", `${RUN_URL}#7 x`],
     ["a backquote", `${RUN_URL}/\``],
     ["an asterisk", `${RUN_URL}/*`],
     ["a pipe", `${RUN_URL}/|`],

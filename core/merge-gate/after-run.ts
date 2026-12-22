@@ -10,6 +10,8 @@
  *    Trust does not depend on the path: a `merged` answer counts from
  *    `<fleet_app>[bot]` for `path=fleet` and from a writer for
  *    `path=fallback`, as everywhere else (§5.3, D-51).
+ * 0. A trailing `#fragment` is stripped from the run URL before it is
+ *    checked (D-78); a URL still unsafe is refused before any call.
  * 2. The repository, its default branch and the rules file from that branch.
  *    No file: no gate, so "not a gate merge", exit 0. A file that is not
  *    valid: exit 1 naming the first error.
@@ -69,6 +71,18 @@ export function validSha(sha: string): boolean {
  */
 export function validRunUrl(url: string): boolean {
   return /^https:\/\/[A-Za-z0-9.-]+(?::[0-9]{1,5})?(?:\/[A-Za-z0-9._~/?&=%+:,-]*)?$/.test(url);
+}
+
+/** A trailing fragment of URL characters only (D-78). */
+const TRAILING_FRAGMENT = /#[A-Za-z0-9._~/?&=%+:,-]*$/;
+
+/**
+ * The run URL without a trailing `#fragment` (D-78), so a link to a step or
+ * a job summary is accepted. Only a fragment of URL characters is stripped:
+ * anything unsafe in it stays, and `validRunUrl` refuses it.
+ */
+export function stripRunUrlFragment(url: string): string {
+  return url.replace(TRAILING_FRAGMENT, "");
 }
 
 /** The first line of `after-run`'s comment (D-58), the sha in lower case. */
@@ -199,7 +213,9 @@ export async function runAfterRun(options: AfterRunOptions): Promise<AfterRunRes
   }
 }
 
-async function afterRun(o: AfterRunOptions, found: number[]): Promise<AfterRunResult> {
+async function afterRun(given: AfterRunOptions, found: number[]): Promise<AfterRunResult> {
+  // D-78: a trailing fragment is stripped before the URL is checked.
+  const o: AfterRunOptions = { ...given, runUrl: stripRunUrlFragment(given.runUrl) };
   const sha = o.sha.toLowerCase();
   const sha7 = sha.slice(0, 7);
   if (!validSha(sha)) {

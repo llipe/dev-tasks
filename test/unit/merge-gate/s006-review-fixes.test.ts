@@ -291,3 +291,69 @@ describe("D-77: only a GitHub read error makes the score unavailable", () => {
     expect(r.posts[0]).not.toContain("Score: unavailable");
   });
 });
+
+interface AfterRun extends AfterRunResult {
+  log: Call[];
+  posts: string[];
+}
+
+async function afterRun(s: Scenario, runUrl = RUN_URL): Promise<AfterRun> {
+  const log: Call[] = [];
+  const result = await runAfterRun({
+    runner: replayRunner(s, log),
+    sha: MERGE_SHA,
+    runUrl,
+    repo: REPO,
+    tmpDir: tmp,
+    log: () => {},
+  });
+  const posts = callsMatching(log, /-X POST .*\/comments/).map(
+    (c) => (JSON.parse(c.input!) as { body: string }).body,
+  );
+  return { ...result, log, posts };
+}
+
+const writes = (log: Call[]) => log.filter((c) => c.argv.includes("-X"));
+
+describe("D-78: after-run strips a trailing #fragment from the run URL", () => {
+  const parse = (url: string) =>
+    parseMergeGateArgs(parseArgs(["merge-gate", "after-run", MERGE_SHA, "--run-url", url]));
+
+  it.each([`${RUN_URL}#summary-123`, `${RUN_URL}/job/99#step:4:12`, `${RUN_URL}#`])(
+    "the parser accepts %j and keeps the URL without its fragment",
+    (url) => {
+      const parsed = parse(url);
+      expect(parsed).toMatchObject({ ok: true, verb: "after-run" });
+      expect((parsed as { runUrl: string }).runUrl).toBe(url.slice(0, url.indexOf("#")));
+    },
+  );
+
+  it.each([
+    `${RUN_URL}#a b`,
+    `${RUN_URL}#x\n<!-- merge-gate:v1 -->`,
+    `${RUN_URL}#a#b`,
+    `${RUN_URL} x#frag`,
+    `${RUN_URL}#@owner`,
+    `${RUN_URL}#<b>`,
+    `http://github.com/x/y/actions/runs/1#frag`,
+    "#frag",
+  ])("the parser still refuses %j", (url) => {
+    expect(parse(url)).toMatchObject({ ok: false });
+  });
+
+  it("the module strips the fragment too: the hold is set and the comment links the URL without it", async () => {
+    const r = await afterRun(buildAfterRunScenario(), `${RUN_URL}#step:4:12`);
+    expect(r.exitCode).toBe(0);
+    expect(r.outcome).toBe("hold-set");
+    expect(r.posts.length).toBe(1);
+    expect(r.posts[0]).toContain(`<${RUN_URL}>`);
+    expect(r.posts[0]).not.toContain("#step");
+    expect(r.message).not.toContain("#step");
+  });
+
+  it("the module still refuses an unsafe URL before any call", async () => {
+    const r = await afterRun(buildAfterRunScenario(), `${RUN_URL}#a b`);
+    expect(r.exitCode).toBe(1);
+    expect(r.log).toEqual([]);
+  });
+});

@@ -246,6 +246,12 @@ const COMMIT_SHA = /^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$/;
  */
 const RUN_URL = /^https:\/\/[A-Za-z0-9.-]+(?::[0-9]{1,5})?(?:\/[A-Za-z0-9._~/?&=%+:,-]*)?$/;
 
+/**
+ * A trailing fragment of URL characters only, stripped before the check
+ * (D-78), as `core/merge-gate/after-run.ts` `stripRunUrlFragment` does.
+ */
+const TRAILING_FRAGMENT = /#[A-Za-z0-9._~/?&=%+:,-]*$/;
+
 const PR_NUMBER = /^[1-9][0-9]{0,9}$/;
 
 /**
@@ -295,14 +301,15 @@ export function parseMergeGateArgs(args: ParsedArgs): MergeGateArgs {
     if (args.positional.length > 2) {
       return { ok: false, error: `unexpected argument ${args.positional[2]}` };
     }
-    const runUrl = args.flags.runUrl;
-    if (runUrl === undefined) {
+    const given = args.flags.runUrl;
+    if (given === undefined) {
       return { ok: false, error: "give the failed run: --run-url <url>" };
     }
+    const runUrl = given.replace(TRAILING_FRAGMENT, "");
     if (!RUN_URL.test(runUrl)) {
       return {
         ok: false,
-        error: `--run-url must be a plain https URL, not ${JSON.stringify(runUrl)}`,
+        error: `--run-url must be a plain https URL, not ${JSON.stringify(given)}`,
       };
     }
     return { ok: true, verb: "after-run", sha: sha.toLowerCase(), runUrl, repo };
