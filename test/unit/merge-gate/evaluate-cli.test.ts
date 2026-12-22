@@ -26,7 +26,7 @@
  * S-005 (#376) end to end: "MC-44, E2E-2" (the score over earlier verdicts
  * on three pull requests, the scan's `since`), "MC-45" (own door only),
  * "D-54 spawned" (a `gh` that cannot run still prints one JSON line), and
- * "D-70 spawned" (a delete that fails after a merge stays `merged`).
+ * "D-74 spawned" (a post that keeps failing after a merge: exit 1, still `merged`).
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { spawnSync } from "node:child_process";
@@ -600,12 +600,12 @@ describe("dev-tasks merge-gate evaluate: fixes from the S-004 review (S-005)", (
     expect(r.stderr).not.toMatch(/Fatal error/);
   });
 
-  it("D-70 spawned: a failed comment post after a merge stays merged, exit 0", () => {
+  it("D-74 spawned: a comment post that keeps failing after a merge is tried four times, exit 1, the line still merged", () => {
     const s = scenario();
     s.responses[argv.post()] = fail(502);
     const r = evaluate(s);
-    expect(r.exitCode, r.stderr).toBe(0);
+    expect(r.exitCode, r.stderr).toBe(1);
     expect(oneLine(r)).toMatchObject({ outcome: "merged" });
-    expect(r.posts.length).toBe(1);
+    expect(r.posts.length).toBe(4);
   });
 });

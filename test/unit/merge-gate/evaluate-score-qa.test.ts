@@ -258,6 +258,8 @@ describe("evaluate: D-70 edge (qa-engineer, S-005 completion gate)", () => {
     expect(r.line).toMatchObject({ outcome: "error" });
     expect(callsMatching(r.log, /-X DELETE/)).toEqual([]);
     expect(callsMatching(r.log, /pulls\/12\/merge/).length).toBe(1);
+    // The re-read is retried up to three times before the error (S-006).
+    expect(callsMatching(r.log, /pulls\/12$/).length).toBe(5);
   });
 });
 

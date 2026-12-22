@@ -553,17 +553,55 @@ describe("errors (S-004 AC-9; D-50, §13)", () => {
     });
   });
 
-  it("a failed comment post after a merge stays merged, exit 0, and posts nothing else (D-70)", async () => {
+  it("D-74: a comment post that keeps failing after a merge is retried three times, then exit 1 with the line still merged", async () => {
     const s = scenario();
     s.responses[argv.post()] = fail(500);
     const r = await run(s);
-    expect(r.exitCode).toBe(0);
+    expect(r.exitCode).toBe(1);
     expect(r.line).toMatchObject({
       outcome: "merged",
       detail: expect.stringContaining("the comment was not posted"),
     });
-    expect(callsMatching(r.log, /-X POST/).length).toBe(1);
+    expect(callsMatching(r.log, /-X POST/).length).toBe(4);
+    expect(r.sleeps).toEqual([5000, 5000, 5000]);
+    expect(callsMatching(r.log, /pulls\/12\/merge/).length).toBe(1);
     expect(r.stderr.join("\n")).toMatch(/could not be posted/);
+  });
+
+  it("D-74: a comment post that fails twice after a merge, then succeeds, is merged, exit 0", async () => {
+    const s = scenario();
+    s.responses[argv.post()] = [fail(502), fail(502), ok(recorded("comment-created"))];
+    const r = await run(s);
+    expect(r.exitCode).toBe(0);
+    expect(r.line).toMatchObject({ outcome: "merged" });
+    expect(r.line?.detail).not.toContain("not posted");
+    expect(callsMatching(r.log, /-X POST/).length).toBe(3);
+    expect(r.sleeps).toEqual([5000, 5000]);
+  });
+
+  it("D-74: the post retries use the after-merge delay when one is given", async () => {
+    const s = scenario();
+    s.responses[argv.post()] = fail(500);
+    const delays: number[] = [];
+    const log: Call[] = [];
+    const r = await runEvaluate({
+      runner: replayRunner(s, log),
+      pr: 12,
+      repo: REPO,
+      cli: "9.9.9",
+      now: () => new Date(NOW),
+      retry: { sleep: async () => {}, delayMs: 5000 },
+      afterMerge: {
+        sleep: async (ms) => {
+          delays.push(ms);
+        },
+        delayMs: 7,
+      },
+      tmpDir: tmp,
+      log: () => {},
+    });
+    expect(r.exitCode).toBe(1);
+    expect(delays).toEqual([7, 7, 7]);
   });
 
   it("a failed comment post for a verdict exits 1 and posts nothing else", async () => {
@@ -1009,11 +1047,38 @@ describe("fixes from the S-004 review (S-005 AC-8; D-54, D-70)", () => {
     expect(r.stderr.join("\n")).toMatch(/protection read failed/);
   });
 
-  it("D-70: a comment post that throws after a merge is reported; the outcome stays merged, exit 0", async () => {
+  it("D-74: a comment post that throws after a merge is retried, then exit 1; the outcome stays merged", async () => {
     const r = await run(scenario(), { wrap: throwingOn(/-X POST/) });
+    expect(r.exitCode).toBe(1);
+    expect(r.line).toMatchObject({ outcome: "merged" });
+    expect(callsMatching(r.log, /-X POST/).length).toBe(4);
+  });
+
+  it("after a merge call with no answer, a failing re-read is retried up to three times: merged on the fourth read", async () => {
+    const s = scenario();
+    s.responses[argv.pull()] = [
+      ok(recorded("pull")),
+      fail(502),
+      fail(502),
+      fail(502),
+      ok(mergedAtHead()),
+    ];
+    const r = await run(s, { wrap: throwingOn(/pulls\/12\/merge/) });
     expect(r.exitCode).toBe(0);
     expect(r.line).toMatchObject({ outcome: "merged" });
-    expect(callsMatching(r.log, /-X POST/).length).toBe(1);
+    expect(callsMatching(r.log, /pulls\/12$/).length).toBe(5);
+    expect(r.sleeps).toEqual([5000, 5000, 5000]);
+    expect(parseGateComment(r.posts[0])).toMatchObject({ marker: { outcome: "merged" } });
+  });
+
+  it("after a merge call with no answer, a re-read that fails four times is an error", async () => {
+    const s = scenario();
+    s.responses[argv.pull()] = [ok(recorded("pull")), fail(502)];
+    const r = await run(s, { wrap: throwingOn(/pulls\/12\/merge/) });
+    expect(r.exitCode).toBe(1);
+    expect(r.line).toMatchObject({ outcome: "error" });
+    expect(callsMatching(r.log, /pulls\/12$/).length).toBe(5);
+    expect(callsMatching(r.log, /-X DELETE/)).toEqual([]);
   });
 
   it("the default branch is never deleted, even as a pull request's head in the same repository", async () => {

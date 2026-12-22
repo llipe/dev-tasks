@@ -19,9 +19,9 @@
  *    "already merged" ends with `nothing`; a rejected merge is
  *    `not-merged: state` with GitHub's message. A call that gets no answer
  *    (no HTTP status, a 5xx, or a runner that throws) is followed by a
- *    re-read: merged at the sha sent is `merged` (D-70). On success the head
- *    branch is deleted when it lives in the repository, and never when it is
- *    the default branch.
+ *    re-read, itself retried up to three times when it fails: merged at the
+ *    sha sent is `merged` (D-70). On success the head branch is deleted when
+ *    it lives in the repository, and never when it is the default branch.
  * 6. A shadow verdict carries its door's score (§8.7, S-005): the
  *    repository's comments of the last 90 days, then each earlier verdict's
  *    pull request and, when merged at the verdict's commit, the check runs
@@ -30,11 +30,13 @@
  *
  * A GitHub error after the request was identified posts an `error` comment
  * and exits 1; before that, it exits 1 with no comment. Once a merge has
- * succeeded nothing turns the outcome into `error`: a failed branch delete,
- * protection read or comment post is reported on stderr and the run exits 0
- * as `merged` (D-70). Every run that exits 0 or 1 returns exactly one JSON
- * line, an unexpected exception included (D-54). The clock and the retry
- * delay are parameters; no environment variable is read.
+ * succeeded nothing turns the outcome into `error`: a failed branch delete
+ * or protection read is reported on stderr and the run exits 0 as `merged`
+ * (D-70). The `merged` comment is retried up to three times; if it still
+ * cannot be posted the run exits 1 with the JSON line saying `merged`
+ * (D-74). Every run that exits 0 or 1 returns exactly one JSON line, an
+ * unexpected exception included (D-54). The clock and the retry delays are
+ * parameters; no environment variable is read.
  */
 import { GhNotFoundError, type GhRunner } from "../migrate-projects/gh.js";
 import {
@@ -84,7 +86,11 @@ import type {
   GatePath,
   IssueComment,
   Permissions,
+  PullRequestSnapshot,
 } from "./snapshot.js";
+
+/** How many times a failed write or read after a merge call is tried again (§8.5, D-74). */
+export const AFTER_MERGE_RETRIES = 3;
 
 /** What every `evaluate` run that exits 0 or 1 prints, as one JSON line (§6, D-54). */
 export interface EvaluateLine {
@@ -150,6 +156,12 @@ export interface EvaluateOptions {
   now: () => Date;
   /** The `mergeable: null` re-read's delay (D-54). */
   retry: RetryOptions;
+  /**
+   * The delay between the retries after a merge call (D-54): the post of the
+   * `merged` comment (D-74) and the re-read after a merge call with no
+   * answer. `retry` when not given.
+   */
+  afterMerge?: RetryOptions;
   /** Where comment bodies are written before they are posted. */
   tmpDir: string;
   /** One human-readable line to stderr. */
@@ -231,6 +243,7 @@ async function evaluate(o: EvaluateOptions, known: Known): Promise<EvaluateResul
     detail: over.detail,
   });
 
+  const afterMerge = o.afterMerge ?? o.retry;
   let sha: string | null = null;
   let answering: Answering | null = null;
   /** Set once GitHub has merged: from then on nothing is an `error` (D-70). */
@@ -291,16 +304,29 @@ async function evaluate(o: EvaluateOptions, known: Known): Promise<EvaluateResul
       const body = renderGateComment(
         gateCommentFor(decision, outcome, { ...extras, protection_notice: notice }),
       );
-      try {
-        await postComment(o.runner, repo, o.pr, body, o.tmpDir);
-      } catch (err) {
-        const why = (err as Error).message;
-        o.log(`merge-gate evaluate: ${outcome}, but the comment could not be posted: ${why}`);
-        return {
-          // After a merge the job is done; an unposted comment is reported, not an error (D-70).
-          exitCode: outcome === "merged" ? 0 : 1,
-          line: { ...reported, detail: `${reported.detail}; the comment was not posted: ${why}` },
-        };
+      // After a merge the answer is retried (D-74); any other answer is tried once.
+      const retries = outcome === "merged" ? AFTER_MERGE_RETRIES : 0;
+      for (let attempt = 0; ; attempt++) {
+        try {
+          await postComment(o.runner, repo, o.pr, body, o.tmpDir);
+          break;
+        } catch (err) {
+          const why = (err as Error).message;
+          if (attempt < retries) {
+            o.log(`merge-gate evaluate: the comment could not be posted (${why}); trying again`);
+            await afterMerge.sleep(afterMerge.delayMs);
+            continue;
+          }
+          o.log(`merge-gate evaluate: ${outcome}, but the comment could not be posted: ${why}`);
+          // Exit 1 either way; after a merge the line still says `merged` (D-74).
+          return {
+            exitCode: 1,
+            line: {
+              ...reported,
+              detail: `${reported.detail}; the comment was not posted: ${why}`,
+            },
+          };
+        }
       }
       o.log(`merge-gate evaluate: ${outcome}: ${reported.detail}`);
       return { exitCode: 0, line: reported };
@@ -417,7 +443,7 @@ async function evaluate(o: EvaluateOptions, known: Known): Promise<EvaluateResul
     }
     if (!merged.ok) {
       if (!merged.answered) {
-        const after = (await readPullRequest(o.runner, repo, o.pr)).snapshot;
+        const after = await reReadAfterMerge(o, repo, afterMerge);
         if (after.merged && after.head_sha === sha) {
           o.log(
             `merge-gate evaluate: the merge call got no answer (${merged.message}), ` +
@@ -467,8 +493,9 @@ async function evaluate(o: EvaluateOptions, known: Known): Promise<EvaluateResul
     if (mergedLine !== null) {
       const why = (err as Error).message;
       o.log(`merge-gate evaluate: merged, but reporting it failed: ${why}`);
+      // The comment was not posted: exit 1, the line still `merged` (D-74).
       return {
-        exitCode: 0,
+        exitCode: 1,
         line: { ...mergedLine, detail: `${mergedLine.detail}; the comment was not posted: ${why}` },
       };
     }
@@ -577,6 +604,29 @@ async function readScoreOrReason(o: EvaluateOptions, c: ScoreContext): Promise<S
     const why = err instanceof Error ? err.message : String(err);
     o.log(`merge-gate evaluate: score unavailable, ${c.door} door: ${why}`);
     return { unavailable: why };
+  }
+}
+
+/**
+ * The pull request after a merge call that got no answer (D-70): read again
+ * up to three more times, `delayMs` apart, while the read itself fails. The
+ * last failure propagates, which is an `error` answer.
+ */
+async function reReadAfterMerge(
+  o: EvaluateOptions,
+  repo: string,
+  retry: RetryOptions,
+): Promise<PullRequestSnapshot> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return (await readPullRequest(o.runner, repo, o.pr)).snapshot;
+    } catch (err) {
+      if (attempt >= AFTER_MERGE_RETRIES) throw err;
+      o.log(
+        `merge-gate evaluate: the re-read after the merge call failed (${(err as Error).message}); trying again`,
+      );
+      await retry.sleep(retry.delayMs);
+    }
   }
 }
 

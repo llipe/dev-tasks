@@ -206,11 +206,12 @@ describe("errors after the request was identified (§13, FR-29)", () => {
     const s = scenario();
     s.responses[argv.post()] = fail(502);
     const r = await run(s);
-    // D-70 (S-005): after a merge an unposted comment is reported, not an error: exit 0.
-    expect(r.exitCode).toBe(0);
+    // D-74 (S-006): retried three times, then exit 1 with the line still `merged`.
+    expect(r.exitCode).toBe(1);
     expect(r.line).toMatchObject({ outcome: "merged" });
     expect(r.line?.detail).toContain("the comment was not posted");
-    expect(callsMatching(r.log, /-X POST/).length).toBe(1);
+    expect(callsMatching(r.log, /-X POST/).length).toBe(4);
+    expect(callsMatching(r.log, /-X PUT/).length).toBe(1);
   });
 });
 

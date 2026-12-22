@@ -503,8 +503,9 @@ async function main(): Promise<void> {
  * `evaluate` answers the newest `/merge` request: 0 answered or nothing to
  * do, 1 an error of its own, 2 bad usage, 11 `gh` missing or not
  * authenticated. Every 0 or 1 prints exactly one JSON line on stdout and
- * nothing else there (D-54). The clock is the real one and the `mergeable`
- * re-read waits five seconds: no environment variable changes either.
+ * nothing else there (D-54). The clock is the real one, the `mergeable`
+ * re-read waits five seconds and the retries after a merge call two: no
+ * environment variable changes any of them.
  */
 async function mergeGate(
   args: ReturnType<typeof parseArgs>,
@@ -533,6 +534,10 @@ async function mergeGate(
           sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
           delayMs: MERGEABLE_RETRY_DELAY_MS,
         },
+        afterMerge: {
+          sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
+          delayMs: AFTER_MERGE_RETRY_DELAY_MS,
+        },
         tmpDir: tmp,
         log: (line) => process.stderr.write(line + "\n"),
       });
@@ -557,6 +562,12 @@ async function mergeGate(
 
 /** Five seconds between the `mergeable: null` re-reads (specification §8.4 row 2). */
 const MERGEABLE_RETRY_DELAY_MS = 5000;
+
+/**
+ * Two seconds between the retries after a merge call: the `merged` comment's
+ * post (D-74) and the re-read after a merge call with no answer (§8.5).
+ */
+const AFTER_MERGE_RETRY_DELAY_MS = 2000;
 
 /**
  * `migrate projects --plan` (S-013, D-79). Read-only: the plan file is the
