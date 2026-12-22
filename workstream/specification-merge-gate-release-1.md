@@ -1,11 +1,12 @@
 # Specification: merge-gate, release 1
 
-> **Status: v1.7, amended during implementation with the owner's decisions D-59 to D-79 (2026-12-21 to 2026-12-22).** v1.2 was approved by @llipe on 2026-12-21; v1.1 on 2026-12-20.
+> **Status: v1.8, amended during implementation with the owner's decisions D-59 to D-83 (2026-12-21 to 2026-12-22).** v1.2 was approved by @llipe on 2026-12-21; v1.1 on 2026-12-20.
 
 ## Changelog
 
 | Version | Date       | Summary                                                                                              | Author                    |
 | ------- | ---------- | ---------------------------------------------------------------------------------------------------- | ------------------------- |
+| 1.8 | 2026-12-22 | S-007 audits resolved with D-80 to D-83: the raw API block reads command text like the `gh pr merge` check, so text naming a REST merge into the default branch is blocked (§12, D-81) and text naming a GraphQL merge is always blocked (§12, D-80); other API writes are a follow-up (D-82); old merge wording outside the §15.2 list is updated (§15.2, D-83). | @llipe / planner |
 | 1.7 | 2026-12-22 | S-006 audit resolved with D-76 to D-79: post retry only on a network error or 5xx, with a re-read for a duplicate first (§8.5, D-76); score unavailable only for a GitHub read error (§8.7, D-77); `after-run` strips a URL fragment (§8.8, D-78) and refuses an App token when `fleet_app` is null (§8.8, D-79). | @llipe / planner |
 | 1.6 | 2026-12-22 | S-005 audit resolved with D-73 to D-75: a failed merge-commit run is any conclusion but success, neutral or skipped, over all runs (§8.7, D-73); post retried, exit 1 if it fails after a merge (§8.5, D-74); score unavailable on a read error (§8.6, §8.7, D-75); §9 failure handling aligned with D-74. `path` is `null` when the run fails before the credential is read (§6); a miss with several reasons is dated by the earliest (§8.7). | @llipe / planner |
 | 1.5 | 2026-12-21 | S-004 audit resolved with D-70 to D-72: merge reported after a lost answer (§8.5, D-70); `GITHUB_TOKEN` and issue-URL risks recorded (§16, D-71, D-72). | @llipe / planner |
@@ -376,6 +377,7 @@ One evaluation makes about 12 API calls plus one page per 100 files and per 100 
 - Only the two named Apps and accounts with write permission are trusted (§5.1, §7, D-51).
 - The merge call carries the head `sha`, so the gate cannot merge a commit it did not evaluate.
 - `git-guard` gains one block (D-57): a session's `gh api` call that merges a pull request, `PUT` on `pulls/<n>/merge` or the GraphQL `mergePullRequest` and `enablePullRequestAutoMerge` mutations, when the base is the default branch, resolved and failing closed like `gh pr merge`. A test proves it does not block `dev-tasks merge-gate …`, still blocks every form it blocks today, and now blocks the raw API forms. Kiro and Copilot limitations are documented in the runbook; Kiro parity is issue #369 (D-43).
+- The raw API block reads the command text the way the `gh pr merge` check does. Text that names a REST merge, such as a commit message or a grep pattern, is judged like a call and blocked when the named pull request targets the default branch (D-81); text that names a GraphQL merge mutation is always blocked (D-80). Other API writes to the default branch (branch merges, ref updates, contents writes) are not blocked by this release (D-82); branch protection refuses them.
 
 ## 13. Error Handling & Logging
 
@@ -418,7 +420,7 @@ Rollback at any point is one pull request setting a mode to `off`, or closing th
 
 ### 15.2 Rule text (PRD FR-34, D-21)
 
-The D-21 paragraph replaces the rule in: `CLAUDE.md`, `CLAUDE.md.template`, `AGENTS.md`, `AGENTS.md.template`, `docs/tech.md`, `docs/system-overview.md`, `docs/workflow-chains.md`, `docs/product.md` (D-56). Copilot reads `AGENTS.md`. `.kiro/steering/git-guard-notice.md` keeps its push rule and gains the D-21 paragraph for merges. The github-ops chore line, on three platforms, reads that only the user may merge, or the merge gate through a door the user has set to `on`. The other agent lines that say "only the user may merge" about a specific pull request (planner, github-ops, on three platforms) stay: a session still never merges. `.claude/hooks/git-guard.sh` gains the raw API block (D-57). `AGENTS.md` § Hooks and `README.md` gain a paragraph on the gate. `bundle-manifest.json` lists `.dev-tasks/merge-gate.json` under `consumer_owned_paths`.
+The D-21 paragraph replaces the rule in: `CLAUDE.md`, `CLAUDE.md.template`, `AGENTS.md`, `AGENTS.md.template`, `docs/tech.md`, `docs/system-overview.md`, `docs/workflow-chains.md`, `docs/product.md` (D-56). Copilot reads `AGENTS.md`. `.kiro/steering/git-guard-notice.md` keeps its push rule and gains the D-21 paragraph for merges. The github-ops chore line, on three platforms, reads that only the user may merge, or the merge gate through a door the user has set to `on`. The other agent lines that say "only the user may merge" about a specific pull request (planner, github-ops, on three platforms) stay: a session still never merges. `.claude/hooks/git-guard.sh` gains the raw API block (D-57). `AGENTS.md` § Hooks and `README.md` gain a paragraph on the gate. `bundle-manifest.json` lists `.dev-tasks/merge-gate.json` under `consumer_owned_paths`. The older merge wording in `.claude/commands/github-ops.md`, `activity-init` on three platforms and the second sentence on merges in `docs/product.md` is updated to agree with it (D-83).
 
 ### 15.3 `parallel-lanes` (PRD FR-35 to FR-37)
 
@@ -505,6 +507,10 @@ None.
 | D-77 | Only a GitHub read error makes the score unavailable. |
 | D-78 | `after-run` strips a run URL fragment before checking it. |
 | D-79 | `after-run` refuses an App token when `fleet_app` is null. |
+| D-80 | Text naming a GraphQL merge mutation is always blocked by `git-guard`. |
+| D-81 | Text naming a REST merge is judged like a call by `git-guard`. |
+| D-82 | Other API writes to the default branch are a follow-up issue. |
+| D-83 | Old merge wording outside the §15.2 list is updated. |
 
 WHAT-phase decisions cited above: D-16, D-18, D-21. D-44 (the request names its commit: `/merge <sha>`) was recorded at approval and refines D-18.
 
