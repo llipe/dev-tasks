@@ -56,6 +56,8 @@ Test-first: in every story the tests of a step are written before its code.
 - `test/unit/parallel-lanes-field-lessons.test.ts` - updated pins (S-008)
 - `docs/runbooks/runbook-operate-merge-gate.md`, `docs/runbooks/README.md` (S-009)
 - `CHANGELOG.md` (S-009)
+- `test/unit/runbook-set.test.ts` - `EXPECTED_RUNBOOKS` gains the runbook (S-009)
+- `.claude/skills/parallel-lanes/SKILL.md`, `references/lifecycle.md`, `coordinator.md`, `shared-state.md`, `test/unit/parallel-lanes-merge-gate.test.ts` - the S-008 review fixes (S-009, task 9.15)
 
 ## Tasks
 
@@ -184,7 +186,7 @@ Test-first: in every story the tests of a step are written before its code.
   - [x] 4.20 Verify Acceptance Criterion: The user manual's `evaluate` section states that a request, an owner note and a fallback run use a user token; an App token is the fleet's alone.
   - [x] 4.21 Run Tests (Unit Tests): snapshot assembly from recorded API answers, including paging of files and comments.
   - [x] 4.22 Run Tests (Integration Tests): spawned binary against the fake `gh` for every criterion; assert the call log (no merge call in shadow, `sha` present in the merge call, body passed by file).
-  - [ ] 4.23 Run Tests (Manual/UI Testing): credential-gated, recorded in the runbook (S-009): path detection with a real App token and a real user token on the first consumer.
+  - [ ] 4.23 Run Tests (Manual/UI Testing): credential-gated, recorded in the runbook (S-009): path detection with a real App token and a real user token on the first consumer. Written into `runbook-operate-merge-gate.md` § Steps, "Before any door is on", check 1, with a row to record it; not yet run.
   - [x] 4.24 Run Tests (Edge-Case Matrix): `gh` missing; 404 on the rules file versus 500; `changed_files` of 3,000; head moved between read and merge (409); hold issue 404; protection endpoint 403 and 404 (notice line); a failed check run on page 2; an answer that appears between read and merge.
   - [x] 4.25 Record the acceptance-criteria-to-test mapping: each criterion to a named scenario of the fake `gh`.
     - AC-1 (path from the credential; exit 11): `evaluate-cli.test.ts` "MC-14, MC-23, E2E-1" (fleet path), "MC-9 fallback", "MC-9 neither", "MC-29", "MC-10"; `github.test.ts` "path from the credential" (MU-70); `evaluate.test.ts` "path from the credential"
@@ -327,20 +329,27 @@ Test-first: in every story the tests of a step are written before its code.
 
 - [ ] 9.0 Implement Story S-009: Runbook and release notes (#380)
 
-  - [ ] 9.1 Write the runbook from the template; link it (D-43, D-51)
-  - [ ] 9.2 Walk it once; fix what the walk shows
-  - [ ] 9.3 Changelog
-  - [ ] 9.4 Verify Acceptance Criterion: `docs/runbooks/runbook-operate-merge-gate.md` passes `core/checks/docs-structure.ts` and is linked from `docs/runbooks/README.md`.
-  - [ ] 9.5 Verify Acceptance Criterion: It covers: `init`; adding the consumer's own deploy-script and other one-way patterns to `always_outside`, since none ships by default (D-64); setting `fleet_app` and `reviewer_app` and checking that `fleet_app` matches the author of the fleet's first gate comment (D-51); creating and pinning the hold issue and the `merge-hold` label; the fleet rules (pointing to the fleet's documentation); setting a door to `shadow`; reading verdicts and the score; `/merge miss` and `/merge unrelated`; switching a door on and off by pull request; clearing a hold; the local fallback.
-  - [ ] 9.6 Verify Acceptance Criterion: It states the limits: requests and fallback runs need a user token (§7); never run `evaluate` with a workflow's `GITHUB_TOKEN` (D-71); a GitHub issue URL in a file name can create a cross-reference (D-72); when posting the answer fails, the JSON line's outcome is the one to trust, and a merged pull request without a gate comment is reported to the owner (D-74); the fleet passes the workflow run's own URL (`workflow_run.html_url`) to `after-run` (D-78); single identity, Kiro and Copilot guards including the raw API merge (#369), no server-side protection required, the 90-day score window.
-  - [ ] 9.7 Verify Acceptance Criterion: It lists the two checks to run on the first consumer before any door is `on` (path detection, App-token merge starts workflows) with a place to record the result.
-  - [ ] 9.8 Verify Acceptance Criterion: `CHANGELOG.md` has the release entry; `docs/roadmap.md` row for release 1 is updated by the delivering run.
-  - [ ] 9.9 Run Tests (Unit Tests): `runbook-coverage-parity.test.ts` index check passes.
-  - [ ] 9.10 Run Tests (Integration Tests): `pnpm run lint` (docs-structure).
-  - [ ] 9.11 Run Tests (Manual/UI Testing): follow the runbook on a scratch repository up to the first shadow verdict using the fallback path.
-  - [ ] 9.12 Record the acceptance-criteria-to-test mapping: criteria 1 and 5 to checks; 2 to 4 to a reviewer's read.
-  - [ ] 9.15 Apply the S-008 review fixes (D-88 to D-91, F-2, F-3, F-5, F-7): one wording for when danny asks in `SKILL.md`, `lifecycle.md`, `coordinator.md` and `shared-state.md`; no `/merge` and no fallback run while the `production-infra` lock is held or `main` is red; danny's own pull requests are not asked; the merged-without-comment report covers only pull requests danny asked about; the CHANGELOG names the fleet-`error` trigger; tests pin each, test first
-  - [ ] 9.13 Run quality gates: `pnpm run validate` and `pnpm run audit`; add the `CHANGELOG.md` entry under `[Unreleased]`
+  - [x] 9.1 Write the runbook from the template; link it (D-43, D-51)
+  - [x] 9.2 Walk it once; fix what the walk shows
+  - [x] 9.3 Changelog
+  - [x] 9.4 Verify Acceptance Criterion: `docs/runbooks/runbook-operate-merge-gate.md` passes `core/checks/docs-structure.ts` and is linked from `docs/runbooks/README.md`.
+  - [x] 9.5 Verify Acceptance Criterion: It covers: `init`; adding the consumer's own deploy-script and other one-way patterns to `always_outside`, since none ships by default (D-64); setting `fleet_app` and `reviewer_app` and checking that `fleet_app` matches the author of the fleet's first gate comment (D-51); creating and pinning the hold issue and the `merge-hold` label; the fleet rules (pointing to the fleet's documentation); setting a door to `shadow`; reading verdicts and the score; `/merge miss` and `/merge unrelated`; switching a door on and off by pull request; clearing a hold; the local fallback.
+  - [x] 9.6 Verify Acceptance Criterion: It states the limits: requests and fallback runs need a user token (§7); never run `evaluate` with a workflow's `GITHUB_TOKEN` (D-71); a GitHub issue URL in a file name can create a cross-reference (D-72); when posting the answer fails, the JSON line's outcome is the one to trust, and a merged pull request without a gate comment is reported to the owner (D-74); the fleet passes the workflow run's own URL (`workflow_run.html_url`) to `after-run` (D-78); single identity, Kiro and Copilot guards including the raw API merge (#369), no server-side protection required, the 90-day score window.
+  - [x] 9.7 Verify Acceptance Criterion: It lists the two checks to run on the first consumer before any door is `on` (path detection, App-token merge starts workflows) with a place to record the result.
+  - [x] 9.8 Verify Acceptance Criterion: `CHANGELOG.md` has the release entry; `docs/roadmap.md` row for release 1 is updated by the delivering run.
+  - [x] 9.9 Run Tests (Unit Tests): `runbook-coverage-parity.test.ts` index check passes.
+  - [x] 9.10 Run Tests (Integration Tests): `pnpm run lint` (docs-structure).
+  - [x] 9.11 Run Tests (Manual/UI Testing): follow the runbook on a scratch repository up to the first shadow verdict using the fallback path.
+  - [x] 9.12 Record the acceptance-criteria-to-test mapping: criteria 1 and 5 to checks; 2 to 4 to a reviewer's read.
+    - AC-1 (passes docs-structure, linked from the index): `test/unit/runbook-set.test.ts` "lists exactly the runbooks on disk in the index (AC-6)", "agrees with the shipped check, not just with its own parser copy" and the `runbook-operate-merge-gate` block (five keys, name, date, headings, no empty section, `related` paths); `test/unit/runbook-coverage-parity.test.ts` index check; `pnpm run lint` (docs-structure)
+    - AC-2 (coverage): a reviewer's read of the runbook § Steps 1 to 13
+    - AC-3 (limits): a reviewer's read of § Preconditions, "Limits"
+    - AC-4 (first-consumer checks with a place to record): a reviewer's read of § Steps, "Before any door is on" and its table; 4.23 is check 1
+    - AC-5 (CHANGELOG release entry): a reviewer's read of `CHANGELOG.md` `[Unreleased]` "merge gate release 1"; the roadmap row is the planner's (consolidated PR)
+    - AC-6 (S-008 review fixes): `test/unit/parallel-lanes-merge-gate.test.ts` block "S-008 review fixes (D-88 to D-91)": "D-89: one trigger wording…", "D-89: an invalid rules file is still asked…", "FR-29: a fleet error answer…", "D-88: neither the request nor the fallback runs…", "D-90: danny does not ask…", "D-91: the merged-without-gate-comment report…", "CHANGELOG: the lanes entry names the fleet error answer…"
+    - Manual (9.11): the walk on a scratch repository with a fake `gh`, up to the first shadow verdict through the fallback (`wait`, then `would-merge`)
+  - [x] 9.15 Apply the S-008 review fixes (D-88 to D-91, F-2, F-3, F-5, F-7): one wording for when danny asks in `SKILL.md`, `lifecycle.md`, `coordinator.md` and `shared-state.md`; no `/merge` and no fallback run while the `production-infra` lock is held or `main` is red; danny's own pull requests are not asked; the merged-without-comment report covers only pull requests danny asked about; the CHANGELOG names the fleet-`error` trigger; tests pin each, test first
+  - [x] 9.13 Run quality gates: `pnpm run validate` and `pnpm run audit`; add the `CHANGELOG.md` entry under `[Unreleased]`
   - [ ] 9.14 Run the completion gate: `qa-engineer` records `coverage_gate`, then the `verifier` audit
 
 ## Decisions Consumed
