@@ -1,11 +1,12 @@
 # Specification: merge-gate, release 1
 
-> **Status: v1.8, amended during implementation with the owner's decisions D-59 to D-83 (2026-12-21 to 2026-12-22).** v1.2 was approved by @llipe on 2026-12-21; v1.1 on 2026-12-20.
+> **Status: v1.9, amended during implementation with the owner's decisions D-59 to D-87 (2026-12-21 to 2026-12-22).** v1.2 was approved by @llipe on 2026-12-21; v1.1 on 2026-12-20.
 
 ## Changelog
 
 | Version | Date       | Summary                                                                                              | Author                    |
 | ------- | ---------- | ---------------------------------------------------------------------------------------------------- | ------------------------- |
+| 1.9 | 2026-12-22 | S-007 closed with D-84 to D-87: the github-ops merge-authority wording carries the gate exception (D-84); the closing rule is a green regression corpus, later findings are limits (D-85); the raw API block adds a text backstop beside its parser (D-86) with no later-method override (D-87). | @llipe / planner |
 | 1.8 | 2026-12-22 | S-007 audits resolved with D-80 to D-83: the raw API block reads command text like the `gh pr merge` check, so text naming a REST merge into the default branch is blocked (§12, D-81) and text naming a GraphQL merge is always blocked (§12, D-80); other API writes are a follow-up (D-82); old merge wording outside the §15.2 list is updated (§15.2, D-83). | @llipe / planner |
 | 1.7 | 2026-12-22 | S-006 audit resolved with D-76 to D-79: post retry only on a network error or 5xx, with a re-read for a duplicate first (§8.5, D-76); score unavailable only for a GitHub read error (§8.7, D-77); `after-run` strips a URL fragment (§8.8, D-78) and refuses an App token when `fleet_app` is null (§8.8, D-79). | @llipe / planner |
 | 1.6 | 2026-12-22 | S-005 audit resolved with D-73 to D-75: a failed merge-commit run is any conclusion but success, neutral or skipped, over all runs (§8.7, D-73); post retried, exit 1 if it fails after a merge (§8.5, D-74); score unavailable on a read error (§8.6, §8.7, D-75); §9 failure handling aligned with D-74. `path` is `null` when the run fails before the credential is read (§6); a miss with several reasons is dated by the earliest (§8.7). | @llipe / planner |
@@ -378,6 +379,7 @@ One evaluation makes about 12 API calls plus one page per 100 files and per 100 
 - The merge call carries the head `sha`, so the gate cannot merge a commit it did not evaluate.
 - `git-guard` gains one block (D-57): a session's `gh api` call that merges a pull request, `PUT` on `pulls/<n>/merge` or the GraphQL `mergePullRequest` and `enablePullRequestAutoMerge` mutations, when the base is the default branch, resolved and failing closed like `gh pr merge`. A test proves it does not block `dev-tasks merge-gate …`, still blocks every form it blocks today, and now blocks the raw API forms. Kiro and Copilot limitations are documented in the runbook; Kiro parity is issue #369 (D-43).
 - The raw API block reads the command text the way the `gh pr merge` check does. Text that names a REST merge, such as a commit message or a grep pattern, is judged like a call and blocked when the named pull request targets the default branch (D-81); text that names a GraphQL merge mutation is always blocked (D-80). Other API writes to the default branch (branch merges, ref updates, contents writes) are not blocked by this release (D-82); branch protection refuses them.
+- A second, coarser check runs beside that parser (D-86): it reads the text that runs, with quotes and backslashes removed, and counts a `gh` word, `api`, any PUT method and a `pulls/<n>/merge` endpoint anywhere, or `gh api graphql` with a merge mutation, as a merge, with the same base resolution and fail-closed rules. No later method word overrides a PUT in this check (D-87). A command is blocked if either check catches it. Forms neither check sees are documented limits (D-85).
 
 ## 13. Error Handling & Logging
 
@@ -511,6 +513,10 @@ None.
 | D-81 | Text naming a REST merge is judged like a call by `git-guard`. |
 | D-82 | Other API writes to the default branch are a follow-up issue. |
 | D-83 | Old merge wording outside the §15.2 list is updated. |
+| D-84 | github-ops rule 7 and its merge-authority table carry the gate exception. |
+| D-85 | S-007 closes after one bounded pass with the regression corpus green; later findings are documented limits. |
+| D-86 | A text backstop beside the parser reads the text that runs with quotes and backslashes removed; either check blocks. |
+| D-87 | The backstop has no later-method override: any PUT plus a merge endpoint counts as a merge. |
 
 WHAT-phase decisions cited above: D-16, D-18, D-21. D-44 (the request names its commit: `/merge <sha>`) was recorded at approval and refines D-18.
 

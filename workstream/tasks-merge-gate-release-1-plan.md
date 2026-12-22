@@ -263,7 +263,7 @@ Test-first: in every story the tests of a step are written before its code.
   - [x] 6.14 Run quality gates: `pnpm run validate` and `pnpm run audit`; add the `CHANGELOG.md` entry under `[Unreleased]`
   - [x] 6.15 Run the completion gate: `qa-engineer` records `coverage_gate`, then the `verifier` audit
 
-- [ ] 7.0 Implement Story S-007: The reworded merge rule and the guard test (#378)
+- [x] 7.0 Implement Story S-007: The reworded merge rule and the guard test (#378)
 
   - [x] 7.1 Write the parity test and the guard test (both fail or pass as expected)
   - [x] 7.2 Edit the eight files, the Kiro notice, the github-ops chore line and the two descriptive paragraphs (D-21, D-35, D-56, D-76, D-77, D-78, D-79)
@@ -292,7 +292,7 @@ Test-first: in every story the tests of a step are written before its code.
     - 7.4: `test/unit/parallel-lanes-field-lessons.test.ts` pins only lanes wording (S-008), none of which this story changed; it was not edited and passes
     - 7.14 (manual read of the eight files): no sentence left contradicting the paragraph; `docs/product.md` "Humans remain accountable for ... merges to the default branch" is consistent (the user sets a door to `on`)
   - [x] 7.17 Run quality gates: `pnpm run validate` and `pnpm run audit`; add the `CHANGELOG.md` entry under `[Unreleased]`
-  - [ ] 7.18 Run the completion gate: `qa-engineer` records `coverage_gate`, then the `verifier` audit
+  - [x] 7.18 Run the completion gate: `qa-engineer` records `coverage_gate`, then the `verifier` audit
 
 - [ ] 8.0 Implement Story S-008: `parallel-lanes` asks the gate and reports it (#379)
 
