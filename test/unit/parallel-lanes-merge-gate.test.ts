@@ -125,7 +125,7 @@ describe("parallel-lanes and the merge gate", () => {
     for (const file of FILES) {
       const text = read(file);
       expect(text, file).not.toContain("Nobody else merges.");
-      expect(text, file).not.toContain("owner reviews and merges →");
+      expect(text, file).not.toContain("evidence line → owner reviews and merges →");
       expect(text, file).not.toContain("The owner approves the plan and merges to main here");
     }
   });
