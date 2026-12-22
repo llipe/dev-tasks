@@ -79,7 +79,9 @@ Eleven agents (`product-engineer`, `developer`, `planner`, `researcher`, `verifi
 
 ### 2. Agent development workflow
 
-Refine → spec → stories → plan → verifier design → test-first implementation → quality gates → qa-engineer coverage gate → verifier fidelity audit → documentation → human-approved PR. Agents never merge into `main`. See `docs/workflow-chains.md`.
+Refine → spec → stories → plan → verifier design → test-first implementation → quality gates → qa-engineer coverage gate → verifier fidelity audit → documentation → human-approved PR. See `docs/workflow-chains.md`.
+
+No session may merge into the default branch. The user merges every pull request, with one exception: the merge gate may merge a pull request through a door the user has set to `on`, when that pull request meets every condition of that door. A session may ask the gate; it never merges, and it never changes the gate's rules or mode.
 
 ## Distribution Channels
 
@@ -96,7 +98,7 @@ Two channels are active in parallel:
 
 - **Explicit failure** — a distinct exit code per failure class (see `core/exit-codes.ts`); missing capabilities produce blocked or incomplete states rather than optimistic success.
 - **Least privilege and consumer ownership** — credentials, MCP configuration, and project requirements remain consumer-owned; `dev-tasks update` never silently overwrites a locally modified managed file.
-- **Human authority** — merges to the default branch require explicit human approval; no agent self-merges.
+- **Human authority** — No session may merge into the default branch. The user merges every pull request, with one exception: the merge gate may merge a pull request through a door the user has set to `on`, when that pull request meets every condition of that door. A session may ask the gate; it never merges, and it never changes the gate's rules or mode.
 - **Quality gates** — `pnpm validate` runs `typecheck`, `lint`, `format:check`, and `test`; `pnpm audit --prod` covers dependency posture.
 
 ## Known Constraints in the Current Implementation

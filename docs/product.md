@@ -118,6 +118,7 @@ Alternatives include ad hoc prompting, platform-specific agent files, coding-age
 - Some small projects operate directly against production; the workflow must remain usable while applying stricter approval and safety controls.
 - Deterministic validation should be preferred, but some runtime evidence remains observational or environment-dependent.
 - Additional validation must provide confidence without making routine pull requests impractically slow or expensive.
+- No session may merge into the default branch. The user merges every pull request, with one exception: the merge gate may merge a pull request through a door the user has set to `on`, when that pull request meets every condition of that door. A session may ask the gate; it never merges, and it never changes the gate's rules or mode.
 
 ## Key Stakeholders
 

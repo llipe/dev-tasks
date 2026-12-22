@@ -346,7 +346,7 @@ Rules:
 
 - Issue and story PRs **MUST** merge by merge commit with source-branch deletion (`--merge --delete-branch`), so the per-task commits are preserved. Squash and rebase merges are **NOT** used unless the user explicitly asks for one on a specific PR. The planner merges them into an integration branch; the user merges them into `main`.
 - Integration PRs **MUST** merge into `main` by merge commit, and only the user may merge them.
-- Chore PRs **MUST** target the default branch and merge by merge commit, and only the user may merge them.
+- Chore PRs **MUST** target the default branch and merge by merge commit, and only the user may merge them, or the merge gate through a door the user has set to `on`.
 
 ---
 

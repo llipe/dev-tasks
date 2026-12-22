@@ -98,11 +98,13 @@ Kiro (`.kiro/hooks/`) and Claude Code (`.claude/hooks/`, wired via `.claude/sett
 | git-guard    | `Bash`, plus (issue #178) the mutating GitHub MCP tool surface — `mcp__github__merge_pull_request`, `enable_pr_auto_merge`, `push_files`, `create_or_update_file`, `delete_file`, `create_branch` | Blocks pushes/merges/writes into the default branch (resolved dynamically, not hardcoded to `main`) — including `gh pr merge` with its base resolved via `gh pr view` (not a `--base` text check), `gh pr merge --admin` (blocked outright), `gh pr merge --auto` when the resolved base is the default branch, the raw-git escape of merging a story/issue branch into an integration branch, and the equivalent MCP-tool-call forms of all of the above (base/branch resolved from structured `tool_input` fields, not a command string) — plus non-Conventional commits, inline `gh --body`, and human-only tags |
 | branch-guard | `Edit\|Write\|NotebookEdit` | Blocks write operations on default branch                                    |
 
-Hook enforcement is best-effort and fails open on unexpected errors, with one exception: if `git-guard` cannot verify a `gh pr merge`'s (or its MCP equivalent's) base branch — the `gh pr view` lookup fails (`gh` missing, unauthenticated, or a network error), or an MCP merge/auto-merge call omits enough `tool_input` to identify the PR at all — it fails **closed** and blocks the call, since an unverified base could be the default branch.
+Hook enforcement is best-effort and fails open on unexpected errors, with one exception: if `git-guard` cannot verify a `gh pr merge`'s (or a `gh api` merge's, or its MCP equivalent's) base branch — the `gh pr view` lookup fails (`gh` missing, unauthenticated, or a network error), or an MCP merge/auto-merge call omits enough `tool_input` to identify the PR at all — it fails **closed** and blocks the call, since an unverified base could be the default branch.
 
 The Claude Code `git-guard` judges pushes, merges and tags only by commands that run: it ignores quoted-heredoc text and `printf`/`echo`/`cat` text when it can show that text is never executed, and `--body-file <path>` remains the recommended way to pass an issue or PR body.
 
 **Hooks are advisory, not the gate.** Every hook in this table is a best-effort, local, pattern-matching check over a command string or a structured tool-input shape — not a real parser, and not a completeness guarantee against every future command form or tool surface (a new MCP server, a future first-party tool) that could reopen the same class of gap. **GitHub branch protection on the default branch — require a PR, require ≥1 approving review, require passing status checks, disable force-push and branch deletion — is the actual, server-side, unbypassable-by-any-tool-surface control.** Hooks narrow the window and catch the common cases; they do not replace branch protection. Configure it per the README "Configure branch protection" step and `activity-init`'s Repository Setup section.
+
+**The merge gate and `git-guard`.** `dev-tasks merge-gate evaluate <pr>`, `init` and `after-run` are allowed: a session may ask the gate, and the gate's CLI calls `gh` itself through `execFile`, which no hook sees. `git-guard` keeps every merge block listed above and also blocks a session's raw API merge into the default branch: `gh api` with `PUT` (`-X PUT`, `-XPUT`, `--method PUT`, `--method=PUT`) on `repos/<o>/<r>/pulls/<n>/merge`, its base resolved through `gh pr view` and failing closed like `gh pr merge`, and `gh api graphql` with the `mergePullRequest` or `enablePullRequestAutoMerge` mutation, which always fails closed because a node id cannot be resolved to a base. A raw merge into a non-default base stays allowed, and merge-endpoint text that never runs (a quoted heredoc body, an `echo`) is not a call. The Kiro hook does not carry this block yet (#369); Copilot has no hooks.
 
 ## General Agent Guidelines
 
@@ -110,7 +112,7 @@ All agents **MUST**:
 
 - Create feature branches — never commit to default branch
 - Use Conventional Commits (`feat`, `fix`, `chore`, `docs`, etc.)
-- Create PRs for review — never self-merge into `main`; PRs targeting `main` require user approval
+- Create PRs for review. No session may merge into the default branch. The user merges every pull request, with one exception: the merge gate may merge a pull request through a door the user has set to `on`, when that pull request meets every condition of that door. A session may ask the gate; it never merges, and it never changes the gate's rules or mode.
 - Follow standards from `tech.md`
 - Reference GitHub Issues in branch names and commits
 - Prefer `pnpm` over `npm`; use canonical scripts: `lint`, `format:check`, `typecheck`, `test`, `audit`, `validate`
