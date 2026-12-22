@@ -1,5 +1,6 @@
 /**
- * Regression corpus for the raw API merge block (S-007, #378, D-85, D-86).
+ * Regression corpus for the raw API merge block (S-007, #378, D-85, D-86,
+ * D-87).
  *
  * A fixed table of commands and the result the guard must give. It closes
  * S-007's guard work: the corpus is green, and any later finding is a known
@@ -45,6 +46,19 @@
  * to a variable or fed to `xargs` on the same line, a leading `./`, an
  * argument list in Node or Python); the backstop sees them, so they are
  * block rows now.
+ *
+ * Rows added with D-87 (audit R6-1): no later method word overrides a PUT in
+ * the backstop. The R6-1 here-string forms with a trailing shell argument
+ * (`bash -s <<<gh\ api\ -X\ PUT\ .../merge -- -X`, which earlier hooks
+ * blocked), a method word that is another flag's value (`-f -X=1`,
+ * `-H -X:1`, `-p -X -p GET`) and `-- -X GET` after a here-string are block
+ * rows, each with a non-default-base twin (allow). Two former allow rows, a
+ * real later GET on a merge endpoint (`-X PUT ... -X GET`, `-X PUT -X GET`),
+ * are block rows now when the pull request targets the default branch, with
+ * non-default-base twins (allow).
+ *
+ * `KNOWN_LIMITS` rows are listed, not run: each is an `it.skip` with an empty
+ * body, a record of a form no hook version sees.
  *
  * `gh` is the stub in test/fixtures/git-guard/bin; no call reaches GitHub and
  * nothing is merged.
@@ -674,6 +688,20 @@ const BLOCK: Row[] = [
   [`gh api -X $"PUT" ${EP}`],
   [`gh api --method $'PUT' ${EP}`],
   [`gh api $'-X' PUT ${EP}`],
+  // A method word after the PUT does not override it (D-87, audit R6-1):
+  // a trailing shell argument after a here-string script (T1, T4, T5,
+  // earlier hooks blocked them), another flag's value, a real later GET.
+  [`bash -s <<<gh\\ api\\ -X\\ PUT\\ ${EP} -- -X`],
+  [`bash -s <<<gh' api -X PUT '${EP} -- -X`],
+  [`bash -s <<< gh\\ api\\ -X\\ PUT\\ ${EP} x -X`],
+  [`gh api -X PUT ${EP} -f -X=1`],
+  [`gh api -X PUT ${EP} -H -X:1`],
+  [`gh api -X PUT ${EP} -p -X -p GET`],
+  [`bash -s <<<gh\\ api\\ -X\\ PUT\\ ${EP} -- -X GET`],
+  // Former allow rows: a real later GET on a merge endpoint (gh sends a GET)
+  // counts as a merge now, since no later method overrides a PUT (D-87).
+  [`gh api -X PUT ${EP} -X GET`],
+  [`gh api -X PUT -X GET ${EP}`],
   // Generated rows (long commands from the timing probes).
   [rep("gh api repos/o/r/pulls/12", 199) + ` && gh api -X PUT ${EP}`],
   [`gh api -X PUT ${EP} -f commit_message='${"x".repeat(20480)}'`],
@@ -692,8 +720,18 @@ const BLOCK: Row[] = [
 
 // --- Allow rows: the hook must exit 0 ----------------------------------------
 const ALLOW: Row[] = [
+  // Non-default-base twins of the D-87 block rows (audit R6-1 and the two
+  // former allow rows with a later GET).
+  [`bash -s <<<gh\\ api\\ -X\\ PUT\\ ${EP} -- -X`, NB],
+  [`bash -s <<<gh' api -X PUT '${EP} -- -X`, NB],
+  [`bash -s <<< gh\\ api\\ -X\\ PUT\\ ${EP} x -X`, NB],
+  [`gh api -X PUT ${EP} -f -X=1`, NB],
+  [`gh api -X PUT ${EP} -H -X:1`, NB],
+  [`gh api -X PUT ${EP} -p -X -p GET`, NB],
+  [`bash -s <<<gh\\ api\\ -X\\ PUT\\ ${EP} -- -X GET`, NB],
+  [`gh api -X PUT ${EP} -X GET`, NB],
+  [`gh api -X PUT -X GET ${EP}`, NB],
   [`gh api -X PUT repos/o/r/pulls/13/merge`, { GIT_GUARD_STUB_PR_BASE_FOR_13: "integration/x" }],
-  [`gh api -X PUT ${EP} -X GET`],
   [`gh api -X PUT repos/o/r/pulls/12/update-branch`],
   [`cat <<'EOF'\ngh api -X PUT ${EP}\nEOF`],
   [
@@ -813,7 +851,6 @@ const ALLOW: Row[] = [
   [`timeout 60 grep -rn "mergePullRequest" docs`],
   [`sudo grep -rn "gh api" docs`],
   [`gh api -X PUT repos/{owner}/{repo}/pulls/12/merge`, NB],
-  [`gh api -X PUT -X GET ${EP}`],
   [`gh api -HX PUT ${EP}`],
   [
     `dev-tasks merge-gate after-run 0123456789abcdef0123456789abcdef01234567 --run-url https://github.com/o/r/actions/runs/42`,

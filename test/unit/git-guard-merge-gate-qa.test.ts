@@ -175,8 +175,9 @@ describe("QA: base resolution and fail-closed", () => {
 
 describe("QA: forms the guard allows", () => {
   it.each([
-    // the last -X wins in gh, and in the guard
-    [`gh api -X PUT ${EP} -X GET`, {}],
+    // gh sends a GET here, but the guard counts any PUT on a merge endpoint
+    // (D-87), so only a non-default base is allowed; the main base blocks below
+    [`gh api -X PUT ${EP} -X GET`, { GIT_GUARD_STUB_PR_BASE: "integration/x" }],
     [`gh api -X PUT repos/o/r/pulls/12/update-branch`, {}],
     [`cat <<'EOF'\ngh api -X PUT ${EP}\nEOF`, {}],
     [`gh pr comment 5 --body-file - <<'EOF'\ngh api graphql -f query=${MUTATION}\nEOF`, {}],
@@ -186,6 +187,12 @@ describe("QA: forms the guard allows", () => {
     const { status, stderr } = runHook(command, env);
     expect(stderr).toBe("");
     expect(status).toBe(0);
+  });
+});
+
+describe("QA: a later method does not override a PUT (D-87)", () => {
+  it("blocks a later GET on a merge endpoint when the pull request targets main", () => {
+    expect(runHook(`gh api -X PUT ${EP} -X GET`).status).toBe(2);
   });
 });
 

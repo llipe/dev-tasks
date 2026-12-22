@@ -214,18 +214,23 @@ describe("R2: base resolution", () => {
     `gh api -iX PUT ${EP}`,
     `gh api --method=put ${EP}#x`,
     `gh api -X GET -X PUT ${EP}`,
+    // D-87: a later method does not override a PUT.
+    `gh api -X PUT -X GET ${EP}`,
     `gh api -X PUT "$(echo ${EP})"`,
     `gh alias set m 'api -X PUT ${EP}'`,
   ])("blocks the spelling %j", (command) => {
     expect(runHook(command).status).toBe(2);
   });
 
-  it.each([
-    `gh api -X PUT -X GET ${EP}`,
-    `gh api -HX PUT ${EP}`,
-    `gh api -X PUT repos/o/r/pulls/12/update-branch`,
-  ])("allows %j", (command) => {
-    expect(runHook(command).status).toBe(0);
+  it.each([`gh api -HX PUT ${EP}`, `gh api -X PUT repos/o/r/pulls/12/update-branch`])(
+    "allows %j",
+    (command) => {
+      expect(runHook(command).status).toBe(0);
+    },
+  );
+
+  it("allows a later GET on a merge endpoint only for a non-default base (D-87)", () => {
+    expect(runHook(`gh api -X PUT -X GET ${EP}`, NON_DEFAULT).status).toBe(0);
   });
 
   it("checks each gh api call in a wrapper script on its own", () => {
