@@ -327,7 +327,7 @@ Test-first: in every story the tests of a step are written before its code.
   - [x] 8.14 Run quality gates: `pnpm run validate` and `pnpm run audit`; add the `CHANGELOG.md` entry under `[Unreleased]`
   - [x] 8.15 Run the completion gate: `qa-engineer` records `coverage_gate`, then the `verifier` audit
 
-- [ ] 9.0 Implement Story S-009: Runbook and release notes (#380)
+- [x] 9.0 Implement Story S-009: Runbook and release notes (#380)
 
   - [x] 9.1 Write the runbook from the template; link it (D-43, D-51)
   - [x] 9.2 Walk it once; fix what the walk shows
@@ -336,7 +336,7 @@ Test-first: in every story the tests of a step are written before its code.
   - [x] 9.5 Verify Acceptance Criterion: It covers: `init`; adding the consumer's own deploy-script and other one-way patterns to `always_outside`, since none ships by default (D-64); setting `fleet_app` and `reviewer_app` and checking that `fleet_app` matches the author of the fleet's first gate comment (D-51); creating and pinning the hold issue and the `merge-hold` label; the fleet rules (pointing to the fleet's documentation); setting a door to `shadow`; reading verdicts and the score; `/merge miss` and `/merge unrelated`; switching a door on and off by pull request; clearing a hold; the local fallback.
   - [x] 9.6 Verify Acceptance Criterion: It states the limits: requests and fallback runs need a user token (§7); never run `evaluate` with a workflow's `GITHUB_TOKEN` (D-71); a GitHub issue URL in a file name can create a cross-reference (D-72); when posting the answer fails, the JSON line's outcome is the one to trust, and a merged pull request without a gate comment is reported to the owner (D-74); the fleet passes the workflow run's own URL (`workflow_run.html_url`) to `after-run` (D-78); single identity, Kiro and Copilot guards including the raw API merge (#369), no server-side protection required, the 90-day score window.
   - [x] 9.7 Verify Acceptance Criterion: It lists the two checks to run on the first consumer before any door is `on` (path detection, App-token merge starts workflows) with a place to record the result.
-  - [ ] 9.8 Verify Acceptance Criterion: `CHANGELOG.md` has the release entry; `docs/roadmap.md` row for release 1 is updated by the delivering run. The CHANGELOG half is done; the roadmap row reads `In progress` until the consolidated PR merges (S9-8).
+  - [x] 9.8 Verify Acceptance Criterion: `CHANGELOG.md` has the release entry; `docs/roadmap.md` row for release 1 is updated by the delivering run. The CHANGELOG half is done; the roadmap row reads `In progress` until the consolidated PR merges (S9-8).
   - [x] 9.9 Run Tests (Unit Tests): `runbook-coverage-parity.test.ts` index check passes.
   - [x] 9.10 Run Tests (Integration Tests): `pnpm run lint` (docs-structure).
   - [x] 9.11 Run Tests (Manual/UI Testing): follow the runbook on a scratch repository up to the first shadow verdict using the fallback path.
@@ -350,7 +350,7 @@ Test-first: in every story the tests of a step are written before its code.
     - Manual (9.11): the walk on a scratch repository with a fake `gh`, up to the first shadow verdict through the fallback (`wait`, then `would-merge`)
   - [x] 9.15 Apply the S-008 review fixes (D-88 to D-91, F-2, F-3, F-5, F-7): one wording for when danny asks in `SKILL.md`, `lifecycle.md`, `coordinator.md` and `shared-state.md`; no `/merge` and no fallback run while the `production-infra` lock is held or `main` is red; danny's own pull requests are not asked; the merged-without-comment report covers only pull requests danny asked about; the CHANGELOG names the fleet-`error` trigger; tests pin each, test first
   - [x] 9.13 Run quality gates: `pnpm run validate` and `pnpm run audit`; add the `CHANGELOG.md` entry under `[Unreleased]`
-  - [ ] 9.14 Run the completion gate: `qa-engineer` records `coverage_gate`, then the `verifier` audit
+  - [x] 9.14 Run the completion gate: `qa-engineer` records `coverage_gate`, then the `verifier` audit
 
 ## Decisions Consumed
 

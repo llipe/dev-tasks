@@ -9,7 +9,7 @@
 - Test plan: `workstream/test-plan-merge-gate-release-1.md`
 - Decision log: `workstream/decisions-merge-gate.md`
 - Started: 2026-12-21
-- Last updated: 2026-12-22
+- Last updated: 2026-12-23
 
 ## Story Status
 
@@ -24,11 +24,11 @@
 | 6        | S-006    | #377    | ✅ Done    | ee7de96..e706968 | gates PASS; coverage_gate PASS; verifier High/Minor (4) |
 | 7        | S-007    | #378    | ✅ Done    | 357fecb..971af36 | gates PASS; coverage_gate PASS; verifier High/None (after D-76 to D-87) |
 | 8        | S-008    | #379    | ✅ Done    | 086b569..e437ff2 | gates PASS; coverage_gate PASS; verifier High/Minor (7) |
-| 9        | S-009    | #380    | ⏳ Pending | —       | —     |
+| 9        | S-009    | #380    | ✅ Done    | 666257d..cdfedb4 | gates PASS; coverage_gate SKIPPED(prose, mutation-tested); verifier High/Minor |
 
 ## Current Position
 
-- Next story: S-009 (held for @llipe's decisions on the S-008 findings)
+- Next: Phase 5 (PRD-level rollup and consolidated PR)
 - Integration branch HEAD: checkpoint commit after 971af36
 
 ## Decisions Log
@@ -48,3 +48,4 @@
 - 2026-12-22: D-73 to D-75 recorded (b547763). S-006 closed with the S-005 fixes. Open for @llipe: duplicate or futile post retries (F-1), score fallback catches every exception (F-2), run URL limits (F-3), `after-run` with `fleet_app: null` on an App token (F-4).
 - 2026-12-22: D-76 to D-87 recorded. S-007 closed with the S-006 fixes after five guard passes: the raw API block (D-57) plus a text backstop (D-86) with no later-method override (D-87); regression corpus 778 rows green against all seven earlier hook versions. Follow-ups: #383 (other API writes), #369 (Kiro hook); remaining forms are documented limits (D-85).
 - 2026-12-22: S-008 closed. Open for @llipe: invalid rules file trigger (F-1), lock and red-main rule vs the fallback run (F-4, QA Medium), D-74 report scope (F-3), danny's own PRs (call 4). Fixes fold into S-009.
+- 2026-12-23: D-88 to D-93 recorded. S-009 closed with the S-008 fixes; fleet issue llipe/dev-tasks-agent-fleet#578 filed (D-92); #384 filed (commit-message check). Roadmap row set to In progress.
