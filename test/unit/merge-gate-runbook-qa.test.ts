@@ -418,11 +418,20 @@ describe("runbook-operate-merge-gate review fixes (S-009, D-92, D-93)", () => {
     expect(intro).toMatch(/first-consumer checks[^.]*are not recorded yet/);
   });
 
-  it("S9-8: task 9.8 stays open until the planner updates the roadmap row in the consolidated PR", () => {
+  it("S9-8: task 9.8 is ticked only together with the roadmap row the delivering run updates", () => {
     const tasks = readFileSync("workstream/tasks-merge-gate-release-1-plan.md", "utf8");
     const line = tasks.split("\n").find((l) => l.includes(" 9.8 ")) ?? "";
-    expect(line).toMatch(/^\s*- \[ \] 9\.8 /);
-    expect(line).toContain("consolidated PR");
+    const roadmap = readFileSync("docs/roadmap.md", "utf8");
+    const row =
+      roadmap
+        .split("\n")
+        .find((l) => l.includes("requirements/prd-merge-gate.md") && /\|\s*1\s*\|/.test(l)) ?? "";
+    expect(row).not.toBe("");
+    if (/^\s*- \[x\] 9\.8 /.test(line)) {
+      expect(row).not.toContain("Not started");
+    } else {
+      expect(line).toMatch(/^\s*- \[ \] 9\.8 /);
+    }
   });
 
   it("CHANGELOG: the release entry names D-92 and D-93", () => {
