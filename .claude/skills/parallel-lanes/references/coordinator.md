@@ -72,7 +72,7 @@ Every wrong statement to the owner in real use was a recalled fact, not a read o
 
 - **What the merge triggers.** Read the workflow files for the paths the PR touches: does a merge to `main` deploy, rebuild an image, or run a migration? Say it in the merge request.
 - **What rides along.** List the migrations, config and shared files in the PR's diff against `main`, from `git diff --stat`, not from the lane's summary.
-- **What holds merges.** A held `production-infra` lock holds every merge to `main`, docs-only included, until its release. The merge gate does not read locks: do not post `/merge` while that lock is held or while `main` is red, and do not run the fallback then either (§ The merge gate).
+- **What holds merges.** A held `production-infra` lock holds every merge to `main` that you make, docs-only included, until its release: your `/merge` requests and the fallback. The merge gate does not read locks: do not post `/merge` while that lock is held or while `main` is red, and do not run the fallback then either (§ The merge gate). A `/merge` posted before the lock was taken can still be answered, and merged, during it (D-93).
 
 ## The merge gate
 
@@ -135,7 +135,7 @@ A `HEADS-UP` goes to every lane whose scope it touches, with what to do (rebase,
 
 Grant a lock only when `locks.md` shows it free. Record holder, since, purpose. The holder releases it as soon as the purpose ends, not at lane end. The `production-infra` lock also needs the owner's OK in the holder's tab for each step; you only sequence.
 
-- **A grant names a hard stop**, as an absolute UTC time, and what the lock holds while taken (for `production-infra`: every merge to `main`).
+- **A grant names a hard stop**, as an absolute UTC time, and what the lock holds while taken (for `production-infra`: every merge you control to `main`; the merge gate does not read it, D-93).
 - **The clock starts at the holder's `START`**, not at your grant and not at the owner's OK. The holder sets a timer at `START`; you set a backup.
 - **At the hard stop the lock expires**, with or without a `RELEASE`. Work not started by then asks again; an owner OK that arrives after it is not reused.
 - A window longer than four hours gets a check-in every four hours.
