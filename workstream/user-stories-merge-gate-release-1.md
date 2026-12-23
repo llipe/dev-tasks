@@ -1,11 +1,12 @@
 # User Stories: merge-gate, release 1
 
-> **Status: v1.7, amended during implementation with D-59 to D-79 (2026-12-21 to 2026-12-22).** v1.2 was approved by @llipe on 2026-12-21; v1.1 on 2026-12-20.
+> **Status: v1.9, amended during implementation with D-59 to D-94 (2026-12-21 to 2026-12-23).** v1.2 was approved by @llipe on 2026-12-21; v1.1 on 2026-12-20.
 
 ## Changelog
 
 | Version | Date       | Summary                                                                 | Author                    |
 | ------- | ---------- | ----------------------------------------------------------------------- | ------------------------- |
+| 1.9 | 2026-12-23 | D-92 to D-94 from the S-009 audit and the PRD rollup: S-008 records D-93 (the lanes lock does not gate merges); S-009 records D-92 (`workflow_run` on its own fleet endpoint, and check 5) and D-94 (the run conclusions that call `after-run`). | @llipe / planner |
 | 1.8 | 2026-12-22 | D-88 to D-91 from the S-008 audit: S-008 records the developer's calls; S-009 carries the lanes wording and test fixes. | @llipe / planner |
 | 1.7 | 2026-12-22 | D-76 to D-79 from the S-006 audit: S-007 carries the code fixes; S-009 names the workflow run URL. | @llipe / planner |
 | 1.6 | 2026-12-22 | D-73 to D-75 from the S-005 audit: S-006 carries the score and post fixes; S-009 tells the owner to report a merged pull request without a gate comment. | @llipe / planner |
@@ -566,7 +567,7 @@ Specification §15.3. Skill text only; Claude Code only.
 
 #### Recorded during implementation
 
-The owner's decisions D-88 to D-91 refine these criteria; S-009 carries the wording fixes. danny asks whenever the rules file exists on `main` unless it parses and sets every door to `off` (D-89), never about her own pull requests (D-90), and waits for the gate's answer before sending the owner the merge request. A fleet `error` answer also triggers the single fallback run (PRD FR-29). Neither a `/merge` nor the fallback runs while the `production-infra` lock is held or `main` is red (D-88). Only a pull request danny asked about that merged without a gate comment is reported (D-91).
+The owner's decisions D-88 to D-91 refine these criteria; S-009 carries the wording fixes. danny asks whenever the rules file exists on `main` unless it parses and sets every door to `off` (D-89), never about her own pull requests (D-90), and waits for the gate's answer before sending the owner the merge request. A fleet `error` answer also triggers the single fallback run (PRD FR-29). Neither a `/merge` nor the fallback runs while the `production-infra` lock is held or `main` is red (D-88). Only a pull request danny asked about that merged without a gate comment is reported (D-91). The owner's decision D-93 refines the lock wording: the gate does not read the lanes lock, so a `/merge` posted before the lock can still be answered and merged during it, and for a production window the owner sets the merge hold; danny reports a red `main` with no hold and does not set it (`references/coordinator.md`).
 
 ---
 
@@ -621,6 +622,10 @@ Specification §15.4; PRD FR-38.
 
 - `docs/runbooks/runbook-operate-merge-gate.md`, `docs/runbooks/README.md`
 - `CHANGELOG.md`
+
+#### Recorded during implementation
+
+The owner's decisions D-92 to D-94 refine these criteria. The fleet's `workflow_run` rule goes on a fleet endpoint of its own with the bot guard off, because the gate's own merge starts that run as the fleet's bot (D-92); check 5 of "Before any door is on" confirms that a red run after a gate merge sets the hold. The rule calls `after-run` for the conclusions `failure`, `timed_out` and `startup_failure`, not `cancelled` (D-94). The score's miss rule (D-73) is unchanged.
 
 ---
 
