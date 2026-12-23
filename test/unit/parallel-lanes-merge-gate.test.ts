@@ -209,3 +209,34 @@ describe("parallel-lanes and the merge gate: S-008 review fixes (D-88 to D-91)",
     expect(entry).not.toContain("sets a door to `shadow` or `on`");
   });
 });
+
+// S-009 review (D-93): the gate does not read lanes locks; the owner sets the
+// merge hold for a production window, and danny reports, never sets, a hold.
+describe("D-93: the gate does not read lanes locks", () => {
+  const flat = (t: string) => t.replace(/\s+/g, " ");
+  const texts = {
+    "references/coordinator.md": flat(
+      section(read("references/coordinator.md"), "## The merge gate", "## Numbers are yours"),
+    ),
+    "references/lifecycle.md": flat(section(read("references/lifecycle.md"), "## L5", "## L6")),
+  };
+
+  for (const [file, text] of Object.entries(texts)) {
+    it(`${file} states the limit and who sets the hold`, () => {
+      expect(text).toContain("**The gate does not read lanes locks** (D-93)");
+      expect(text).toContain(
+        "a `/merge` posted before the `production-infra` lock was taken can still be answered, and merged, during the lock",
+      );
+      expect(text).toMatch(/For a production window,? the owner sets the merge hold/);
+      expect(text).toMatch(
+        /red `main` after a gate merge with no hold to the owner and (?:do|does) not set the hold/,
+      );
+    });
+  }
+
+  it("no lanes file tells danny to set the merge hold", () => {
+    for (const file of FILES) {
+      expect(read(file), file).not.toMatch(/--add-label merge-hold/);
+    }
+  });
+});

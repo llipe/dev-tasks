@@ -17,6 +17,8 @@ import { formatMergeGateInit } from "#core/merge-gate/init.js";
 import { invalidPatternReason } from "#core/merge-gate/patterns.js";
 import { DEFAULT_RULES, FLOOR, RULES_FILE_PATH, parseRules } from "#core/merge-gate/rules.js";
 import { BAR_CLEAN, BAR_MS, SCORE_WINDOW_DAYS } from "#core/merge-gate/score.js";
+import { decidePreDoor } from "#core/merge-gate/decide.js";
+import { CONDITION_ORDER } from "#core/merge-gate/snapshot.js";
 
 const RUNBOOK = readFileSync("docs/runbooks/runbook-operate-merge-gate.md", "utf8");
 const PACKAGE = JSON.parse(readFileSync("package.json", "utf8")) as { name: string };
@@ -32,6 +34,13 @@ const limits = (): string => section("### Limits", "## Steps");
 const HEAD = "4f9c2e7a1b3d5f6081a2c4e6f8b0d1e3a5c7e9f1";
 
 /** A rules file built from the defaults plus the runbook's JSON fragments. */
+/** A mutable copy of the default rules, for the refusal cases. */
+interface RulesCopy {
+  doors: { documentation: { mode: string }; standard: { mode: string } };
+  fleet_app: string | null;
+}
+const rulesCopy = (): RulesCopy => JSON.parse(JSON.stringify(DEFAULT_RULES)) as RulesCopy;
+
 function rulesWith(...fragments: string[]): string {
   const rules = JSON.parse(JSON.stringify(DEFAULT_RULES)) as Record<string, unknown>;
   for (const f of fragments) Object.assign(rules, JSON.parse(`{${f}}`));
@@ -208,7 +217,7 @@ describe("runbook-operate-merge-gate against the CLI (S-009 QA)", () => {
     expect(before).toContain("2. **An App-token merge starts the consumer's workflows**");
     expect(before).toContain("check 4.23 of the plan");
     const rows = [...before.matchAll(/^\| (\d)\. [^|]+\|\s+\|\s+\|\s+\|\s+\|$/gm)].map((m) => m[1]);
-    expect(rows).toEqual(["1", "1", "2", "3", "4"]);
+    expect(rows).toEqual(["1", "1", "2", "3", "4", "5"]);
   });
 
   it("RB-13: § 13 restates the lanes rules D-88 to D-91 in the lanes wording", () => {
@@ -222,5 +231,198 @@ describe("runbook-operate-merge-gate against the CLI (S-009 QA)", () => {
     expect(step13).toContain("(D-88)");
     expect(step13).toMatch(/does not ask about danny's own\s+pull requests \(D-90\)/);
     expect(step13).toMatch(/only for\s+a pull request danny asked about \(D-91\)/);
+  });
+});
+
+// S-009 review fixes: D-92, D-93, the audit findings S9-2 to S9-9 and the QA
+// mismatches 1 to 4. Written before the runbook text they pin.
+describe("runbook-operate-merge-gate review fixes (S-009, D-92, D-93)", () => {
+  const step = (n: number, next: string) => section(`### ${n}. `, next);
+  const flat = (t: string) => t.replace(/\s+/g, " ");
+
+  it("D-92: § 6 has workflow_run received on a fleet endpoint of its own, bot guard off, and says why", () => {
+    const step6 = flat(step(6, "### 7."));
+    expect(step6).toContain("**Receive `workflow_run` on a fleet endpoint of its own** (D-92)");
+    expect(step6).toContain("only `workflow_run` in its event allowlist");
+    expect(step6).toContain('"Ignore events from the fleet\'s bot" off');
+    // Why: the run is sent as the fleet's bot, so the default guard drops it.
+    expect(step6).toMatch(
+      /sent as the fleet's bot[^.]*\. [^.]*guard drops it[^.]*`after-run` never sets the merge hold/,
+    );
+    // Why it is safe: after-run only labels and comments.
+    expect(step6).toMatch(/`after-run` only adds a label and posts a comment[^.]*nothing loops/);
+    expect(step6).toMatch(
+      /llipe\/dev-tasks-agent-fleet#578\)?,? the separate endpoint is no longer needed/,
+    );
+  });
+
+  it("D-92: 'Before any door is on' has check 5, a red run after a gate merge sets the hold, with a row", () => {
+    const before = section("### Before any door is on", "### 10.");
+    expect(before).toContain("5. **A red run after a gate merge sets the hold** (D-92).");
+    expect(flat(before)).toMatch(
+      /the `merge-hold` label appears on the hold issue and the hold comment[^.]*is posted/,
+    );
+    expect(before).toContain("`<!-- merge-gate-hold:v1`");
+    expect(before).toMatch(/^\| 5\. Red run after a gate merge sets hold\s+\|/m);
+  });
+
+  it("S9-6: § 6 names the fleet's two pages and says the fleet has no workflow_run rule yet", () => {
+    const step6 = flat(step(6, "### 7."));
+    expect(step6).not.toContain("which routes `/review` the same way");
+    expect(step6).toContain("`docs/runbooks/webhook-rules.md`");
+    expect(step6).toContain("`docs/runbooks/code-review-deployment.md` § 4");
+    expect(step6).toMatch(/has no `workflow_run` rule yet \(llipe\/dev-tasks-agent-fleet#578\)/);
+  });
+
+  it("D-93: § Limits says the gate does not read lanes locks and who sets the hold", () => {
+    const l = flat(limits());
+    expect(l).toContain("**The gate does not read lanes locks** (D-93).");
+    expect(l).toContain(
+      "a `/merge` posted before the `production-infra` lock was taken can still be answered, and merged, during the lock",
+    );
+    expect(l).toMatch(/For a production window, the owner sets the merge hold/);
+    expect(l).toMatch(
+      /danny reports a red `main` after a gate merge with no hold to the owner and does not set the hold/,
+    );
+  });
+
+  it("QA mismatch 1: Verification gives the score line to would-merge and would-not-merge only", () => {
+    const v = flat(section("## Verification", "## Rollback"));
+    expect(v).not.toContain(
+      "`would-merge`, `would-not-merge` or `no-door`, ending with the score line",
+    );
+    expect(v).toContain("A `would-merge` or `would-not-merge` comment ends with the score line");
+    expect(v).toContain("a `no-door` comment has no score line");
+    // The renderer agrees: a no-door comment carries no score line even when given one.
+    const noDoor = renderGateComment({
+      marker: { request: 1, door: "none", sha: HEAD, outcome: "no-door", path: "fleet" },
+      failed: "files",
+      detail: "docs/x.ts is outside every door",
+      conditions: [],
+      fallback_reason: null,
+      forced_shadow: false,
+      score: { clean: 3, since: "2027-01-04", met: false },
+      protection_notice: false,
+      branch_delete_error: null,
+    });
+    expect(noDoor).not.toContain("Score");
+  });
+
+  it("QA mismatch 2: a rules refusal is not-merged with door none, whatever the door modes", () => {
+    const table = flat(section("| Outcome           | Meaning", "A door set to `off`"));
+    expect(table).toContain(
+      "A `rules` refusal is `not-merged` with door `none`, whatever the door modes.",
+    );
+    for (const mode of ["off", "shadow", "on"] as const) {
+      const rules = rulesCopy();
+      rules.doors.documentation.mode = mode;
+      rules.doors.standard.mode = mode;
+      rules.fleet_app = null;
+      const pre = decidePreDoor({
+        rules_text: JSON.stringify(rules),
+        path: "fleet",
+        comments: [
+          {
+            id: 1,
+            user: { login: "owner" },
+            body: `/merge ${HEAD}`,
+            created_at: "2027-01-01T00:00:00Z",
+          },
+        ],
+        permissions: { owner: "write" },
+        sha: HEAD,
+        now: new Date("2027-01-01T00:01:00Z"),
+      });
+      expect(pre.kind, mode).toBe("stop");
+      if (pre.kind !== "stop") continue;
+      expect(pre.decision.outcome, mode).toBe("not-merged");
+      expect(pre.decision.door, mode).toBe("none");
+      expect(pre.decision.failed, mode).toBe("rules");
+    }
+  });
+
+  it("QA mismatch 3 and S9-9: fleet_app null on the fallback exits 0 with nothing, condition rules, posting nothing", () => {
+    const step4 = flat(step(4, "### 5."));
+    expect(step4).toContain(
+      "the fallback refuses too: it exits `0` with outcome `nothing` and condition `rules`, and posts nothing",
+    );
+    const nothingRow = RUNBOOK.split("\n").find((l) => l.startsWith("| `nothing` |")) ?? "";
+    expect(nothingRow).toContain("no request from an account with write permission");
+    expect(nothingRow).toContain("a `rules` refusal (condition `rules`)");
+    const rules = rulesCopy();
+    rules.fleet_app = null;
+    const pre = decidePreDoor({
+      rules_text: JSON.stringify(rules),
+      path: "fallback",
+      comments: [],
+      permissions: {},
+      sha: HEAD,
+      now: new Date("2027-01-01T00:00:00Z"),
+    });
+    expect(pre.kind).toBe("stop");
+    if (pre.kind !== "stop") return;
+    expect(pre.decision.outcome).toBe("nothing");
+    expect(pre.decision.failed).toBe("rules");
+  });
+
+  it("S9-4: closing the hold issue clears the hold too; the runbook recommends removing the label", () => {
+    expect(RUNBOOK).not.toContain("Do not close or delete this issue");
+    expect(RUNBOOK).not.toContain("Keep the issue open and pinned:");
+    const step3 = flat(step(3, "### 4."));
+    expect(step3).toContain("closing this issue releases it too");
+    const step11 = flat(step(11, "### 12."));
+    expect(step11).toContain(
+      "Clear the hold by removing the label, and keep the issue open and pinned.",
+    );
+    expect(step11).toContain("Closing the issue also clears the hold");
+    expect(step11).toContain("the gate reopens it on the next hold");
+  });
+
+  it("S9-3: Escalation reports a merge without a gate comment only for a pull request that was asked", () => {
+    const esc = flat(section("## Escalation", "\n## "));
+    expect(esc).not.toMatch(
+      /A merged pull request with no gate comment goes to the owner at once \(D-74\)\.$/,
+    );
+    expect(esc).toMatch(
+      /with no gate comment goes to the owner at once, when the gate was asked about it[^.]*\(D-74, D-91\)/,
+    );
+  });
+
+  it("S9-2: the precondition check can fail on a release without merge-gate", () => {
+    const pre = section("## Preconditions", "### Limits");
+    expect(pre).not.toContain("merge-gate --help");
+    expect(pre).toContain("`pnpm exec dev-tasks --help 2>&1 | grep -q 'merge-gate init'`");
+    // The usage text the grep reads names the subcommand.
+    expect(readFileSync("bin/dev-tasks.ts", "utf8")).toContain("\n  merge-gate init\n");
+  });
+
+  it("S9-9: § 11 names hold as failing, in the gate's order; § 11 narrows who sets a hold; § 10 keeps a fork's branch", () => {
+    const step11 = flat(step(11, "### 12."));
+    expect(step11).not.toContain("every request is answered `not-merged: hold`");
+    expect(step11).toContain(`in the order ${CONDITION_ORDER.join(", ")}`);
+    expect(RUNBOOK).not.toContain("Anyone may set a hold");
+    expect(step11).toContain("The owner or the coordinator may also set a hold by hand");
+    expect(flat(step(10, "### 11."))).toContain("a fork's branch is kept");
+  });
+
+  it("S9-5: the date stays and a note says how far the walk went", () => {
+    expect(RUNBOOK).toContain("last_verified: 2026-12-22");
+    const intro = flat(section("# Operate the merge gate", "## Preconditions"));
+    expect(intro).toMatch(/walk used a fake `gh` only/);
+    expect(intro).toMatch(/first-consumer checks[^.]*are not recorded yet/);
+  });
+
+  it("S9-8: task 9.8 stays open until the planner updates the roadmap row in the consolidated PR", () => {
+    const tasks = readFileSync("workstream/tasks-merge-gate-release-1-plan.md", "utf8");
+    const line = tasks.split("\n").find((l) => l.includes(" 9.8 ")) ?? "";
+    expect(line).toMatch(/^\s*- \[ \] 9\.8 /);
+    expect(line).toContain("consolidated PR");
+  });
+
+  it("CHANGELOG: the release entry names D-92 and D-93", () => {
+    const changelog = readFileSync("CHANGELOG.md", "utf8");
+    const entry = changelog.split("\n").find((l) => l.includes("merge gate release 1")) ?? "";
+    expect(entry).toContain("(D-92, llipe/dev-tasks-agent-fleet#578)");
+    expect(entry).toContain("(D-93)");
   });
 });
