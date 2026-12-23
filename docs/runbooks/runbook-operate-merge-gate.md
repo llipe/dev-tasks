@@ -261,10 +261,12 @@ event allowlist and "Ignore events from the fleet's bot" off; keep the
 `/merge` rule where the guard stays on. Why: the fleet App makes a gate
 merge, so a run started by that merge is sent as the fleet's bot. The
 default guard drops it, and `after-run` never sets the merge hold. Why it
-is safe: `after-run` only adds a label and posts a comment, once per
-merge, so nothing loops. Once the fleet exempts
+is safe: `after-run` only adds a label, reopens the hold issue if it
+was closed, and posts a comment, once per merge, so nothing loops. Once the fleet exempts
 `workflow_run` from the bot guard (llipe/dev-tasks-agent-fleet#578), the
-separate endpoint is no longer needed. "Before any door is on", check 5,
+separate endpoint is no longer needed. The second endpoint has its own
+signing secret and its own GitHub webhook registration, sending only
+"Workflow runs" (fleet `webhook-deployment.md`, steps 3 and 4). "Before any door is on", check 5,
 confirms the rule works.
 
 ### 7. Set a door to `shadow`
@@ -459,7 +461,8 @@ reopens it on the next hold, so closing is not wrong; removing the label
 keeps the pinned issue where everyone finds it.
 
 The owner or the coordinator may also set a hold by hand the same way,
-with `--add-label merge-hold`.
+with `--add-label merge-hold`. In parallel lanes the coordinator, danny,
+does not: the owner sets it (D-93).
 
 ### 12. Run the local fallback
 

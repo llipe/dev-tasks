@@ -1,6 +1,6 @@
 # Specification: merge-gate, release 1
 
-> **Status: v1.10, amended during implementation with the owner's decisions D-59 to D-93 (2026-12-21 to 2026-12-22).** v1.2 was approved by @llipe on 2026-12-21; v1.1 on 2026-12-20.
+> **Status: v1.11, amended during implementation with the owner's decisions D-59 to D-93 (2026-12-21 to 2026-12-23).** v1.2 was approved by @llipe on 2026-12-21; v1.1 on 2026-12-20.
 
 ## Changelog
 

@@ -250,7 +250,10 @@ describe("runbook-operate-merge-gate review fixes (S-009, D-92, D-93)", () => {
       /sent as the fleet's bot[^.]*\. [^.]*guard drops it[^.]*`after-run` never sets the merge hold/,
     );
     // Why it is safe: after-run only labels and comments.
-    expect(step6).toMatch(/`after-run` only adds a label and posts a comment[^.]*nothing loops/);
+    expect(step6).toMatch(
+      /`after-run` only adds a label, reopens the hold issue if it\s+was closed, and posts a comment[^.]*nothing loops/,
+    );
+    expect(step6).toMatch(/its own GitHub webhook registration, sending only\s+"Workflow runs"/);
     expect(step6).toMatch(
       /llipe\/dev-tasks-agent-fleet#578\)?,? the separate endpoint is no longer needed/,
     );
@@ -402,6 +405,9 @@ describe("runbook-operate-merge-gate review fixes (S-009, D-92, D-93)", () => {
     expect(step11).toContain(`in the order ${CONDITION_ORDER.join(", ")}`);
     expect(RUNBOOK).not.toContain("Anyone may set a hold");
     expect(step11).toContain("The owner or the coordinator may also set a hold by hand");
+    expect(step11).toMatch(
+      /In parallel lanes the coordinator, danny,\s+does not: the owner sets it \(D-93\)/,
+    );
     expect(flat(step(10, "### 11."))).toContain("a fork's branch is kept");
   });
 
