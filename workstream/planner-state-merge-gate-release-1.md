@@ -28,7 +28,7 @@
 
 ## Current Position
 
-- Next: Phase 5 (PRD-level rollup and consolidated PR)
+- Next: owner review and merge of PR #385
 - Integration branch HEAD: checkpoint commit after 971af36
 
 ## Decisions Log
@@ -49,3 +49,4 @@
 - 2026-12-22: D-76 to D-87 recorded. S-007 closed with the S-006 fixes after five guard passes: the raw API block (D-57) plus a text backstop (D-86) with no later-method override (D-87); regression corpus 778 rows green against all seven earlier hook versions. Follow-ups: #383 (other API writes), #369 (Kiro hook); remaining forms are documented limits (D-85).
 - 2026-12-22: S-008 closed. Open for @llipe: invalid rules file trigger (F-1), lock and red-main rule vs the fallback run (F-4, QA Medium), D-74 report scope (F-3), danny's own PRs (call 4). Fixes fold into S-009.
 - 2026-12-23: D-88 to D-93 recorded. S-009 closed with the S-008 fixes; fleet issue llipe/dev-tasks-agent-fleet#578 filed (D-92); #384 filed (commit-message check). Roadmap row set to In progress.
+- 2026-12-23: Phase 5 done. PRD rollups posted on #370 (QA coverage_gate PASS; verifier High, RU-1 fixed in 92dc898). D-94 recorded. Drift pass 42ec104..0d011c6. Consolidated PR #385 opened to `main`; the owner merges it. memo: skipped(memo-unavailable).
