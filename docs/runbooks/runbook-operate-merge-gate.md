@@ -245,9 +245,11 @@ documentation has no `workflow_run` rule yet
 - `issue_comment` whose body starts with `/merge ` in any letter case,
   from an `OWNER`, `MEMBER` or `COLLABORATOR`: run
   `npx @llipe.com/dev-tasks@<pinned version> merge-gate evaluate <pr> --repo <owner>/<repo>`.
-- `workflow_run` completed with conclusion `failure` on the default
-  branch: run
+- `workflow_run` completed with conclusion `failure`, `timed_out` or
+  `startup_failure` on the default branch: run
   `npx @llipe.com/dev-tasks@<pinned version> merge-gate after-run <head sha> --run-url <workflow_run.html_url> --repo <owner>/<repo>`.
+  A `cancelled` run is left out: it is usually a newer push superseding
+  it (D-94). The score's miss rule (D-73) is unchanged.
 
 The job exports the fleet App's installation token as `GH_TOKEN`. If the
 job fails before the CLI can post, the fleet posts an `error` comment in

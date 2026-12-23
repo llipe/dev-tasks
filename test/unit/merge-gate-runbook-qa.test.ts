@@ -269,6 +269,14 @@ describe("runbook-operate-merge-gate review fixes (S-009, D-92, D-93)", () => {
     expect(before).toMatch(/^\| 5\. Red run after a gate merge sets hold\s+\|/m);
   });
 
+  it("D-94: § 6's workflow_run rule calls after-run for failure, timed_out and startup_failure, not cancelled", () => {
+    const step6 = flat(step(6, "### 7."));
+    const rule = step6.match(/- `workflow_run` completed with conclusion (.*?) on the default/);
+    expect(rule?.[1]).toBe("`failure`, `timed_out` or `startup_failure`");
+    expect(rule?.[1]).not.toMatch(/cancelled/);
+    expect(step6).toMatch(/`cancelled` run is left out[^.]*superseding it \(D-94\)/);
+  });
+
   it("S9-6: § 6 names the fleet's two pages and says the fleet has no workflow_run rule yet", () => {
     const step6 = flat(step(6, "### 7."));
     expect(step6).not.toContain("which routes `/review` the same way");

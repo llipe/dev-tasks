@@ -41,7 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - fix(merge-gate): details in a gate comment can no longer create a mention or a cross-reference (`@name`, `owner/repo#N`, `#N`, `GH-N`) and carry no bidirectional or other control characters (#375)
 - fix(merge-gate): a merge reported as `not-merged` must name `state` and GitHub's message, and no other answer can have its condition or detail overridden (#375)
 - fix(merge-gate): a merge call that gets no answer (a network failure or a `5xx`) is followed by a re-read, and a pull request merged at the commit the gate sent is reported `merged`, with its comment and branch delete; GitHub's "already merged" stays `nothing` (#375)
-- fix(merge-gate): once a merge has succeeded, a failed branch delete, protection read or comment post is reported on stderr and the run stays `merged` with exit `0`, instead of posting an `error` answer on a merged pull request (#375)
+- fix(merge-gate): once a merge has succeeded, a failed branch delete or protection read is reported on stderr and the run stays `merged` with exit `0`, instead of posting an `error` answer on a merged pull request. A failed comment post is not covered here: it is retried, and if it still fails the run exits `1` with `merged` (D-74, see the #376 entry) (#375)
 - fix(merge-gate): any unexpected failure in `merge-gate evaluate` still prints the one JSON line with outcome `error` and exits `1`, instead of only `Fatal error:` with nothing on stdout (#375)
 - fix(merge-gate): the head-branch delete after a merge refuses the repository's default branch (#375)
 - fix(merge-gate): the gate's own text in a comment, such as the hold issue's `#N`, is no longer escaped, so it stays a link; text from the pull request still is (#375)
@@ -62,6 +62,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - docs(skills): add a review loop to `parallel-lanes`: a `blocking` verdict returns the pull request to draft, every other finding ends as fixed, not a defect or a follow-up issue in the PR body, findings posted after merge become follow-ups, and a repeated finding is raised as a rule. It works with any reviewer
 - feat(agents): `infra-engineer` lets one approval cover several read-only checks on all three platforms; every step that modifies or destroys, and every check that writes, costs money or can disturb a running system, keeps one approval per step. `rollback.sh` gains `--only N` and states that `--from N` is cumulative (ADR-005 amendment, PRD v1.4)
 - docs(agents): `technical-writer` owns field-guide creation and refresh and installing the graph workflow on all three platforms; `AGENTS.md`, `CLAUDE.md`, their templates and the README skills table list `repo-knowledge` (#366)
+- docs(merge-gate): the fleet's `workflow_run` rule calls `merge-gate after-run` for run conclusions `failure`, `timed_out` and `startup_failure`, not `cancelled`, which is usually a newer push superseding the run. `after-run` does not read the conclusion, and the score's miss rule is unchanged. Spec §9, the operating runbook and the fleet brief say so (D-94, #370)
 
 ## [0.18.0] - 2026-11-17
 

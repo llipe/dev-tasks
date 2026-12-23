@@ -1,11 +1,12 @@
 # Specification: merge-gate, release 1
 
-> **Status: v1.11, amended during implementation with the owner's decisions D-59 to D-93 (2026-12-21 to 2026-12-23).** v1.2 was approved by @llipe on 2026-12-21; v1.1 on 2026-12-20.
+> **Status: v1.12, amended during implementation with the owner's decisions D-59 to D-94 (2026-12-21 to 2026-12-23).** v1.2 was approved by @llipe on 2026-12-21; v1.1 on 2026-12-20.
 
 ## Changelog
 
 | Version | Date       | Summary                                                                                              | Author                    |
 | ------- | ---------- | ---------------------------------------------------------------------------------------------------- | ------------------------- |
+| 1.12 | 2026-12-23 | PRD-level rollup audit (RU-4, RU-6, RU-10): the fleet's `after-run` rule calls for conclusions `failure`, `timed_out` and `startup_failure`, not `cancelled` (§9, D-94); §2 cites PRD v1.4 and decisions D-01 to D-94; §8.6 and §8.9 show the comment's extra lines and `init`'s `fleet_app` and `reviewer_app` steps. The decision row for D-94 is in §18. | @llipe / planner |
 | 1.11 | 2026-12-23 | S-009 audit resolved with D-92 (failed-run events reach `after-run` past the fleet's bot guard) and D-93 (production windows and a red `main` without a hold). | @llipe / planner |
 | 1.10 | 2026-12-22 | S-008 audit resolved with D-88 to D-91 and the developer's recorded calls (§15.3): when danny asks, the fleet-`error` fallback, the lock and red-`main` deferral, own pull requests, and the scope of the merged-without-comment report. | @llipe / planner |
 | 1.9 | 2026-12-22 | S-007 closed with D-84 to D-87: the github-ops merge-authority wording carries the gate exception (D-84); the closing rule is a green regression corpus, later findings are limits (D-85); the raw API block adds a text backstop beside its parser (D-86) with no later-method override (D-87). | @llipe / planner |
@@ -25,8 +26,8 @@ The merge gate is one evaluator in the dev-tasks CLI: `dev-tasks merge-gate init
 
 ## 2. Reference Documents
 
-- PRD: `docs/requirements/prd-merge-gate.md` v1.1 (approved).
-- Decisions: `workstream/decisions-merge-gate.md` (D-01 to D-43).
+- PRD: `docs/requirements/prd-merge-gate.md` v1.4.
+- Decisions: `workstream/decisions-merge-gate.md` (D-01 to D-94).
 - Research: `workstream/research-merge-gate.md` v1.0.
 - Fleet brief: `workstream/brief-fleet-merge-gate.md`.
 - `docs/tech.md`: package map, canonical scripts, exit codes; `SIMPLICITY.md`; `TESTING.md`.
@@ -319,14 +320,22 @@ Immediately before the call, re-read the pull request's comments; if another tru
 ```
 **Merge gate: <outcome in words>** · <door> door · `<sha7>` · <fleet | local fallback: reason>
 
+<detail: `<failed condition>: <that condition's detail>`, or the outcome's own detail>
+<if the standard door is on, in release 1> The standard door is set to on and is evaluated as shadow in release 1.
+
 | Condition | Result |
 | --------- | ------ |
 | files     | pass   |
 | …         | …      |
 
-<shadow only> Score, <door> door: <n> clean since <date> (or: 0 clean). Bar: 30 clean over 14 days. <met | not met>.
+<shadow only> Score, <door> door: <n> clean since <date>. Bar: 30 clean over 14 days. <met | not met>.
+<shadow only, when no clean verdict counts> Score, <door> door: 0 clean. Bar: 30 clean over 14 days. <met | not met>.
+<shadow only, when the score cannot be read (D-75)> Score: unavailable (<reason>).
 <if protection read returns 403 or 404> Note: no server-side protection found, or not readable with this credential.
+<if the head branch could not be deleted after a merge (§8.5)> Note: the head branch was not deleted: <GitHub's message>.
 ```
+
+The detail line and the standard-door notice are the gate's own text. The score line has the dated form and the `0 clean.` form, as `core/merge-gate/comment.ts` writes them.
 
 ### 8.7 Shadow score (D-42, PRD FR-24 to FR-26)
 
@@ -355,11 +364,11 @@ The command does not check that the run failed; the caller invokes it only for a
 
 ### 8.9 `init`
 
-Writes §5.1's content when the file is absent and prints: create and pin the merge-hold issue, create the `merge-hold` label, put the issue number in the file, add the fleet rules, open the pull request. If the file exists it changes nothing and says so.
+Writes §5.1's content when the file is absent and prints the setup steps of `MERGE_GATE_SETUP_STEPS` (`core/merge-gate/init.ts`): create and pin the merge-hold issue, create the `merge-hold` label, put the issue number in `merge_hold_issue` and the fleet's and the reviewer's GitHub App slugs in `fleet_app` and `reviewer_app` (D-51), add the fleet rules, open the pull request. If the file exists it changes nothing and says so.
 
 ## 9. Integration Details
 
-- **Fleet.** Two webhook rules: `issue_comment` whose body starts with `/merge ` in any letter case (D-68) → `evaluate <pr>`; `workflow_run` completed with conclusion `failure` on the default branch → `after-run <head sha> --run-url <url>`. The job exports the App installation token as `GH_TOKEN` and runs `npx @llipe.com/dev-tasks@<pinned> merge-gate …` (D-34). If the job fails before the CLI can post, the fleet posts an `error` comment in §5.3's form so the fallback can recognise a broken fleet.
+- **Fleet.** Two webhook rules: `issue_comment` whose body starts with `/merge ` in any letter case (D-68) → `evaluate <pr>`; `workflow_run` completed with conclusion `failure`, `timed_out` or `startup_failure` on the default branch → `after-run <head sha> --run-url <url>`; `cancelled` is not a trigger, because it is usually a newer push superseding the run (D-94). The job exports the App installation token as `GH_TOKEN` and runs `npx @llipe.com/dev-tasks@<pinned> merge-gate …` (D-34). If the job fails before the CLI can post, the fleet posts an `error` comment in §5.3's form so the fallback can recognise a broken fleet.
 - **Failure handling.** `evaluate` retries only the `mergeable` re-read, and after a merge the answer post and the re-read after a merge call with no answer (D-74, §8.5). Each delay is a function parameter, so tests run the re-read in process without waiting (D-54). A GitHub error after the request was identified produces an `error` comment and exit 1.
 - **No other integration.** No model call, no memo write, no network host other than GitHub through `gh`.
 
@@ -525,6 +534,7 @@ None.
 | D-91 | Only a pull request danny asked about, merged without a gate comment, is reported. |
 | D-92 | `workflow_run` reaches the fleet on its own endpoint with the bot guard off; a first-consumer check proves the hold is set. |
 | D-93 | The owner sets the hold for a production window; danny reports a red `main` with no hold. |
+| D-94 | The fleet's `workflow_run` rule calls `after-run` for `failure`, `timed_out` and `startup_failure`, not `cancelled`; `after-run` does not read the conclusion, and the miss rule (D-73) is unchanged. |
 
 WHAT-phase decisions cited above: D-16, D-18, D-21. D-44 (the request names its commit: `/merge <sha>`) was recorded at approval and refines D-18.
 
