@@ -50,7 +50,7 @@ export interface GuardRepo {
 }
 
 function git(args: string[], cwd: string): void {
-  const result = spawnSync("git", args, { cwd, encoding: "utf-8" });
+  const result = spawnSync("git", args, { cwd, encoding: "utf-8" }); // NOSONAR: test-only temp repository
   if (result.status !== 0) throw new Error(`git ${args.join(" ")} failed: ${result.stderr}`);
 }
 
@@ -93,12 +93,9 @@ export function useGuardRepo(prefix: string): GuardRepo {
 
   function runPayloadText(input: string, env: GuardEnv): HookResult {
     const start = Date.now();
-    const result = spawnSync("bash", [HOOK], {
-      input,
-      encoding: "utf-8",
-      cwd: cloneDir,
-      env: hookEnv(env),
-    });
+    // The hook runs with the stub `gh` first on PATH on purpose (test/fixtures/git-guard/bin).
+    const options = { input, encoding: "utf-8" as const, cwd: cloneDir, env: hookEnv(env) };
+    const result = spawnSync("bash", [HOOK], options); // NOSONAR: stub gh on PATH by design
     return { status: result.status ?? -1, stderr: result.stderr ?? "", ms: Date.now() - start };
   }
 
@@ -108,7 +105,7 @@ export function useGuardRepo(prefix: string): GuardRepo {
     runHook: (command, env = {}) => runPayloadText(bashPayload(command), env),
     runHookAsync: (command, env = {}) =>
       new Promise((done) => {
-        const child = spawn("bash", [HOOK], { cwd: cloneDir, env: hookEnv(env) });
+        const child = spawn("bash", [HOOK], { cwd: cloneDir, env: hookEnv(env) }); // NOSONAR: stub gh on PATH by design
         let stderr = "";
         child.stderr.on("data", (chunk: Buffer) => (stderr += chunk.toString()));
         child.stdout.resume();
