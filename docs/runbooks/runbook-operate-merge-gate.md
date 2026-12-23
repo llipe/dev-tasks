@@ -28,10 +28,18 @@ the owner's review. A door in `shadow` merges nothing. Every change in
 this runbook is undone by one pull request that sets a mode back to `off`
 (§ Rollback).
 
+How far this has been verified: the 2026-12-22 walk used a fake `gh`
+only, from step 1 to the first shadow verdict through the local fallback
+(`wait`, then `would-merge`). Nothing touched real GitHub or the fleet,
+and the first-consumer checks in § Steps, "Before any door is on", are not
+recorded yet.
+
 ## Preconditions
 
 - A dev-tasks release that has `dev-tasks merge-gate`:
-  `pnpm exec dev-tasks merge-gate --help` exits `0`.
+  `pnpm exec dev-tasks --help 2>&1 | grep -q 'merge-gate init'` exits `0`;
+  on a release without the command it exits `1`. Note the version
+  `pnpm exec dev-tasks --version` prints.
 - `gh` authenticated as a user with write permission on the repository
   (`gh auth status`). Requests, owner notes and fallback runs need a user
   token; see § Limits.
@@ -95,6 +103,12 @@ Read these before the first door leaves `off`.
   protection. When it cannot read protection it adds a notice line to its
   comment. Branch protection is still recommended as the control no
   session can route around.
+- **The gate does not read lanes locks** (D-93). In a `parallel-lanes`
+  repository, a `/merge` posted before the `production-infra` lock was
+  taken is not held by that lock and can still be answered, and merged,
+  during the lock. For a production window, the owner sets the merge hold
+  (§ Steps 11) and clears it after. danny reports a red `main` after a gate merge with no
+  hold to the owner and does not set the hold.
 - **The score looks back 90 days.** The shadow score reads gate comments
   created in the last 90 days (UTC). An older verdict never counts. The
   bar needs 14 days, so 90 is ample, but a door that saw no requests for
@@ -168,14 +182,15 @@ depth, whatever the file says.
 
 ```bash
 gh label create merge-hold --description "Holds every merge-gate merge while on the open hold issue" --color B60205
-printf 'Gate merges are held while this issue is open and carries the merge-hold label.\nRemove the label to release the hold. Do not close or delete this issue.\n' > /tmp/merge-hold.md
+printf 'Gate merges are held while this issue is open and carries the merge-hold label.\nRemove the label to release the hold; closing this issue releases it too. Keep it open and pinned: the gate reopens it on the next hold.\n' > /tmp/merge-hold.md
 gh issue create --title "Merge hold" --body-file /tmp/merge-hold.md
 gh issue pin <issue number>
 ```
 
 Create the issue without the label: an open issue without the label is no
-hold. Note its number. While `merge_hold_issue` is `null`, or the issue
-cannot be read, every door is held (fail closed). Pass bodies with
+hold, and neither is a closed issue. Note its number. While
+`merge_hold_issue` is `null`, or the issue cannot be read, every door is
+held (fail closed), so never delete it. Pass bodies with
 `--body-file`; `git-guard` blocks an inline `--body`.
 
 ### 4. Set `merge_hold_issue`, `fleet_app` and `reviewer_app`
@@ -197,9 +212,10 @@ gh api "repos/<owner>/<repo>/issues/<n>/comments" --jq '.[].user.login' | sort -
 ```
 
 With `fleet_app: null` the fleet answers every request with a `rules`
-refusal, and the fallback refuses too. With `reviewer_app: null` no review
-verdict is trusted, so the standard door's `review` condition never
-passes.
+refusal (`not-merged`, door `none`), and the fallback refuses too: it exits
+`0` with outcome `nothing` and condition `rules`, and posts nothing. With
+`reviewer_app: null` no review verdict is trusted, so the standard door's
+`review` condition never passes.
 
 ### 5. Open the pull request
 
@@ -218,10 +234,13 @@ fix it by another pull request.
 
 ### 6. Add the fleet rules
 
-The fleet's rules are configured in the fleet, not here. Follow the
-fleet's documentation: `llipe/dev-tasks-agent-fleet`,
-`docs/runbooks/webhook-rules.md`, which routes `/review` the same way. The
-gate needs two rules (specification §9):
+The fleet's rules are configured in the fleet, not here. In
+`llipe/dev-tasks-agent-fleet`, `docs/runbooks/webhook-rules.md` explains
+how a delivery is matched, and `docs/runbooks/code-review-deployment.md`
+§ 4 is the worked `/review` rule to copy for `/merge`. The fleet's
+documentation has no `workflow_run` rule yet
+(llipe/dev-tasks-agent-fleet#578). The gate needs two rules
+(specification §9):
 
 - `issue_comment` whose body starts with `/merge ` in any letter case,
   from an `OWNER`, `MEMBER` or `COLLABORATOR`: run
@@ -235,6 +254,18 @@ job fails before the CLI can post, the fleet posts an `error` comment in
 the gate's marked form, so the fallback can tell a broken fleet from a
 silent one. Pin the CLI version; the `cli` field of every JSON line shows
 which version answered.
+
+**Receive `workflow_run` on a fleet endpoint of its own** (D-92). Put the
+`after-run` rule on a second fleet endpoint with only `workflow_run` in its
+event allowlist and "Ignore events from the fleet's bot" off; keep the
+`/merge` rule where the guard stays on. Why: the fleet App makes a gate
+merge, so a run started by that merge is sent as the fleet's bot. The
+default guard drops it, and `after-run` never sets the merge hold. Why it
+is safe: `after-run` only adds a label and posts a comment, once per
+merge, so nothing loops. Once the fleet exempts
+`workflow_run` from the bot guard (llipe/dev-tasks-agent-fleet#578), the
+separate endpoint is no longer needed. "Before any door is on", check 5,
+confirms the rule works.
 
 ### 7. Set a door to `shadow`
 
@@ -287,14 +318,14 @@ Every answer is one comment whose first line is a hidden marker:
 then a table of the conditions `files`, `state`, `checks`, `review`,
 `hold` and `request`, each with its result.
 
-| Outcome           | Meaning                                                                   |
-| ----------------- | ------------------------------------------------------------------------- |
-| `would-merge`     | Shadow: every condition holds; with the door `on` it would have merged.   |
-| `would-not-merge` | Shadow: the named condition failed.                                       |
-| `merged`          | On: the gate merged at the head commit and deleted the branch.            |
-| `not-merged`      | On: the named condition failed, or GitHub refused the merge (`state`).    |
-| `no-door`         | No door covers the pull request; the comment names the first file or why. |
-| `error`           | The gate or the fleet job failed; the fallback may act.                   |
+| Outcome           | Meaning                                                                                                                                             |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `would-merge`     | Shadow: every condition holds; with the door `on` it would have merged.                                                                             |
+| `would-not-merge` | Shadow: the named condition failed.                                                                                                                 |
+| `merged`          | On: the gate merged at the head commit and deleted the head branch; a fork's branch is kept.                                                        |
+| `not-merged`      | On: the named condition failed, or GitHub refused the merge (`state`). A `rules` refusal is `not-merged` with door `none`, whatever the door modes. |
+| `no-door`         | No door covers the pull request; the comment names the first file or why.                                                                           |
+| `error`           | The gate or the fleet job failed; the fallback may act.                                                                                             |
 
 A door set to `off` produces no comment. In release 1 a standard door set
 to `on` is still evaluated as `shadow`, and the comment says so.
@@ -370,14 +401,23 @@ and goes back to the owner.
 3. **No workflow runs `evaluate` with `GITHUB_TOKEN`** (D-71): search the
    consumer's `.github/workflows/` for `merge-gate`; expected: no match.
 4. **`fleet_app` matches the fleet's comment author** (D-51): § Steps 7.
+5. **A red run after a gate merge sets the hold** (D-92). In the test
+   repository of check 2, after a gate merge, let a default-branch run on
+   the merge commit fail. Expected: the `merge-hold` label appears on the
+   hold issue and the hold comment, starting `<!-- merge-gate-hold:v1`, is
+   posted on the merged pull request:
+   `gh api repos/<owner>/<test repo>/issues/<hold issue> --jq '[.labels[].name]'`.
+   If neither appears, the fleet dropped the run: read the `workflow_run`
+   endpoint's delivery log (§ Steps 6). Clear the hold afterwards (§ Steps 11).
 
-| Check                                  | Date | By  | Evidence (links, output) | Result |
-| -------------------------------------- | ---- | --- | ------------------------ | ------ |
-| 1. Path detection, App token           |      |     |                          |        |
-| 1. Path detection, user token (4.23)   |      |     |                          |        |
-| 2. App-token merge starts workflows    |      |     |                          |        |
-| 3. No `GITHUB_TOKEN` run of `evaluate` |      |     |                          |        |
-| 4. `fleet_app` matches the author      |      |     |                          |        |
+| Check                                   | Date | By  | Evidence (links, output) | Result |
+| --------------------------------------- | ---- | --- | ------------------------ | ------ |
+| 1. Path detection, App token            |      |     |                          |        |
+| 1. Path detection, user token (4.23)    |      |     |                          |        |
+| 2. App-token merge starts workflows     |      |     |                          |        |
+| 3. No `GITHUB_TOKEN` run of `evaluate`  |      |     |                          |        |
+| 4. `fleet_app` matches the author       |      |     |                          |        |
+| 5. Red run after a gate merge sets hold |      |     |                          |        |
 
 ### 10. Switch a door on, or off
 
@@ -385,7 +425,8 @@ To switch a door on: the checks above are recorded as passed, and the
 owner has read the door's score. Open a pull request that sets its mode
 to `"on"`; the owner merges it. From then on a request through that door
 that meets every condition is merged by the gate with a merge commit at
-the head commit, and the branch is deleted.
+the head commit, and the head branch is deleted when it is in the same
+repository; a fork's branch is kept.
 
 To switch a door off, or back to shadow: a pull request that sets the
 mode to `"off"` or `"shadow"`. It takes effect at the next evaluation
@@ -397,21 +438,28 @@ each time.
 The fleet runs `after-run` after a red default-branch run. When the commit
 was a gate merge, it adds the `merge-hold` label to the hold issue,
 reopens the issue if it was closed, and comments once on the merged pull
-request with the run's link. From then on every request is answered
-`not-merged: hold` (or `would-not-merge: hold`). The gate never clears a
-hold and never reverts.
+request with the run's link. From then on every request fails `hold`. The
+comment names the first failing condition, in the order files, state,
+checks, review, hold, request, so a request is answered `not-merged: hold`
+(or `would-not-merge: hold`) only when every condition before `hold`
+passes. The gate never clears a hold and never reverts.
 
 1. Open the run from the hold comment and find why it failed.
 2. Fix or revert by an ordinary pull request that the owner merges, or
    decide that the failure is unrelated (then post `/merge unrelated` on
    the gate's pull request).
-3. Clear the hold by removing the label. Keep the issue open and pinned:
+3. Clear the hold by removing the label, and keep the issue open and pinned.
 
 ```bash
 gh issue edit <hold issue> --remove-label merge-hold
 ```
 
-Anyone may set a hold by hand the same way, with `--add-label merge-hold`.
+Closing the issue also clears the hold (specification §5.5), and the gate
+reopens it on the next hold, so closing is not wrong; removing the label
+keeps the pinned issue where everyone finds it.
+
+The owner or the coordinator may also set a hold by hand the same way,
+with `--add-label merge-hold`.
 
 ### 12. Run the local fallback
 
@@ -437,11 +485,11 @@ It prints exactly one JSON line on stdout:
 
 The condition results and other notes go to stderr.
 
-| Outcome   | What to do                                                                        |
-| --------- | --------------------------------------------------------------------------------- |
-| `wait`    | The fleet is not silent yet; `detail` gives the minutes left. Run it again later. |
-| `nothing` | Nothing to answer: no gate, a door `off`, already answered, or not a docs door.   |
-| any other | The fallback posted its answer, marked `local fallback`, as the fleet would.      |
+| Outcome   | What to do                                                                                                                                                                                                          |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `wait`    | The fleet is not silent yet; `detail` gives the minutes left. Run it again later.                                                                                                                                   |
+| `nothing` | Nothing to answer: no gate, a door `off`, already answered, not a docs door, no request from an account with write permission, or a `rules` refusal (condition `rules`), which the fallback prints and never posts. |
+| any other | The fallback posted its answer, marked `local fallback`, as the fleet would.                                                                                                                                        |
 
 Exit codes: `0` answered or nothing to do; `1` an error of its own, where
 the JSON line still states the outcome; `2` invalid usage; `11` `gh` is
@@ -470,9 +518,10 @@ a pull request danny asked about (D-91). The rules are in
   on stderr.
 - A door is in `shadow`: a `/merge <head sha>` request on a pull request
   gets one comment starting `<!-- merge-gate:v1` with outcome
-  `would-merge`, `would-not-merge` or `no-door`, ending with the score
-  line. Its author is `<fleet_app>[bot]`, or a user with write permission
-  for `path=fallback`.
+  `would-merge`, `would-not-merge` or `no-door`. A `would-merge` or
+  `would-not-merge` comment ends with the score line; a `no-door` comment
+  has no score line. Its author is `<fleet_app>[bot]`, or a user with
+  write permission for `path=fallback`.
 - A door is `on`: a gate merge has a `merged` comment and a merge commit
   whose parent is the evaluated head commit.
 - A hold is clear: `gh api repos/<owner>/<repo>/issues/<hold issue> --jq '[.state, [.labels[].name]]'`
@@ -504,4 +553,6 @@ after diagnosis. When the gate misbehaves, collect:
 Gate behaviour goes to `llipe/dev-tasks` as an issue. Fleet routing, the
 App, or a fleet job that never answered goes to
 `llipe/dev-tasks-agent-fleet`. A merged pull request with no gate comment
-goes to the owner at once (D-74).
+goes to the owner at once, when the gate was asked about it: a `/merge`
+request was posted on it, or a JSON line said `merged` (D-74, D-91). An
+owner merge of a pull request nobody asked about is not reported.

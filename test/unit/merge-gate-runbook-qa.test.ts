@@ -278,7 +278,7 @@ describe("runbook-operate-merge-gate review fixes (S-009, D-92, D-93)", () => {
     const l = flat(limits());
     expect(l).toContain("**The gate does not read lanes locks** (D-93).");
     expect(l).toContain(
-      "a `/merge` posted before the `production-infra` lock was taken can still be answered, and merged, during the lock",
+      "a `/merge` posted before the `production-infra` lock was taken is not held by that lock and can still be answered, and merged, during the lock",
     );
     expect(l).toMatch(/For a production window, the owner sets the merge hold/);
     expect(l).toMatch(

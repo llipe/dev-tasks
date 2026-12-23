@@ -225,7 +225,7 @@ describe("D-93: the gate does not read lanes locks", () => {
     it(`${file} states the limit and who sets the hold`, () => {
       expect(text).toContain("**The gate does not read lanes locks** (D-93)");
       expect(text).toContain(
-        "a `/merge` posted before the `production-infra` lock was taken can still be answered, and merged, during the lock",
+        "a `/merge` posted before the `production-infra` lock was taken is not held by that lock and can still be answered, and merged, during the lock",
       );
       expect(text).toMatch(/For a production window,? the owner sets the merge hold/);
       expect(text).toMatch(
