@@ -1,0 +1,13 @@
+{
+  "state": "success",
+  "sha": "4f9c2e7a1b3d5f6081a2c4e6f8b0d1e3a5c7e9f1",
+  "total_count": 1,
+  "statuses": [
+    {
+      "context": "ci/legacy",
+      "state": "success",
+      "description": "ok",
+      "target_url": null
+    }
+  ]
+}

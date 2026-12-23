@@ -1,0 +1,17 @@
+{
+  "name": "FX-29: closed fails state",
+  "covers": [
+    "S-002/AC-4"
+  ],
+  "snapshot": {
+    "pull_request": {
+      "state": "closed"
+    }
+  },
+  "expected": {
+    "outcome": "not-merged",
+    "door": "documentation",
+    "failed": "state",
+    "detail": "closed"
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "name": "FX-21: documentation shadow with a failed check is would-not-merge: checks",
+  "covers": [
+    "S-002/AC-11"
+  ],
+  "rules": {
+    "doors": {
+      "documentation": {
+        "mode": "shadow"
+      }
+    }
+  },
+  "snapshot": {
+    "check_run_pages": [
+      [
+        {
+          "name": "test",
+          "status": "completed",
+          "conclusion": "failure"
+        }
+      ]
+    ]
+  },
+  "expected": {
+    "outcome": "would-not-merge",
+    "door": "documentation",
+    "failed": "checks"
+  }
+}

@@ -1,0 +1,28 @@
+[
+  {
+    "id": 8101,
+    "issue_url": "https://api.github.com/repos/llipe/riel/issues/3",
+    "html_url": "https://github.com/llipe/riel/pull/3#issuecomment-8101",
+    "user": {
+      "login": "dev-tasks-fleet[bot]",
+      "type": "Bot"
+    },
+    "author_association": "NONE",
+    "body": "<!-- merge-gate:v1 request=8100 door=documentation sha=3f0ccccccccccccccccccccccccccccccccccccc outcome=would-merge path=fleet -->\n**Merge gate: would merge** · documentation door · `3f0cccc` · fleet\n",
+    "created_at": "2026-12-10T09:00:00Z",
+    "updated_at": "2026-12-10T09:00:00Z"
+  },
+  {
+    "id": 8102,
+    "issue_url": "https://api.github.com/repos/llipe/riel/issues/3",
+    "html_url": "https://github.com/llipe/riel/pull/3#issuecomment-8102",
+    "user": {
+      "login": "owner",
+      "type": "User"
+    },
+    "author_association": "OWNER",
+    "body": "/merge unrelated the runner ran out of disk",
+    "created_at": "2026-12-11T10:00:00Z",
+    "updated_at": "2026-12-11T10:00:00Z"
+  }
+]

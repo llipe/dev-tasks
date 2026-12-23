@@ -1,0 +1,13 @@
+{
+  "name": "FX-78g: fleet path, a rules file that is not JSON: not-merged, condition rules",
+  "covers": [
+    "S-003/AC-10"
+  ],
+  "rules_text": "{ \"version\": 1, }",
+  "expected": {
+    "outcome": "not-merged",
+    "door": "none",
+    "failed": "rules",
+    "detail": "not valid JSON"
+  }
+}

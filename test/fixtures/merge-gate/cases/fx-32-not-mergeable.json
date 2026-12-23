@@ -1,0 +1,18 @@
+{
+  "name": "FX-32: not mergeable fails state",
+  "covers": [
+    "S-002/AC-4",
+    "PRD AC-5"
+  ],
+  "snapshot": {
+    "pull_request": {
+      "mergeable": false
+    }
+  },
+  "expected": {
+    "outcome": "not-merged",
+    "door": "documentation",
+    "failed": "state",
+    "detail": "not mergeable"
+  }
+}

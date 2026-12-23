@@ -1,0 +1,13 @@
+{
+  "name": "FX-79b: fallback, no rules file: nothing",
+  "covers": [
+    "PRD AC-1"
+  ],
+  "path": "fallback",
+  "rules_text": null,
+  "expected": {
+    "outcome": "nothing",
+    "door": null,
+    "failed": null
+  }
+}

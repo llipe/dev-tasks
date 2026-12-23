@@ -1,0 +1,23 @@
+{
+  "name": "FX-81b: /merge unrelated without a reason is ignored, not a malformed request",
+  "covers": [
+    "S-003/AC-12"
+  ],
+  "snapshot": {
+    "comments": [
+      {
+        "id": 9050,
+        "user": {
+          "login": "owner"
+        },
+        "body": "/merge unrelated",
+        "created_at": "2026-12-20T11:50:00Z"
+      }
+    ]
+  },
+  "expected": {
+    "outcome": "merge",
+    "door": "documentation",
+    "failed": null
+  }
+}

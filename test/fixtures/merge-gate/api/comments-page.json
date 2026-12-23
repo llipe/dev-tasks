@@ -1,0 +1,22 @@
+[
+  {
+    "id": 9001,
+    "user": {
+      "login": "coordinator",
+      "type": "User"
+    },
+    "author_association": "OWNER",
+    "body": "/merge 4f9c2e7",
+    "created_at": "2026-12-20T11:30:00Z",
+    "updated_at": "2026-12-20T11:30:00Z",
+    "html_url": "https://github.com/llipe/riel/pull/12#issuecomment-9001"
+  },
+  {
+    "id": 9002,
+    "user": null,
+    "author_association": "NONE",
+    "body": "ghost comment",
+    "created_at": "2026-12-20T11:31:00Z",
+    "updated_at": "2026-12-20T11:31:00Z"
+  }
+]

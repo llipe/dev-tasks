@@ -1,0 +1,23 @@
+{
+  "name": "FX-15b: db/migrations/1.sql gives no door",
+  "covers": [
+    "S-002/AC-1",
+    "PRD FR-9"
+  ],
+  "snapshot": {
+    "files": [
+      {
+        "filename": "db/migrations/1.sql"
+      }
+    ],
+    "pull_request": {
+      "changed_files": 1
+    }
+  },
+  "expected": {
+    "outcome": "no-door",
+    "door": "none",
+    "failed": "files",
+    "detail": "db/migrations/1.sql"
+  }
+}

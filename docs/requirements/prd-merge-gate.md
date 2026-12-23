@@ -1,11 +1,12 @@
 # PRD: merge-gate — a deterministic gate that merges two-way-door pull requests without the owner
 
-> **Status: v1.3 approved by @llipe on 2026-12-21.** v1.1 was approved on 2026-12-19; v1.2 was recorded with the specification's approval on 2026-12-20.
+> **Status: v1.4 (2026-12-21).** v1.3 was approved by @llipe on 2026-12-21; v1.4 records the owner's decision D-64 on FR-9. v1.1 was approved on 2026-12-19; v1.2 was recorded with the specification's approval on 2026-12-20.
 
 ## Changelog
 
 | Version | Date       | Summary                                                                                                                                                                                                                                                                                          | Author                    |
 | ------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------- |
+| 1.4     | 2026-12-21 | FR-9: no default deploy-script pattern ships; the consumer adds its own (D-64, from the S-001 audit).                                                                                                                                                                                            | @llipe / planner          |
 | 1.3     | 2026-12-20 | After the verifier's Design Mode findings: FR-33 and AC-16, `git-guard` also blocks a session's raw API merge (D-57, supersedes D-35 in part); AC-17, fleet and fallback agree on documentation-door and pre-door cases (D-55); FR-12 confirmed as the newest verdict (D-49). Awaiting approval. | @llipe / product-engineer |
 | 1.2     | 2026-12-20 | Specification approved by @llipe. FR-14 and FR-15: the request is `/merge <sha>` and names its commit (D-44, refines D-18). OQ-2 and OQ-3 closed by D-38, D-39 and D-41. No other requirement changed.                                                                                           | @llipe / product-engineer |
 | 1.1     | 2026-12-19 | Approved by @llipe on 2026-12-19, as written. OQ-1 closed: the standard door's proposed conditions are confirmed (D-28). Vocabulary rows flipped to `existing` after the glossary append (ubiquitous-language v1.5).                                                                             | @llipe / product-engineer |
@@ -102,7 +103,7 @@ sequenceDiagram
   3. otherwise: standard door.
 - **FR-7.** The documentation allow-list is data in the rules file. The shipped default covers everything under `docs/`, the records under `workstream/`, and changelogs (D-13).
 - **FR-8.** The shipped always-outside list covers the harness (`CLAUDE.md`, `AGENTS.md`, `.claude/`, `.github/`, `.kiro/`), runbooks (`docs/runbooks/`), contract documents (`DESIGN.md`, `TESTING.md`, `docs/tech.md`, `docs/product.md`, `docs/adr/`), and the rules file. A consumer may add paths. The harness and the rules file cannot be removed from the list (D-13).
-- **FR-9.** For the standard door, the shipped always-outside list also names one-way paths as data: database migrations, infrastructure definitions and deploy scripts. A consumer sets the patterns that match its layout (D-04).
+- **FR-9.** For the standard door, the shipped always-outside list also names one-way paths as data: database migrations and infrastructure definitions. Deploy scripts have no default pattern: the consumer adds the patterns that match its layout, as for every one-way path (D-04, D-64).
 
 ### Conditions
 

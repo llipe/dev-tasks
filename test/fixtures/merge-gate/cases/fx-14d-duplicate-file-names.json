@@ -1,0 +1,27 @@
+{
+  "name": "FX-14d: a duplicated file name counts once, so the count differs from changed_files and gives no door",
+  "covers": [
+    "S-002/AC-3",
+    "S-003/AC-13",
+    "D-62"
+  ],
+  "snapshot": {
+    "files": [
+      {
+        "filename": "docs/a.md"
+      },
+      {
+        "filename": "docs/a.md"
+      }
+    ],
+    "pull_request": {
+      "changed_files": 2
+    }
+  },
+  "expected": {
+    "outcome": "no-door",
+    "door": "none",
+    "failed": "files",
+    "detail": "1 distinct file names but changed_files is 2"
+  }
+}

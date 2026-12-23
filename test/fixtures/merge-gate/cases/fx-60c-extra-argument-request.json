@@ -1,0 +1,18 @@
+{
+  "name": "FX-60c: an extra argument is a malformed request",
+  "covers": [
+    "S-002/AC-4",
+    "D-58"
+  ],
+  "snapshot": {
+    "request": {
+      "body": "/merge 4f9c2e7 now"
+    }
+  },
+  "expected": {
+    "outcome": "not-merged",
+    "door": "documentation",
+    "failed": "request",
+    "detail": "/merge <sha>"
+  }
+}

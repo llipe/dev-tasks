@@ -1,0 +1,23 @@
+{
+  "name": "FX-42a: check cancelled fails checks",
+  "covers": [
+    "S-002/AC-4"
+  ],
+  "snapshot": {
+    "check_run_pages": [
+      [
+        {
+          "name": "test",
+          "status": "completed",
+          "conclusion": "cancelled"
+        }
+      ]
+    ]
+  },
+  "expected": {
+    "outcome": "not-merged",
+    "door": "documentation",
+    "failed": "checks",
+    "detail": "cancelled"
+  }
+}

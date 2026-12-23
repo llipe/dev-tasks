@@ -1,0 +1,32 @@
+{
+  "name": "FX-80b: an older valid request and a newer one from a reader: the older is answered",
+  "covers": [
+    "S-003/AC-1"
+  ],
+  "snapshot": {
+    "request": null,
+    "comments": [
+      {
+        "id": 9001,
+        "user": {
+          "login": "coordinator"
+        },
+        "body": "/merge 4f9c2e7",
+        "created_at": "2026-12-20T11:30:00Z"
+      },
+      {
+        "id": 9002,
+        "user": {
+          "login": "reader"
+        },
+        "body": "/merge 0d1e3a5",
+        "created_at": "2026-12-20T11:40:00Z"
+      }
+    ]
+  },
+  "expected": {
+    "outcome": "merge",
+    "door": "documentation",
+    "failed": null
+  }
+}

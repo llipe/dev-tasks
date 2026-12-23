@@ -1,0 +1,19 @@
+{
+  "name": "FX-51: merge_hold_issue null is an active hold",
+  "covers": [
+    "S-002/AC-8",
+    "D-40"
+  ],
+  "rules": {
+    "merge_hold_issue": null
+  },
+  "snapshot": {
+    "hold": null
+  },
+  "expected": {
+    "outcome": "not-merged",
+    "door": "documentation",
+    "failed": "hold",
+    "detail": "merge_hold_issue"
+  }
+}

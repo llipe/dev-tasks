@@ -1,0 +1,32 @@
+{
+  "name": "FX-27b: a no-door pull request with one door not off gives no-door",
+  "covers": [
+    "S-002/AC-10",
+    "D-48"
+  ],
+  "rules": {
+    "doors": {
+      "documentation": {
+        "mode": "shadow"
+      },
+      "standard": {
+        "mode": "off"
+      }
+    }
+  },
+  "snapshot": {
+    "files": [
+      {
+        "filename": "CLAUDE.md"
+      }
+    ],
+    "pull_request": {
+      "changed_files": 1
+    }
+  },
+  "expected": {
+    "outcome": "no-door",
+    "door": "none",
+    "failed": "files"
+  }
+}

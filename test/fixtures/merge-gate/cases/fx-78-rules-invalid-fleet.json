@@ -1,0 +1,14 @@
+{
+  "name": "FX-78: fleet path, an invalid rules file: not-merged, condition rules, door none",
+  "covers": [
+    "S-003/AC-10",
+    "D-48"
+  ],
+  "rules_text": "{\n  \"version\": 1,\n  \"doors\": {\n    \"documentation\": {\n      \"mode\": \"on\",\n      \"include\": [\n        \"docs/**\",\n        \"workstream/**\",\n        \"CHANGELOG.md\",\n        \"**/CHANGELOG.md\"\n      ]\n    },\n    \"standard\": {\n      \"mode\": \"shadow\"\n    }\n  },\n  \"always_outside\": [\n    \"docs/runbooks/**\",\n    \"docs/adr/**\",\n    \"docs/tech.md\",\n    \"docs/product.md\",\n    \"DESIGN.md\",\n    \"TESTING.md\",\n    \"infra/**\",\n    \"**/migrations/**\"\n  ],\n  \"fleet_silence_minutes\": 3,\n  \"merge_hold_issue\": 7,\n  \"fleet_app\": \"dev-tasks-fleet\",\n  \"reviewer_app\": \"code-review-agent\"\n}\n",
+  "expected": {
+    "outcome": "not-merged",
+    "door": "none",
+    "failed": "rules",
+    "detail": "fleet_silence_minutes"
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "name": "FX-11: a documentation file with a code file is the standard door, never a partial merge",
+  "covers": [
+    "S-002/AC-3",
+    "PRD BR-3"
+  ],
+  "snapshot": {
+    "files": [
+      {
+        "filename": "docs/a.md"
+      },
+      {
+        "filename": "src/a.ts"
+      }
+    ],
+    "pull_request": {
+      "changed_files": 2
+    }
+  },
+  "expected": {
+    "outcome": "would-not-merge",
+    "door": "standard",
+    "failed": "review"
+  }
+}

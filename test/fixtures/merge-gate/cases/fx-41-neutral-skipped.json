@@ -1,0 +1,35 @@
+{
+  "name": "FX-41: neutral and skipped check runs and a success status pass",
+  "covers": [
+    "S-002/AC-6"
+  ],
+  "snapshot": {
+    "check_run_pages": [
+      [
+        {
+          "name": "a",
+          "status": "completed",
+          "conclusion": "neutral"
+        },
+        {
+          "name": "b",
+          "status": "completed",
+          "conclusion": "skipped"
+        }
+      ]
+    ],
+    "status_pages": [
+      [
+        {
+          "context": "c",
+          "state": "success"
+        }
+      ]
+    ]
+  },
+  "expected": {
+    "outcome": "merge",
+    "door": "documentation",
+    "failed": null
+  }
+}

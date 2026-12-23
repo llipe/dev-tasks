@@ -1,0 +1,18 @@
+{
+  "name": "FX-86: fallback, an uppercase sha matches the head",
+  "covers": [
+    "S-003/AC-2"
+  ],
+  "path": "fallback",
+  "snapshot": {
+    "request": {
+      "body": "/merge 4F9C2E7"
+    }
+  },
+  "expected": {
+    "outcome": "merge",
+    "door": "documentation",
+    "failed": null,
+    "path": "fallback"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "FX-14: zero changed files gives no door",
+  "covers": [
+    "S-002/AC-3",
+    "D-47"
+  ],
+  "snapshot": {
+    "files": [],
+    "pull_request": {
+      "changed_files": 0
+    }
+  },
+  "expected": {
+    "outcome": "no-door",
+    "door": "none",
+    "failed": "files",
+    "detail": "no changed files"
+  }
+}

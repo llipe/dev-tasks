@@ -1,0 +1,28 @@
+{
+  "name": "FX-06: the first outside file in API order is named",
+  "covers": [
+    "S-002/AC-1"
+  ],
+  "snapshot": {
+    "files": [
+      {
+        "filename": "docs/a.md"
+      },
+      {
+        "filename": "TESTING.md"
+      },
+      {
+        "filename": ".github/x.yml"
+      }
+    ],
+    "pull_request": {
+      "changed_files": 3
+    }
+  },
+  "expected": {
+    "outcome": "no-door",
+    "door": "none",
+    "failed": "files",
+    "detail": "TESTING.md"
+  }
+}

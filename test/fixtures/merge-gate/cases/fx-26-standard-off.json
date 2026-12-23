@@ -1,0 +1,29 @@
+{
+  "name": "FX-26: a standard door set to off gives nothing",
+  "covers": [
+    "S-002/AC-10",
+    "PRD FR-5"
+  ],
+  "rules": {
+    "doors": {
+      "standard": {
+        "mode": "off"
+      }
+    }
+  },
+  "snapshot": {
+    "files": [
+      {
+        "filename": "src/a.ts"
+      }
+    ],
+    "pull_request": {
+      "changed_files": 1
+    }
+  },
+  "expected": {
+    "outcome": "nothing",
+    "door": "standard",
+    "failed": null
+  }
+}

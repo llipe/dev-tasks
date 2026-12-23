@@ -1,0 +1,15 @@
+{
+  "name": "FX-52: an unreadable hold issue is an active hold",
+  "covers": [
+    "S-002/AC-8"
+  ],
+  "snapshot": {
+    "hold": "unreadable"
+  },
+  "expected": {
+    "outcome": "not-merged",
+    "door": "documentation",
+    "failed": "hold",
+    "detail": "#7"
+  }
+}

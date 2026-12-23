@@ -1,0 +1,16 @@
+{
+  "name": "FX-40: no check runs and no statuses passes checks",
+  "covers": [
+    "S-002/AC-6",
+    "PRD AC-6"
+  ],
+  "snapshot": {
+    "check_run_pages": [],
+    "status_pages": []
+  },
+  "expected": {
+    "outcome": "merge",
+    "door": "documentation",
+    "failed": null
+  }
+}

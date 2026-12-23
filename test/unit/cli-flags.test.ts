@@ -45,6 +45,15 @@ describe("unknown and valueless flags exit 2 and change nothing", () => {
     [["pin", "--bogus", "1.0.0"], "--bogus"],
     [["migrate", "docs", "--forse"], "--forse"],
     [["migrate", "--bogus"], "--bogus"],
+    [["merge-gate", "init", "--bogus"], "--bogus"],
+    [["merge-gate", "--bogus", "init"], "--bogus"],
+    [["merge-gate", "init", "--force"], "--force"],
+    [["merge-gate", "init", "--pin"], "--pin"],
+    [["merge-gate", "after-run", "--bogus"], "--bogus"],
+    [["merge-gate", "after-run", "a".repeat(40), "--run-url"], "--run-url"],
+    [["merge-gate", "init", "--run-url", "https://x.y/z"], "--run-url"],
+    [["status", "--run-url", "https://x.y/z"], "--run-url"],
+    [["install", "--run-url", "https://x.y/z"], "--run-url"],
   ])("%j", (args, flag) => {
     const r = run(args);
     expect(r.exitCode).toBe(2);

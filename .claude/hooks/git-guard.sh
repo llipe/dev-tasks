@@ -10,7 +10,13 @@
 #      `gh pr merge --admin` (blocked outright), `gh pr merge --auto` when the
 #      resolved base is the default branch, and the raw-git escape of merging a
 #      `story/*`/`issue/*` branch directly into an `integration/*` branch (the
-#      reviewable path is `gh pr merge <n> --merge --delete-branch`).
+#      reviewable path is `gh pr merge <n> --merge --delete-branch`), and the
+#      raw API merge (D-57): `gh api` `PUT` on `repos/<o>/<r>/pulls/<n>/merge`
+#      when the resolved base is the default branch, and `gh api graphql` with
+#      the `mergePullRequest` or `enablePullRequestAutoMerge` mutation, read
+#      from segment text the way the `gh pr merge` check reads it, so wrappers,
+#      substitutions and interpreter strings are covered alike. The merge
+#      gate's own `dev-tasks merge-gate ...` command is not blocked.
 #   2. `git commit` messages must follow Conventional Commits.
 #   3. `gh issue|pr create|edit|comment|review` must not pass a multi-line body
 #      inline via `--body`; `--body-file` (or stdin `--body-file -`) is required.
@@ -76,7 +82,8 @@
 # Any unexpected error exits 0 (fail-open) so the guard never wedges a session.
 #
 # Fail-open exception (rules 1 and 5 only): resolving a `gh pr merge` (or
-# `mcp__github__merge_pull_request` / `enable_pr_auto_merge`) PR's base
+# `gh api` merge, or `mcp__github__merge_pull_request` /
+# `enable_pr_auto_merge`) PR's base
 # branch requires calling `gh pr view`. If that lookup fails for any reason —
 # `gh` missing, unauthenticated, network error, or (rule 5 only) the MCP
 # payload not carrying enough information to identify the PR at all — this
@@ -755,6 +762,487 @@ while IFS= read -r norm; do
   fi
 done < <(segments_matching "${_cmd_prefix}gh +pr +merge([[:space:]]|$)")
 norm="$_full_norm"
+
+# `gh api` merge (D-57, merge-gate S-007): the raw REST and GraphQL forms of
+# the merge `gh pr merge` performs. A session may not merge a pull request
+# into the default branch through `gh api` either.
+#
+# Detection reads text, the way the `gh pr merge` check above does: the same
+# executed view, the same segments, a match anywhere in a segment's text. So
+# every shape that check catches is caught here too: an assignment or
+# substitution (`x=$(gh api ...)`, backticks, `<(...)`), a shell wrapper
+# (`bash -c`, `eval`, `sudo`, `env -S`, ...), a multi-line wrapper script, a
+# pipe into a shell, and an interpreter's `-c`/`-e` string. Each segment is
+# cut into one piece per `gh` command word (and at `;`, `&`, `|`, an
+# unmatched `)` or backtick) that sits outside quotes, so a quoted field
+# value such as `-f commit_title="feat(x): y"` never splits a call; quotes
+# and backslashes are removed per piece, after the cut, and a `\n`, `\t`,
+# `\r` or bare `\` escape counts as a word boundary
+# (`printf '...merge\n' | sh`). A redirection outside quotes and its target
+# are dropped (`.../merge>/dev/null`, `-X PUT>/dev/null`). A balanced
+# `$(...)`, `(...)` or backtick pair outside quotes is one word of its piece
+# (`-f sha=$(git rev-parse HEAD)`), read as unknown text: a `$(...)` group
+# reads as `$_`, so a pull request number built by one
+# (`pulls/$(echo 12)/merge`) fails closed here, while a backtick or plain
+# `(...)` group reads as `_` and is not failed closed here (the D-86
+# backstop below fails a backtick number closed). Its own text is judged as
+# a command line of its own (`x=$(gh api ...)`). Every quoted
+# region that names `gh` is then read the same way, since it may be a script
+# run by a wrapper, so two calls in one wrapper script are judged one by one;
+# a double-quoted region is decoded first (`\"` becomes `"`), and past eight
+# levels a region is read flat. A piece is a `gh api` call when it starts
+# with `gh` and has the word `api` after it. A merge found twice is judged
+# once.
+#   - REST: a `PUT` method (`-X PUT`, `-XPUT`, `-X=PUT`, `--method PUT`,
+#     `--method=PUT`, a short-flag group such as `-iX PUT`, any case; the
+#     last method wins) and a `repos/<o>/<r>/pulls/<n>/merge` endpoint, with
+#     or without a leading `/`, a host prefix, doubled slashes, a query
+#     string or a `#fragment`, in any case. The base is resolved through
+#     `gh pr view <n>` exactly like `gh pr merge` above; a raw merge into a
+#     non-default base is allowed. The block fails CLOSED when the lookup
+#     fails or when the owner, repo or number is not literal text
+#     (`pulls/$N/merge`).
+#   - GraphQL: an endpoint whose path ends in `graphql` and the
+#     `mergePullRequest` or `enablePullRequestAutoMerge` mutation in the
+#     segment. The whole command line counts as well when the query can come
+#     from outside the segment: a pipe, a heredoc, `--input`, a file, a
+#     variable or a substitution. A mutation names the pull request by node
+#     id, which `gh pr view` cannot resolve to a base, so it always fails
+#     closed.
+# Like the `gh pr merge` check, text that names a merge is judged as a call
+# (D-81): a commit message or a grep pattern naming
+# `gh api -X PUT .../pulls/12/merge` is blocked when PR 12 targets the default
+# branch, and allowed otherwise. Text that names a GraphQL merge mutation with
+# `gh api graphql` is always blocked, whatever the base (D-80): a GraphQL
+# merge names no pull request whose base could be read.
+# Merge text that never runs (a quoted heredoc body, an `echo`) is dropped by
+# the executed view and is not a call.
+# The D-86 text backstop (`_gh_api_backstop`) runs beside this reading over
+# the same executed view and is judged with it; see its header.
+# Not seen by either (branch protection is the control): a query read from a
+# file (`-F query=@file`, `--input file`) when nothing on the line names the
+# mutation, an endpoint or method whose text is not in the command (a
+# variable set by an earlier command, `$(cat file)`, `printf 'repos/%s/...'`,
+# arguments `xargs` reads from a file), escaped or encoded text (`$'\x20'`,
+# JSON `\u`), `pulls/13/../12/merge`, a `gh pr merge` split by a redirection
+# (`gh <<<'' pr merge 12`) and a `gh alias` defined earlier. The merge gate's own `dev-tasks merge-gate` command is
+# untouched: its CLI calls `gh` through `execFile`, which no hook sees (D-35).
+_gh_api_mutation_re='mergePullRequest|enablePullRequestAutoMerge'
+
+# One awk pass over the executed-view segments. Prints one line per merge
+# found: `REST <owner> <repo> <number>` or `GRAPHQL`. $1 is 1 when the whole
+# executed command line names a mutation, $2 is 1 when the raw command can
+# feed a query from outside a segment (a pipe, a redirection or heredoc, a
+# variable, a substitution, an `@file`).
+_gh_api_find_merges() {
+  printf '%s\n' "$exec_segments" | awk -v ctxmut="$1" -v ctxfeed="$2" '
+    # The method a short-flag group sets, pflag style: "want" when the method
+    # is the next token, "=<m>" when it is attached, "" when the group has no
+    # X or a value-taking flag before X consumes the rest of the group.
+    function short_method(t,   i, c, rest) {
+      t = substr(t, 2)
+      for (i = 1; i <= length(t); i++) {
+        c = substr(t, i, 1)
+        if (c == "X") {
+          rest = substr(t, i + 1); sub(/^=/, "", rest)
+          return rest == "" ? "want" : "=" rest
+        }
+        if (index("fFHpqt", c)) return ""
+      }
+      return ""
+    }
+    function out(line) {
+      if (!(line in seen)) { seen[line] = 1; print line }
+    }
+    # Judge one piece of command text, quotes already removed.
+    function judge(s,   rest, nt, tk, x, t, m, method, want, ep, gql, path, l, n, part) {
+      sub(/^[ \t$(`{\/<>]+/, "", s)
+      if (s !~ /^gh[ \t]/) return
+      if (!match(s, /[ \t]api([ \t]|$)/)) return
+      rest = substr(s, RSTART + 4)
+      nt = split(rest, tk, /[ \t]+/)
+      method = ""; want = 0; ep = ""; gql = 0
+      for (x = 1; x <= nt; x++) {
+        t = tk[x]
+        if (t == "") continue
+        if (want) { method = t; want = 0; continue }
+        if (t == "--method") { want = 1; continue }
+        if (t ~ /^--method=/) { method = substr(t, 10); continue }
+        if (t ~ /^--/) continue
+        if (t ~ /^-[^-]/) {
+          m = short_method(t)
+          if (m == "want") want = 1
+          else if (m != "") method = substr(m, 2)
+          continue
+        }
+        # A substitution in double quotes keeps its `)` or backtick in the
+        # piece (`"$(echo .../merge)"`).
+        sub(/^[$(<{]+/, "", t); sub(/[)`]+$/, "", t)
+        path = t; sub(/[?#].*$/, "", path); sub(/\/+$/, "", path)
+        if (path == "graphql" || path ~ /\/graphql$/) gql = 1
+        if (ep == "") {
+          l = tolower(path)
+          sub(/^https?:\/\/[^\/]+(\/api\/v3)?/, "", l)
+          sub(/^\/+/, "", l)
+          if (l ~ /^repos\/+[^\/]+\/+[^\/]+\/+pulls\/+[^\/]+\/+merge$/) {
+            ep = path
+            sub(/^https?:\/\/[^\/]+(\/[Aa][Pp][Ii]\/[Vv]3)?/, "", ep)
+            sub(/^\/+/, "", ep)
+          }
+        }
+      }
+      if (gql && (segmut || (ctxmut && (input || ctxfeed)))) { out("GRAPHQL"); return }
+      if (ep != "" && toupper(method) == "PUT") {
+        n = split(ep, part, /\/+/)
+        # A literal non-number (a grep pattern such as `[0-9]+`) is not a
+        # pull request; text the shell expands (`$N`) cannot be read.
+        if (part[5] ~ /^[0-9]+$/ || ep ~ /\$/)
+          out("REST\t" part[2] "\t" part[3] "\t" part[5])
+      }
+    }
+    # `k` copies of the one-character string `ch`.
+    function reps(ch, k,   res) {
+      res = ""
+      while (k > 0) {
+        if (k % 2) res = res ch
+        ch = ch ch; k = int(k / 2)
+      }
+      return res
+    }
+    # The text a double-quoted region holds once the shell has read it: `\"`,
+    # `\\`, `\$` and a backslashed backtick lose their backslash, and a
+    # backslash-newline goes away. Any other backslash stays.
+    function dq_decode(t,   n, p, x, res, d) {
+      n = split(t, p, /\\/)
+      res = p[1]
+      for (x = 2; x <= n; x++) {
+        if (p[x] == "" && x < n) { res = res "\\" p[x + 1]; x++; continue }
+        d = substr(p[x], 1, 1)
+        if (d == "\"" || d == "$" || d == "`") res = res p[x]
+        else if (d == "\n") res = res substr(p[x], 2)
+        else res = res "\\" p[x]
+      }
+      return res
+    }
+    # Pass 2 of scan: cut text u (mask mk, length n) into pieces and judge
+    # each. Outside quotes, a piece ends at `;`, `&`, `|`, an unmatched `)` or
+    # backtick, and before a `gh` command word. A redirection (`>`, `>>`,
+    # `<`, `&>`, `2>&1`, `>|`, `<<<`) and its target are dropped from the
+    # piece, so `.../merge>/dev/null` still ends in `merge` and
+    # `-X PUT>/dev/null EP` keeps its method. A balanced `(...)`, `$(...)` or
+    # backtick pair (positions in mt) is one word of the piece around it,
+    # read as `_` (`$_` after a `$`, which reads as unknown text), so a field
+    # such as `-f sha=$(git rev-parse HEAD)` never splits a call; its own
+    # text is cut and judged as a command line of its own, so
+    # `x=$(gh api ...)` is still a call. With flat set, groups are not used
+    # and `)` and a backtick always cut, as before this pass.
+    function cut(u, mk, n, flat,   i, c, start, acc, sp, j, d, pc) {
+      start = 1; acc = ""; sp = 0
+      for (i = 1; i <= n; i++) {
+        c = substr(u, i, 1)
+        if (!index("()`<>&;|g", c)) continue
+        if (c == "g") {
+          if (i > 1 && substr(u, i + 1, 1) == "h") {
+            d = substr(u, i + 2, 1); pc = substr(u, i - 1, 1)
+            # A quoted path (`"/usr/bin/gh"`) still ends in the command word.
+            if ((d == " " || d == "\t") && index(" \t$(`{/<>", pc) &&
+                (substr(mk, i - 1, 1) == "o" || pc == "/")) {
+              judge(acc substr(u, start, i - start)); acc = ""; start = i
+            }
+          }
+          continue
+        }
+        if (substr(mk, i, 1) != "o") continue
+        if (!flat && sp > 0 && i == gend[sp]) {
+          judge(acc substr(u, start, i - start))
+          acc = gacc[sp] "_"; sp--; start = i + 1
+          continue
+        }
+        if (!flat && (c == "(" || c == "`") && (i in mt)) {
+          sp++; gacc[sp] = acc substr(u, start, i - start); gend[sp] = mt[i]
+          acc = ""; start = i + 1
+          continue
+        }
+        if (c == "<" || c == ">" || (c == "&" && substr(u, i + 1, 1) == ">" && substr(mk, i + 1, 1) == "o")) {
+          # `<(...)` and `>(...)` are process substitutions: let the group
+          # read them.
+          if (c != "&" && substr(u, i + 1, 1) == "(") continue
+          acc = acc substr(u, start, i - start) " "
+          j = i
+          while (j <= n && index("<>&|", substr(u, j, 1)) && substr(mk, j, 1) == "o") j++
+          while (j <= n && index(" \t", substr(u, j, 1))) j++
+          while (j <= n && !(substr(mk, j, 1) == "o" && index(" \t;&|()<>`", substr(u, j, 1)))) j++
+          start = j; i = j - 1
+          continue
+        }
+        if (index(";&|`)", c)) {
+          judge(acc substr(u, start, i - start)); acc = ""; start = i + 1
+        }
+      }
+      judge(acc substr(u, start))
+      # A group crossed another and never closed: read the text again with
+      # the cuts used before groups.
+      if (sp > 0) cut(u, mk, n, 1)
+    }
+    # Read text t one level deep. Pass 1 removes quotes and backslashes and
+    # keeps a mask that says which characters sat outside quotes (o) and
+    # which were quoted or escaped (i). A `\n`, `\t`, `\r` or bare `\`
+    # escape becomes a space, so `merge\n` fed to `printf` still ends the
+    # word `merge`. It also pairs each `(` with its `)`, and each backtick
+    # with the next, outside quotes (mt). Pass 2 (cut) cuts the text outside
+    # quotes only, so a quoted field value (`-f commit_title="feat(x): y"`)
+    # never splits a call, and judges each piece. Then every quoted region
+    # that names `gh` is read the same way: it may be a script run by a
+    # wrapper (`bash -c`, `eval`, `ssh`). A double-quoted region is decoded
+    # first (`\"` becomes `"`), so the quotes of a script inside it act as
+    # quotes; a single-quoted region is taken as written. Past 8 levels a
+    # region is read flat, quotes and backslashes removed.
+    function scan(t, depth,   n, i, c, d, q, qs, u, mk, nested, nn, nx, r, un, rs, ps, pst, bt) {
+      n = length(t); q = ""; u = ""; mk = ""; nested = ""; un = 0; rs = 1; ps = 0; bt = 0
+      split("", mt)
+      for (i = 1; i <= n; i++) {
+        c = substr(t, i, 1)
+        if (c == "\\") {
+          if (i > rs) { u = u substr(t, rs, i - rs); mk = mk reps(q == "" ? "o" : "i", i - rs); un += i - rs }
+          d = substr(t, i + 1, 1)
+          if (q == "\047" && d == "\047") { rs = i + 1; continue }
+          if (d == "n" || d == "t" || d == "r" || d == "" || d == " " || d == "\t") {
+            u = u " "; mk = mk (q == "" ? "o" : "i"); un++
+            if (d != "" && d != " " && d != "\t") i++
+            rs = i + 1
+            continue
+          }
+          i++; u = u d; mk = mk "i"; un++; rs = i + 1
+          continue
+        }
+        if (q != "") {
+          if (c == q) {
+            if (i > rs) { u = u substr(t, rs, i - rs); mk = mk reps("i", i - rs); un += i - rs }
+            r = substr(t, qs, i - qs)
+            if (index(r, "gh")) nested = nested q r "\001"
+            q = ""; rs = i + 1
+          }
+          continue
+        }
+        if (c == "\"" || c == "\047") {
+          if (i > rs) { u = u substr(t, rs, i - rs); mk = mk reps("o", i - rs); un += i - rs }
+          q = c; qs = i + 1; rs = i + 1
+          continue
+        }
+        if (c == "(") pst[++ps] = un + i - rs + 1
+        else if (c == ")") { if (ps > 0) { mt[pst[ps]] = un + i - rs + 1; ps-- } }
+        else if (c == "`") {
+          if (bt) { mt[bt] = un + i - rs + 1; bt = 0 } else bt = un + i - rs + 1
+        }
+      }
+      u = u substr(t, rs); mk = mk reps(q == "" ? "o" : "i", n - rs + 1); un += n - rs + 1
+      if (q != "" && index(substr(t, qs), "gh")) nested = nested q substr(t, qs) "\001"
+      cut(u, mk, un, 0)
+      if (depth > 8) return
+      nn = split(nested, nx, "\001")
+      for (i = 1; i <= nn; i++) {
+        r = nx[i]
+        q = substr(r, 1, 1); r = substr(r, 2)
+        if (depth == 8) { gsub(/["\047\\]/, "", r); scan(r, 99); continue }
+        if (q == "\"") r = dq_decode(r)
+        scan(r, depth + 1)
+      }
+    }
+    {
+      u = $0
+      gsub(/["\047\\]/, "", u)
+      if (u !~ /gh/ || u !~ /api/) next
+      segmut = (u ~ /mergePullRequest|enablePullRequestAutoMerge/)
+      input = (u ~ /--input/)
+      scan($0, 0)
+    }'
+}
+
+# The D-86 text backstop. The parser above reads pieces and drops text it
+# judges not to run; each pass of it has dropped text an older, cruder
+# version kept, and so reopened forms that version blocked. This check runs
+# beside it over the same executed view, with quotes and backslashes removed
+# and nothing else dropped (no redirection targets, no substitution contents,
+# no here-string words), and matches anywhere in that text. It reads the
+# executed view, not the raw command, because the view drops only text that
+# never runs (a quoted heredoc body, `echo`/`printf`/`cat` arguments) and
+# only when nothing in the command can run code; the raw command would block
+# a PR body or an echo that names a merge. It prints merges in the parser's
+# format; the caller judges both lists.
+#   - REST: a `gh` command word, the word `api`, a PUT method and a
+#     `pulls/<n>/merge` endpoint, anywhere. A method is `-X`, a short-flag
+#     group ending in `X` with no value-taking flag before it (`-iX`, not
+#     `-fX`), or `--method`, its value attached (`-XPUT`, `--method=put`) or
+#     the next word, any case. Redirections between the flag and its value
+#     are passed over (`-X 2>/dev/null PUT`, `-X <<<'' PUT`), and a
+#     substitution value counts when it holds the word PUT (`-X $(echo PUT)`).
+#     No later method overrides a PUT (D-87): the text cannot tell whether gh
+#     reads a later `-X` as a method, another flag's value (`-f -X=1`) or a
+#     wrapper shell's argument (`bash -s <<<gh\ api... -- -X GET`), so
+#     `-X PUT ... -X GET` on a merge endpoint counts as a merge too.
+#     Words also split at `,`, `[` and `]`, so an argument list written in
+#     another language (`['gh','api','-X','PUT',...]`) reads as words.
+#     Every endpoint found is judged: a literal number is resolved through
+#     `gh pr view`; a number the shell builds (`$(...)`, `$((...))`, a
+#     backtick, `$N`) fails closed; a literal non-number (a grep pattern such
+#     as `[0-9]+`) is not a pull request. The `merge` word may sit in a
+#     substitution (`pulls/12/$(echo merge)`) or after `./` segments.
+#   - GraphQL: a `gh` word, `api`, `graphql` and a merge mutation, anywhere:
+#     always fails closed (D-80). The one exception is the D-81 case the
+#     parser frees, kept no wider: nothing on the raw line can feed a query
+#     (no `|`, `<`, `>`, `$`, backtick or `@`), no `--input`, and every
+#     segment that names a mutation is a `git` command naming no `graphql`,
+#     in which each mutation name is a `--grep` value
+#     (`gh api graphql -f query='query {...}'; git log --grep=mergePullRequest`).
+_gh_api_backstop() {
+  printf '%s\n' "$exec_segments" | awk -v ctxfeed="$1" '
+    function is_put(w) {
+      w = tolower(w)
+      sub(/^[$(`{]+/, "", w)
+      return w ~ /^put([^a-z0-9_]|$)/
+    }
+    # The method a flag token sets: PUT, OTHER, or "" when x is not a flag.
+    function method_at(x,   w, v, y, u, g) {
+      w = tk[x]
+      sub(/^\$/, "", w)
+      if (w ~ /^--method(=|$)/) { v = substr(w, 9); sub(/^=/, "", v) }
+      else if (w ~ /^-[a-eg-or-su-zA-EGI-Z]*X/) { v = w; sub(/^-[a-eg-or-su-zA-EGI-Z]*X/, "", v); sub(/^=/, "", v) }
+      else return ""
+      if (v != "") return is_put(v) ? "PUT" : "OTHER"
+      for (y = x + 1; y <= nt && y <= x + 8; y++) {
+        u = tk[y]
+        if (u ~ /^[0-9]*[<>&][<>&|]*$/) {
+          # An operator alone: its target is the next word, which may be the
+          # method itself when the real target was an empty quoted word.
+          y++
+          if (y <= nt && is_put(tk[y])) return "PUT"
+          continue
+        }
+        if (u ~ /^[0-9]*[<>&]/) continue
+        if (u ~ /^(\$\(|`)/) return group_put(y) ? "PUT" : "OTHER"
+        return is_put(u) ? "PUT" : "OTHER"
+      }
+      return "OTHER"
+    }
+    # Whether the substitution starting at word y holds the word PUT.
+    function group_put(y,   z, u, k) {
+      for (z = y; z <= nt && z <= y + 8; z++) {
+        u = tk[z]
+        k = u; gsub(/[$()`{}]/, "", k)
+        if (tolower(k) == "put") return 1
+        if (z > y && u ~ /[)`]/) return 0
+        if (z == y && u ~ /^(\$\(|`).*[)`]$/ && length(u) > 2) return 0
+      }
+      return 0
+    }
+    function freed(   i, u, l) {
+      if (ctxfeed || index(lt, "--input")) return 0
+      for (i = 1; i <= ns; i++) {
+        u = seg[i]; gsub(/["\047\\]/, "", u)
+        if (u !~ /mergePullRequest|enablePullRequestAutoMerge/) continue
+        if (u !~ /^[ \t]*git[ \t]/ || tolower(u) ~ /graphql/) return 0
+        gsub(/--grep[= \t]+(mergePullRequest|enablePullRequestAutoMerge)/, "", u)
+        if (u ~ /mergePullRequest|enablePullRequestAutoMerge/) return 0
+      }
+      return 1
+    }
+    { seg[++ns] = $0 }
+    END {
+      t = ""
+      for (i = 1; i <= ns; i++) t = t seg[i] "\n"
+      gsub(/["\047\\]/, "", t)
+      lt = tolower(t)
+      if (lt !~ /(^|[^a-z0-9_.-])gh([^a-z0-9_.-]|$)/) exit
+      if (lt !~ /(^|[^a-z0-9_.\/-])api([^a-z0-9_.\/-]|$)/) exit
+      if (index(lt, "graphql") && t ~ /mergePullRequest|enablePullRequestAutoMerge/ && !freed()) print "GRAPHQL"
+
+      # Is there a PUT method anywhere? No later method overrides it (D-87).
+      nt = 0
+      for (i = 1; i <= ns; i++) {
+        nw = split(seg[i], rw, /[ \t]+/)
+        for (j = 1; j <= nw; j++) {
+          r = rw[j]
+          gsub(/["\047\\]/, "", r)
+          nsub = split(r, sw, /[],[]+/)
+          for (y = 1; y <= nsub; y++) if (sw[y] != "") tk[++nt] = sw[y]
+        }
+        tk[++nt] = ";"
+      }
+      put = 0
+      for (x = 1; x <= nt && !put; x++) if (method_at(x) == "PUT") put = 1
+      if (!put) exit
+
+      # Judge every `pulls/<n>/merge` endpoint in the text.
+      re = "pulls/+(\\$\\([^)]*\\)+|`[^`]*`|[^/[:space:]]+)/+(\\./+)*(merge|\\$\\([^)]*merge[^)]*\\)|`[^`]*merge[^`]*`)"
+      rest = lt; off = 0
+      while (match(rest, re)) {
+        s0 = off + RSTART; l = RLENGTH
+        rest = substr(rest, RSTART + RLENGTH); off = s0 + l - 1
+        if (substr(lt, s0 + l, 1) ~ /[a-z0-9_-]/) continue
+        e = substr(t, s0 + 6, l - 6); sub(/^\/+/, "", e)
+        match(e, /^(\$\([^)]*\)+|`[^`]*`|[^\/[:space:]]+)/)
+        num = substr(e, 1, RLENGTH)
+        if (num !~ /^[0-9]+$/ && num !~ /[$`]/) continue
+        owner = "{owner}"; repo = "{repo}"
+        pre = substr(t, 1, s0 - 1)
+        if (match(tolower(pre), /repos\/+[^\/[:space:]]+\/+[^\/[:space:]]+\/+$/)) {
+          split(substr(pre, RSTART), part, /\/+/)
+          owner = part[2]; repo = part[3]
+        }
+        print "REST\t" owner "\t" repo "\t" num
+      }
+    }'
+}
+
+# REST merge: resolve PR $3 in $1/$2 through `gh pr view` and block when its
+# base is the default branch or cannot be resolved.
+_gh_api_rest_check() {
+  local owner="$1" repo="$2" num="$3" base="" lookup_ok=0 default_branch
+  case "$num:$owner/$repo" in
+    :* | *[!0-9]*:* | *'$'*)
+      block "a 'gh api' PUT on 'repos/$owner/$repo/pulls/$num/merge' names a pull request the guard cannot read, so its base cannot be verified (fail-closed). A session never merges; ask the merge gate ('/merge' on the PR), or ask the user to merge it."
+      ;;
+  esac
+  if command -v gh >/dev/null 2>&1; then
+    case "$owner/$repo" in
+      *"{"* | *":"*)
+        base="$(gh pr view "$num" --json baseRefName -q .baseRefName 2>/dev/null </dev/null)" && lookup_ok=1
+        ;;
+      *)
+        base="$(gh pr view "$num" --repo "$owner/$repo" --json baseRefName -q .baseRefName 2>/dev/null </dev/null)" && lookup_ok=1
+        ;;
+    esac
+  fi
+  if [ "$lookup_ok" -ne 1 ] || [ -z "$base" ]; then
+    block "could not verify the base branch of PR #$num for 'gh api -X PUT .../pulls/$num/merge' via 'gh pr view' (gh missing, unauthenticated, or a network error). Refusing to merge (fail-closed): an unverified base could be the default branch. Do not fall back to another merge path or tool surface — stop and ask the user."
+  fi
+  default_branch="$(resolve_default_branch </dev/null)"
+  if [ "$base" = "$default_branch" ]; then
+    block "merging a PR into '$default_branch' through 'gh api' (PUT .../pulls/$num/merge) is not allowed. A session never merges; ask the merge gate ('/merge' on the PR), or ask the user to merge it."
+  fi
+}
+
+_gh_api_unq="${exec_norm//[\"\'\\]/}"
+if [[ "$_gh_api_unq" == *gh*api* ]]; then
+  _gh_api_ctxmut=0
+  _gh_api_ctxfeed=0
+  [[ "$_gh_api_unq" =~ $_gh_api_mutation_re ]] && _gh_api_ctxmut=1
+  [[ "$cmd" == *[\|\<\>\$\`@]* ]] && _gh_api_ctxfeed=1
+  # The parser and the D-86 backstop are both judged: a merge either one
+  # finds is blocked, and one found by both is judged once.
+  while IFS=$'\t' read -r _kind _owner _repo _num; do
+    case "$_kind" in
+      GRAPHQL)
+        block "'gh api graphql' with the mergePullRequest or enablePullRequestAutoMerge mutation is not allowed: the pull request is named by node id, so its base cannot be verified (fail-closed). A session never merges; ask the merge gate ('/merge' on the PR), or ask the user to merge it."
+        ;;
+      REST) _gh_api_rest_check "$_owner" "$_repo" "$_num" ;;
+      *) ;;
+    esac
+  done < <({
+    _gh_api_find_merges "$_gh_api_ctxmut" "$_gh_api_ctxfeed"
+    _gh_api_backstop "$_gh_api_ctxfeed"
+  } | awk '!seen[$0]++')
+fi
 
 # --- Rule 2: Conventional Commits for git commit ------------------------------
 # Inspect inline -m / --message messages. Commits via editor or -F file are not

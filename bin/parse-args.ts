@@ -1,7 +1,8 @@
 /**
  * Shared CLI argument parser for the dev-tasks binary.
  * Handles --json, --pin, --force, --profile, -v/--verbose, --version, and
- * the `migrate projects` flags (--plan, --apply, --repo, --out, --plan-file).
+ * the `migrate projects` flags (--plan, --apply, --repo, --out, --plan-file),
+ * and `merge-gate after-run`'s --run-url.
  *
  * Unknown flags are collected in `unknownFlags`, not treated as positional
  * arguments, and value flags given without a value in `missingValues`.
@@ -26,6 +27,7 @@ export interface ParsedArgs {
     repo: string | undefined;
     out: string | undefined;
     planFile: string | undefined;
+    runUrl: string | undefined;
   };
   /** Every recognised flag as typed in canonical long form (`--json`, `--out`, …), in order. */
   seenFlags: string[];
@@ -36,7 +38,7 @@ export interface ParsedArgs {
 }
 
 /** Flags that take a value, by canonical name. */
-const VALUE_FLAGS = ["--pin", "--profile", "--repo", "--out", "--plan-file"] as const;
+const VALUE_FLAGS = ["--pin", "--profile", "--repo", "--out", "--plan-file", "--run-url"] as const;
 
 export function parseArgs(argv: string[]): ParsedArgs {
   const flags: ParsedArgs["flags"] = {
@@ -52,6 +54,7 @@ export function parseArgs(argv: string[]): ParsedArgs {
     repo: undefined,
     out: undefined,
     planFile: undefined,
+    runUrl: undefined,
   };
 
   const positional: string[] = [];
@@ -88,6 +91,7 @@ export function parseArgs(argv: string[]): ParsedArgs {
       else if (arg === "--profile") flags.profile = value;
       else if (arg === "--repo") flags.repo = value;
       else if (arg === "--out") flags.out = value;
+      else if (arg === "--run-url") flags.runUrl = value;
       else flags.planFile = value;
     } else if (arg === "--json") {
       flags.json = true;
@@ -130,13 +134,18 @@ const MIGRATE_PROJECTS_FLAGS = ["--plan", "--apply", "--repo", "--out", "--plan-
  * The checks every command shares: an unknown flag, a value flag with no
  * value, or a `migrate projects` flag without the `projects` sub-verb is an
  * error message for `InvalidUsage` (2); `null` when the arguments are clean.
- * `migrate projects` is left to `parseMigrateProjectsArgs`, which reports
- * the same errors with its own usage line.
+ * `migrate projects` and `merge-gate` are left to `parseMigrateProjectsArgs`
+ * and `parseMergeGateArgs`, which report the same errors with their own
+ * usage line.
  */
 export function validateGlobalArgs(args: ParsedArgs): string | null {
   if (args.command === "migrate" && args.positional[0] === "projects") return null;
+  if (args.command === "merge-gate") return null;
   if (args.unknownFlags.length > 0) return `unknown flag ${args.unknownFlags[0]}`;
   if (args.missingValues.length > 0) return `${args.missingValues[0]} needs a value`;
+  if (args.seenFlags.includes("--run-url")) {
+    return `--run-url does not apply to ${args.command ?? "dev-tasks"}; it belongs to \`dev-tasks merge-gate after-run\``;
+  }
   const foreign = args.seenFlags.find((f) => MIGRATE_PROJECTS_FLAGS.includes(f));
   if (foreign !== undefined) {
     return args.command === "migrate"
@@ -203,4 +212,115 @@ export function parseMigrateProjectsArgs(args: ParsedArgs): MigrateProjectsArgs 
     out: args.flags.out ?? DEFAULT_PLAN_FILE,
     json: args.flags.json,
   };
+}
+
+export type MergeGateArgs =
+  | { ok: true; verb: "init" }
+  | { ok: true; verb: "evaluate"; pr: number; repo: string | undefined }
+  | { ok: true; verb: "after-run"; sha: string; runUrl: string; repo: string | undefined }
+  | { ok: false; error: string };
+
+export const MERGE_GATE_USAGE =
+  "Usage: dev-tasks merge-gate init\n" +
+  "       dev-tasks merge-gate evaluate <pr> [--repo <owner/name>]\n" +
+  "       dev-tasks merge-gate after-run <sha> --run-url <url> [--repo <owner/name>]";
+
+/** The `merge-gate` verbs (specification §6). */
+const MERGE_GATE_VERBS = ["init", "evaluate", "after-run"] as const;
+
+/** The flags each verb takes (specification §6). No flag selects the path (D-36). */
+const MERGE_GATE_FLAGS: Record<(typeof MERGE_GATE_VERBS)[number], readonly string[]> = {
+  init: [],
+  evaluate: ["--repo"],
+  "after-run": ["--repo", "--run-url"],
+};
+
+/** A commit for `after-run`: 40 or 64 hexadecimal characters, any case. */
+const COMMIT_SHA = /^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$/;
+
+/**
+ * A run URL `after-run` writes into its comment: `https`, a host, and a path
+ * of URL characters only, so it cannot carry Markdown, a line break, a
+ * mention or a marker (test plan EC-12). The same check as
+ * `core/merge-gate/after-run.ts` `validRunUrl`, which refuses it again.
+ */
+const RUN_URL = /^https:\/\/[A-Za-z0-9.-]+(?::[0-9]{1,5})?(?:\/[A-Za-z0-9._~/?&=%+:,-]*)?$/;
+
+/**
+ * A trailing fragment of URL characters only, stripped before the check
+ * (D-78), as `core/merge-gate/after-run.ts` `stripRunUrlFragment` does.
+ */
+const TRAILING_FRAGMENT = /#[A-Za-z0-9._~/?&=%+:,-]*$/;
+
+const PR_NUMBER = /^[1-9][0-9]{0,9}$/;
+
+/**
+ * Validate `merge-gate` arguments (specification §6): a known verb, no
+ * unknown flag, no flag the verb does not take, and no stray argument. Any
+ * violation is `InvalidUsage` (2) for the caller, before any work.
+ */
+export function parseMergeGateArgs(args: ParsedArgs): MergeGateArgs {
+  if (args.unknownFlags.length > 0)
+    return { ok: false, error: `unknown flag ${args.unknownFlags[0]}` };
+  if (args.missingValues.length > 0) {
+    return { ok: false, error: `${args.missingValues[0]} needs a value` };
+  }
+  const verb = args.positional[0];
+  if (verb === undefined) {
+    return { ok: false, error: "give a verb: merge-gate init | evaluate | after-run" };
+  }
+  if (!(MERGE_GATE_VERBS as readonly string[]).includes(verb)) {
+    return { ok: false, error: `unknown verb ${verb}` };
+  }
+  const known = verb as (typeof MERGE_GATE_VERBS)[number];
+  const foreign = args.seenFlags.find((f) => !MERGE_GATE_FLAGS[known].includes(f));
+  if (foreign !== undefined) {
+    return { ok: false, error: `${foreign} does not apply to merge-gate ${verb}` };
+  }
+  if (known === "init") {
+    if (args.positional.length > 1) {
+      return { ok: false, error: `unexpected argument ${args.positional[1]}` };
+    }
+    return { ok: true, verb: "init" };
+  }
+  const repo = args.flags.repo;
+  if (repo !== undefined && !REPO_PATTERN.test(repo)) {
+    return { ok: false, error: `--repo must read <owner>/<name>, not ${repo}` };
+  }
+  if (known === "after-run") {
+    const sha = args.positional[1];
+    if (sha === undefined) {
+      return { ok: false, error: "give the commit: after-run <sha> --run-url <url>" };
+    }
+    if (!COMMIT_SHA.test(sha)) {
+      return {
+        ok: false,
+        error: `the commit must be 40 or 64 hexadecimal characters, not ${JSON.stringify(sha)}`,
+      };
+    }
+    if (args.positional.length > 2) {
+      return { ok: false, error: `unexpected argument ${args.positional[2]}` };
+    }
+    const given = args.flags.runUrl;
+    if (given === undefined) {
+      return { ok: false, error: "give the failed run: --run-url <url>" };
+    }
+    const runUrl = given.replace(TRAILING_FRAGMENT, "");
+    if (!RUN_URL.test(runUrl)) {
+      return {
+        ok: false,
+        error: `--run-url must be a plain https URL, not ${JSON.stringify(given)}`,
+      };
+    }
+    return { ok: true, verb: "after-run", sha: sha.toLowerCase(), runUrl, repo };
+  }
+  const pr = args.positional[1];
+  if (pr === undefined) return { ok: false, error: "give the pull request number: evaluate <pr>" };
+  if (!PR_NUMBER.test(pr)) {
+    return { ok: false, error: `the pull request must be a positive number, not ${pr}` };
+  }
+  if (args.positional.length > 2) {
+    return { ok: false, error: `unexpected argument ${args.positional[2]}` };
+  }
+  return { ok: true, verb: "evaluate", pr: Number(pr), repo };
 }

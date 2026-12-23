@@ -1,0 +1,33 @@
+{
+  "name": "FX-58: in shadow, draft and hold: would-not-merge: state",
+  "covers": [
+    "S-002/AC-11",
+    "S-002/AC-12"
+  ],
+  "rules": {
+    "doors": {
+      "documentation": {
+        "mode": "shadow"
+      }
+    }
+  },
+  "snapshot": {
+    "pull_request": {
+      "draft": true
+    },
+    "hold": "unreadable"
+  },
+  "expected": {
+    "outcome": "would-not-merge",
+    "door": "documentation",
+    "failed": "state",
+    "results": {
+      "files": true,
+      "state": false,
+      "checks": true,
+      "review": true,
+      "hold": false,
+      "request": true
+    }
+  }
+}

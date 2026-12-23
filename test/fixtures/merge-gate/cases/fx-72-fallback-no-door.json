@@ -1,0 +1,25 @@
+{
+  "name": "FX-72: fallback, a no-door pull request 40 minutes on: nothing, no comment",
+  "covers": [
+    "S-003/AC-9",
+    "D-55"
+  ],
+  "path": "fallback",
+  "now": "2026-12-20T12:10:00Z",
+  "snapshot": {
+    "files": [
+      {
+        "filename": "docs/runbooks/x.md"
+      }
+    ],
+    "pull_request": {
+      "changed_files": 1
+    }
+  },
+  "expected": {
+    "outcome": "nothing",
+    "door": "none",
+    "failed": null,
+    "detail": "no door for the local fallback"
+  }
+}

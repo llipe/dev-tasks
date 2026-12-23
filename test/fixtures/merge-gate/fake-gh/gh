@@ -1,0 +1,58 @@
+#!/usr/bin/env node
+// Fake `gh` for the merge gate's Layer 2 CLI tests (S-004, test plan CT-11).
+// Hand-written; not generated from the code under test. It replays answers
+// by argv only and holds no door, condition or score logic (RV-3).
+//
+// FAKE_GH_SCENARIO: path to a JSON file
+//   `{ "responses": { "<argv joined by single spaces>": answer | [answer, ...] } }`
+//   where an answer is `{ "stdout"?: string, "stderr"?: string, "exitCode"?: number }`.
+//   A list answers its n-th matching call with its n-th entry, and its last
+//   entry after that. `--input <path>` is keyed as `--input <file>`.
+//   An optional `"prefixes"` table answers an argv with no exact entry by the
+//   longest key that starts it (the score scan's `since=` follows the real
+//   clock, S-005). The count for a list answer is still by the exact argv.
+// FAKE_GH_LOG: path to a file that receives one JSON object per call,
+//   `{ "argv": [...], "input": <content of the --input file, or null> }`.
+//   Needed for list answers: the call count is read from it.
+//
+// An argv with no entry exits 1 with `FAKE_GH_UNHANDLED <argv>` on stderr,
+// so a call the test did not expect cannot pass silently.
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
+
+const argv = process.argv.slice(2);
+const inputAt = argv.indexOf("--input");
+const inputPath = inputAt === -1 ? undefined : argv[inputAt + 1];
+const input = inputPath !== undefined && existsSync(inputPath) ? readFileSync(inputPath, "utf-8") : null;
+const key = argv.map((a, i) => (i === inputAt + 1 && inputAt !== -1 ? "<file>" : a)).join(" ");
+
+const log = process.env.FAKE_GH_LOG;
+let seen = 0;
+if (log !== undefined && log !== "") {
+  if (existsSync(log)) {
+    for (const line of readFileSync(log, "utf-8").split("\n")) {
+      if (line === "") continue;
+      const prior = JSON.parse(line).argv;
+      const priorInput = prior.indexOf("--input");
+      const priorKey = prior.map((a, i) => (i === priorInput + 1 && priorInput !== -1 ? "<file>" : a)).join(" ");
+      if (priorKey === key) seen++;
+    }
+  }
+  appendFileSync(log, JSON.stringify({ argv, input }) + "\n");
+}
+
+const scenario = JSON.parse(readFileSync(process.env.FAKE_GH_SCENARIO, "utf-8"));
+let entry = scenario.responses[key];
+if (entry === undefined && scenario.prefixes !== undefined) {
+  const match = Object.keys(scenario.prefixes)
+    .filter((p) => key.startsWith(p))
+    .sort((a, b) => b.length - a.length)[0];
+  if (match !== undefined) entry = scenario.prefixes[match];
+}
+if (entry === undefined) {
+  process.stderr.write(`FAKE_GH_UNHANDLED ${argv.join(" ")}\n`);
+  process.exit(1);
+}
+const answer = Array.isArray(entry) ? entry[Math.min(seen, entry.length - 1)] : entry;
+process.stdout.write(answer.stdout ?? "");
+process.stderr.write(answer.stderr ?? "");
+process.exit(answer.exitCode ?? 0);

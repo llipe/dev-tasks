@@ -1,0 +1,17 @@
+{
+  "name": "FX-33: mergeable unknown fails state",
+  "covers": [
+    "S-002/AC-4"
+  ],
+  "snapshot": {
+    "pull_request": {
+      "mergeable": null
+    }
+  },
+  "expected": {
+    "outcome": "not-merged",
+    "door": "documentation",
+    "failed": "state",
+    "detail": "mergeability unknown"
+  }
+}

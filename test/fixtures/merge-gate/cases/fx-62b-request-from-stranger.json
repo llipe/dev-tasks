@@ -1,0 +1,19 @@
+{
+  "name": "FX-62b: the only request is from an account with no permission read: nothing",
+  "covers": [
+    "S-003/AC-1",
+    "D-51"
+  ],
+  "snapshot": {
+    "request": {
+      "user": {
+        "login": "passer-by"
+      }
+    }
+  },
+  "expected": {
+    "outcome": "nothing",
+    "door": null,
+    "failed": null
+  }
+}

@@ -1,0 +1,5 @@
+{
+  "message": "You must authenticate with an installation access token in order to list repositories for an installation.",
+  "documentation_url": "https://docs.github.com/rest/apps/installations#list-repositories-accessible-to-the-app-installation",
+  "status": "403"
+}

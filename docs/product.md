@@ -118,6 +118,7 @@ Alternatives include ad hoc prompting, platform-specific agent files, coding-age
 - Some small projects operate directly against production; the workflow must remain usable while applying stricter approval and safety controls.
 - Deterministic validation should be preferred, but some runtime evidence remains observational or environment-dependent.
 - Additional validation must provide confidence without making routine pull requests impractically slow or expensive.
+- No session may merge into the default branch. The user merges every pull request, with one exception: the merge gate may merge a pull request through a door the user has set to `on`, when that pull request meets every condition of that door. A session may ask the gate; it never merges, and it never changes the gate's rules or mode.
 
 ## Key Stakeholders
 
@@ -134,7 +135,7 @@ Alternatives include ad hoc prompting, platform-specific agent files, coding-age
 - Playwright-style committed E2E tests are the authoritative source for repeatable browser behavior; live browser tooling augments diagnosis and exploratory validation.
 - Supabase Cloud is the primary initial backend profile, with local Supabase support retained as a deterministic alternative.
 - JavaScript/TypeScript is the first mutation-testing reference ecosystem, while the capability contract remains implementation-neutral.
-- Humans remain accountable for intentional requirement changes, production writes, sensitive security decisions, and merges to the default branch.
+- Humans remain accountable for intentional requirement changes, production writes, sensitive security decisions, and merges to the default branch: the user merges every pull request, or sets which merge-gate doors are `on` for the gate to merge through.
 
 ## Open Questions
 

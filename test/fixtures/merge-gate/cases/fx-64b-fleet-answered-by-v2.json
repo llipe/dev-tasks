@@ -1,0 +1,25 @@
+{
+  "name": "FX-64b: fleet path, a merge-gate:v2 answer from the fleet App: nothing",
+  "covers": [
+    "S-003/AC-5",
+    "S-003/AC-6",
+    "D-53"
+  ],
+  "snapshot": {
+    "comments": [
+      {
+        "id": 9100,
+        "user": {
+          "login": "dev-tasks-fleet[bot]"
+        },
+        "body": "<!-- merge-gate:v2 request=9001 path=fleet -->\n**Merge gate: ...**",
+        "created_at": "2026-12-20T11:31:00Z"
+      }
+    ]
+  },
+  "expected": {
+    "outcome": "nothing",
+    "door": null,
+    "failed": null
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "name": "FX-17: a path the consumer adds to always_outside gives no door",
+  "covers": [
+    "S-002/AC-1",
+    "PRD FR-9"
+  ],
+  "rules": {
+    "always_outside": [
+      "scripts/deploy.sh"
+    ]
+  },
+  "snapshot": {
+    "files": [
+      {
+        "filename": "scripts/deploy.sh"
+      }
+    ],
+    "pull_request": {
+      "changed_files": 1
+    }
+  },
+  "expected": {
+    "outcome": "no-door",
+    "door": "none",
+    "failed": "files",
+    "detail": "scripts/deploy.sh"
+  }
+}

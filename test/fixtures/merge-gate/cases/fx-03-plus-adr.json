@@ -1,0 +1,29 @@
+{
+  "name": "FX-03: adding an ADR gives no door and names it",
+  "covers": [
+    "S-002/AC-1",
+    "PRD AC-2"
+  ],
+  "snapshot": {
+    "files": [
+      {
+        "filename": "docs/guide.md"
+      },
+      {
+        "filename": "CHANGELOG.md"
+      },
+      {
+        "filename": "docs/adr/x.md"
+      }
+    ],
+    "pull_request": {
+      "changed_files": 3
+    }
+  },
+  "expected": {
+    "outcome": "no-door",
+    "door": "none",
+    "failed": "files",
+    "detail": "docs/adr/x.md"
+  }
+}

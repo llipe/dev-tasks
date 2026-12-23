@@ -1,0 +1,24 @@
+{
+  "name": "FX-64: fleet path, a trusted gate comment already answers the request: nothing",
+  "covers": [
+    "S-003/AC-6"
+  ],
+  "snapshot": {
+    "comments": [
+      {
+        "id": 9100,
+        "user": {
+          "login": "dev-tasks-fleet[bot]"
+        },
+        "body": "<!-- merge-gate:v1 request=9001 door=documentation sha=4f9c2e7a1b3d5f6081a2c4e6f8b0d1e3a5c7e9f1 outcome=merged path=fleet -->\n**Merge gate: ...**",
+        "created_at": "2026-12-20T11:31:00Z"
+      }
+    ]
+  },
+  "expected": {
+    "outcome": "nothing",
+    "door": null,
+    "failed": null,
+    "detail": "already answered"
+  }
+}

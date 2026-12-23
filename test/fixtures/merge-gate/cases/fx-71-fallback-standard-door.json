@@ -1,0 +1,26 @@
+{
+  "name": "FX-71: fallback, a standard-door pull request 40 minutes on: nothing, no comment",
+  "covers": [
+    "S-003/AC-9",
+    "PRD AC-15",
+    "D-55"
+  ],
+  "path": "fallback",
+  "now": "2026-12-20T12:10:00Z",
+  "snapshot": {
+    "files": [
+      {
+        "filename": "src/a.ts"
+      }
+    ],
+    "pull_request": {
+      "changed_files": 1
+    }
+  },
+  "expected": {
+    "outcome": "nothing",
+    "door": "standard",
+    "failed": null,
+    "detail": "no door for the local fallback"
+  }
+}

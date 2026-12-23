@@ -335,7 +335,7 @@ Rules:
 
 - Issue and story PRs **MUST** merge by merge commit with source-branch deletion (`--merge --delete-branch`), so the per-task commits are preserved. Squash and rebase merges are **NOT** used unless the user explicitly asks for one on a specific PR. The planner merges them into an integration branch; the user merges them into `main`.
 - Integration PRs **MUST** merge into `main` by merge commit, and only the user may merge them.
-- Chore PRs **MUST** target the default branch and merge by merge commit, and only the user may merge them.
+- Chore PRs **MUST** target the default branch and merge by merge commit, and only the user may merge them, or the merge gate through a door the user has set to `on`.
 
 ---
 
@@ -533,10 +533,10 @@ Rules:
 
 This policy applies to **all agents** and **MUST** be enforced by `github-ops` whenever a merge is requested.
 
-| Target Branch                                       | Reviewer & Approver                    | Who Merges         |
-| --------------------------------------------------- | -------------------------------------- | ------------------ |
-| Integration branch (story PRs within a planner run) | **planner** agent reviews and approves | **planner** merges |
-| Default branch (`main`)                             | **User** reviews and approves          | **User** merges    |
+| Target Branch                                       | Reviewer & Approver                    | Who Merges                                                                 |
+| --------------------------------------------------- | -------------------------------------- | -------------------------------------------------------------------------- |
+| Integration branch (story PRs within a planner run) | **planner** agent reviews and approves | **planner** merges                                                         |
+| Default branch (`main`)                             | **User** reviews and approves          | **User** merges, or the merge gate through a door the user has set to `on` |
 
 Rules:
 
@@ -555,7 +555,7 @@ Rules:
 4. **English-only:** All GitHub titles, descriptions, comments, labels, and milestones **MUST** be in English.
 5. **Idempotent operations:** Running `github-ops` on an already-compliant artifact **MUST** produce no changes.
 6. **No destructive actions without confirmation:** Renaming issues, deleting labels, or closing milestones **MUST** require explicit user approval.
-7. **No merging into `main` without user approval:** PRs targeting `main` **MUST NOT** be merged by any agent. Only the user may approve and merge.
+7. **No merging into `main` without user approval:** PRs targeting `main` **MUST NOT** be merged by any agent. Only the user may approve and merge, or the merge gate may merge through a door the user has set to `on`.
 8. **No shell-interpolated multi-line bodies:** Every PR/issue body or structured comment **MUST** be created via `gh --body-file` (or, when an MCP server is used instead, its native body parameter), and **MUST** be read back and verified to render with intact headings/line breaks before the operation is considered complete (see [Multi-Line Body Formatting](#multi-line-body-formatting)).
 
 ---

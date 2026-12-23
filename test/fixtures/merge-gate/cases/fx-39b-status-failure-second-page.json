@@ -1,0 +1,29 @@
+{
+  "name": "FX-39b: a failed commit status on the second page fails checks",
+  "covers": [
+    "S-002/AC-5",
+    "D-50"
+  ],
+  "snapshot": {
+    "status_pages": [
+      [
+        {
+          "context": "a",
+          "state": "success"
+        }
+      ],
+      [
+        {
+          "context": "b",
+          "state": "failure"
+        }
+      ]
+    ]
+  },
+  "expected": {
+    "outcome": "not-merged",
+    "door": "documentation",
+    "failed": "checks",
+    "detail": "b"
+  }
+}

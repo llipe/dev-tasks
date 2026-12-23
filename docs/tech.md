@@ -348,7 +348,7 @@ Validation must be confidence-efficient:
 8. Run an independent verifier fidelity audit.
 9. Resolve blocking drift through implementation fixes, test correction, approved requirement change, eligible tracked deferral, or additional evidence.
 10. Update documentation and attach sanitized evidence to CI/PR.
-11. Obtain required human review and approval; agents never merge into `main`.
+11. Obtain required human review and approval. No session may merge into the default branch. The user merges every pull request, with one exception: the merge gate may merge a pull request through a door the user has set to `on`, when that pull request meets every condition of that door. A session may ask the gate; it never merges, and it never changes the gate's rules or mode.
 
 ## Known Constraints and Trade-offs
 

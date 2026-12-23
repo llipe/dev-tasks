@@ -1,0 +1,24 @@
+{
+  "name": "FX-34: check failure fails checks",
+  "covers": [
+    "S-002/AC-4",
+    "PRD AC-5"
+  ],
+  "snapshot": {
+    "check_run_pages": [
+      [
+        {
+          "name": "test",
+          "status": "completed",
+          "conclusion": "failure"
+        }
+      ]
+    ]
+  },
+  "expected": {
+    "outcome": "not-merged",
+    "door": "documentation",
+    "failed": "checks",
+    "detail": "failure"
+  }
+}

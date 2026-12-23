@@ -1,0 +1,89 @@
+{
+  "rules": {
+    "version": 1,
+    "doors": {
+      "documentation": {
+        "mode": "on",
+        "include": [
+          "docs/**",
+          "workstream/**",
+          "CHANGELOG.md",
+          "**/CHANGELOG.md"
+        ]
+      },
+      "standard": {
+        "mode": "shadow"
+      }
+    },
+    "always_outside": [
+      "docs/runbooks/**",
+      "docs/adr/**",
+      "docs/tech.md",
+      "docs/product.md",
+      "DESIGN.md",
+      "TESTING.md",
+      "infra/**",
+      "**/migrations/**"
+    ],
+    "fleet_silence_minutes": 30,
+    "merge_hold_issue": 7,
+    "fleet_app": "dev-tasks-fleet",
+    "reviewer_app": "code-review-agent"
+  },
+  "snapshot": {
+    "default_branch": "main",
+    "pull_request": {
+      "number": 42,
+      "state": "open",
+      "draft": false,
+      "merged": false,
+      "base": "main",
+      "head_sha": "4f9c2e7a1b3d5f6081a2c4e6f8b0d1e3a5c7e9f1",
+      "mergeable": true,
+      "changed_files": 2
+    },
+    "files": [
+      {
+        "filename": "docs/guide.md"
+      },
+      {
+        "filename": "CHANGELOG.md"
+      }
+    ],
+    "check_run_pages": [
+      [
+        {
+          "name": "test",
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    ],
+    "status_pages": [
+      []
+    ],
+    "comments": [],
+    "hold": {
+      "state": "open",
+      "labels": [
+        "pinned"
+      ]
+    },
+    "request": {
+      "id": 9001,
+      "user": {
+        "login": "coordinator"
+      },
+      "body": "/merge 4f9c2e7",
+      "created_at": "2026-12-20T11:30:00Z"
+    },
+    "permissions": {
+      "coordinator": "write",
+      "owner": "admin",
+      "lead": "maintain",
+      "reader": "read",
+      "triager": "triage"
+    }
+  },
+  "now": "2026-12-20T12:00:00Z"
+}

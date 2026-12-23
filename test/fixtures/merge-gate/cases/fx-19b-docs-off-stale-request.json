@@ -1,0 +1,24 @@
+{
+  "name": "FX-19b: a door set to off gives nothing even for a stale request",
+  "covers": [
+    "S-002/AC-10",
+    "D-48"
+  ],
+  "rules": {
+    "doors": {
+      "documentation": {
+        "mode": "off"
+      }
+    }
+  },
+  "snapshot": {
+    "request": {
+      "body": "/merge 0d1e3a5"
+    }
+  },
+  "expected": {
+    "outcome": "nothing",
+    "door": "documentation",
+    "failed": null
+  }
+}

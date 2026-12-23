@@ -1,11 +1,18 @@
 # User Stories: merge-gate, release 1
 
-> **Status: v1.2 approved by @llipe on 2026-12-21.** v1.1 was approved on 2026-12-20.
+> **Status: v1.9, amended during implementation with D-59 to D-94 (2026-12-21 to 2026-12-23).** v1.2 was approved by @llipe on 2026-12-21; v1.1 on 2026-12-20.
 
 ## Changelog
 
 | Version | Date       | Summary                                                                 | Author                    |
 | ------- | ---------- | ----------------------------------------------------------------------- | ------------------------- |
+| 1.9 | 2026-12-23 | D-92 to D-94 from the S-009 audit and the PRD rollup: S-008 records D-93 (the lanes lock does not gate merges); S-009 records D-92 (`workflow_run` on its own fleet endpoint, and check 5) and D-94 (the run conclusions that call `after-run`). | @llipe / planner |
+| 1.8 | 2026-12-22 | D-88 to D-91 from the S-008 audit: S-008 records the developer's calls; S-009 carries the lanes wording and test fixes. | @llipe / planner |
+| 1.7 | 2026-12-22 | D-76 to D-79 from the S-006 audit: S-007 carries the code fixes; S-009 names the workflow run URL. | @llipe / planner |
+| 1.6 | 2026-12-22 | D-73 to D-75 from the S-005 audit: S-006 carries the score and post fixes; S-009 tells the owner to report a merged pull request without a gate comment. | @llipe / planner |
+| 1.5 | 2026-12-21 | D-70 to D-72 from the S-004 audit: S-005 carries the `evaluate` fixes (merge after a lost answer, no `error` after a merge, JSON line on any exception, default-branch delete guard, hold-issue link, exit-code table); S-009 warns against `GITHUB_TOKEN` and lists the URL limitation. | @llipe / planner |
+| 1.4 | 2026-12-21 | D-65 to D-69 from the S-003 audit: S-004 carries the hardening (rules-refusal dedupe, fallback refusal on `fleet_app: null`, tolerant marker read, case-insensitive keyword, `gateCommentFor` and escaping fixes); S-004, S-008 and S-009 state that requests and fallback runs use a user token. | @llipe / planner |
+| 1.3 | 2026-12-21 | D-59 to D-64 from the S-001 and S-002 audits: S-002 note on condition order; S-003 gains three hardening criteria (reviewer header, distinct files, empty-segment patterns) and a message fix; S-004 reads the combined status endpoint; S-009 asks for the consumer's deploy-script patterns. | @llipe / planner |
 | 1.2 | 2026-12-20 | Acceptance criteria revised for D-45 to D-58 (verifier Design Mode findings), against specification v1.2: S-001 to S-008. S-009 unchanged except the trusted-App check. | @llipe / product-engineer |
 | 1.1 | 2026-12-20 | Approved by @llipe as written. | @llipe / product-engineer |
 | 1.0     | 2026-12-20 | Initial stories from `specification-merge-gate-release-1.md` v1.1. | @llipe / product-engineer |
@@ -147,7 +154,7 @@ The decision layer: pure functions over a snapshot (specification §4, §8.3, §
 
 - `core/merge-gate/doors.ts`, `conditions.ts`, `decide.ts`, `snapshot.ts` (the snapshot type).
 - Reviewer comment recognition: marker `<!-- code-review-agent:v1 run=… sha=… -->`, author `<reviewer_app>[bot]`, header `## Code review: **clear|blocking**`. Unrecognised means not reviewed (D-51).
-- Condition order and names: `rules`, `request`, `files`, `state`, `checks`, `review`, `hold` (D-54).
+- Condition names: `rules`, `request`, `files`, `state`, `checks`, `review`, `hold` (D-54); order: `rules` refusal, then `files`, `state`, `checks`, `review`, `hold`, `request` (specification §8.4, D-59).
 - Fixture cases: `test/fixtures/merge-gate/cases/*.json`, one per case, with the expected outcome and failed condition.
 
 #### Testing Requirements
@@ -186,7 +193,7 @@ So that I know which commit was judged, by which path, and whether the fallback 
 
 #### Context
 
-Still pure: which comment is the request, whether it is answered, what the fallback may do, and how the answer is rendered and read back (specification §5.2 to §5.4, §8.2, §8.6).
+Still pure: which comment is the request, whether it is answered, what the fallback may do, and how the answer is rendered and read back (specification §5.2 to §5.4, §8.2, §8.6). Also the hardening decided during implementation (D-60, D-62, D-63).
 
 #### Acceptance Criteria
 
@@ -202,6 +209,11 @@ Still pure: which comment is the request, whether it is answered, what the fallb
 - [ ] An invalid rules file is answered once on the fleet path as `not-merged` with condition `rules` and door `none`; on the fallback path it is printed and nothing is posted. On the fleet path `fleet_app: null` is the same refusal (D-48, D-51).
 - [ ] The comment states the path and, for the fallback, the reason it acted; it carries the protection notice when the protection read returned 403 or 404 (D-58).
 - [ ] `/merge miss <reason>` and `/merge unrelated <reason>` are parsed as owner notes, not requests; one without a reason is ignored.
+
+- [ ] Hardening carried from the S-001 and S-002 audits, in the existing S-001/S-002 modules:
+  - a comment by `<reviewer_app>[bot]` whose first line is the reviewer marker for the head commit counts as a verdict even when its header is not recognised, and fails `review` on every door (D-60);
+  - door selection counts distinct `filename` values; a count that differs from `changed_files` gives no door, and the detail names the mismatch instead of "no changed files" (D-62);
+  - a pattern with an empty segment (`docs//x`) is invalid (D-63).
 
 #### Business Rules
 
@@ -249,7 +261,7 @@ So that the fleet and a session run exactly the same gate.
 
 #### Context
 
-The snapshot layer and the command (specification §6, §7, §8.1, §8.5, §13). This is where authority is decided from the credential (D-36).
+The snapshot layer and the command (specification §6, §7, §8.1, §8.5, §13). This is where authority is decided from the credential (D-36). Also the S-003 audit decisions D-65 to D-69.
 
 #### Acceptance Criteria
 
@@ -261,13 +273,22 @@ The snapshot layer and the command (specification §6, §7, §8.1, §8.5, §13).
 - [ ] A pull request that changes the rules file to `on` gets `no-door` and no merge call (PRD AC-8).
 - [ ] A rejected merge call yields `not-merged: state` with GitHub's message; a failed branch delete is reported in the comment and the outcome stays `merged`.
 - [ ] `mergeable: null` is re-read up to three times, then fails `state`; the delay is a parameter, tested in process (D-54).
-- [ ] A GitHub error after the request was identified posts an `error` comment and exits 1; an error on any page of checks or statuses is never treated as "no checks" (D-50).
+- [ ] A GitHub error after the request was identified posts an `error` comment and exits 1; an error on any page of checks or statuses is never treated as "no checks" (D-50). Statuses come from the combined `commits/{sha}/status` endpoint, every page (D-61).
 - [ ] Write access is read from the collaborator permission endpoint for the request author (D-51).
 - [ ] Immediately before the merge call the comments are re-read; another trusted answer to the same request ends with `nothing`. A merge call answered "already merged" ends with `nothing` and no comment (D-58).
 - [ ] With no `--repo`, the repository comes from `gh repo view --json nameWithOwner` in the working directory (D-54).
 - [ ] No environment variable changes the path, the clock or the retry delay (D-54).
 - [ ] Every run that exits 0 or 1 prints exactly one JSON line on stdout with the keys `marker`, `cli`, `outcome`, `door`, `sha`, `path`, `condition`, `detail`, and nothing else on stdout (D-54).
 - [ ] A head branch in a fork is not deleted.
+
+- [ ] Hardening carried from the S-003 audit, in the existing S-003 modules:
+  - to find its earlier rules refusal the fleet accepts a `path=fleet` refusal with condition `rules` for the same request from any `[bot]` account (D-65);
+  - on the fallback path `fleet_app: null` is a `rules` refusal: printed, nothing posted (D-66);
+  - v1 marker fields are read in any order and the sha in any case; the gate writes the canonical form (D-67);
+  - `/merge`, `miss` and `unrelated` are matched without regard to case (D-68);
+  - a `merge` decision reported as `not-merged` must name the failed condition and GitHub's message; extras cannot override the outcome's condition otherwise;
+  - details in the comment cannot create a mention or cross-reference (`@name`, `owner/repo#N`, `#N`) and carry no bidirectional or other control characters.
+- [ ] The user manual's `evaluate` section states that a request, an owner note and a fallback run use a user token; an App token is the fleet's alone.
 
 #### Business Rules
 
@@ -316,7 +337,7 @@ So that I switch a door on from evidence.
 
 #### Context
 
-Specification §8.7. The score is derived from comments and pull-request state and stored nowhere (D-42).
+Specification §8.7. The score is derived from comments and pull-request state and stored nowhere (D-42). Also the S-004 review fixes (D-54, D-70, D-71).
 
 #### Acceptance Criteria
 
@@ -327,6 +348,14 @@ Specification §8.7. The score is derived from comments and pull-request state a
 - [ ] Each shadow comment carries the score line of specification §8.6 for its own door only; a score of 0 reads "0 clean" with no date (PRD AC-9, D-52).
 - [ ] Meeting the bar changes no mode and merges nothing.
 - [ ] Only comments created in the last 90 days count; an old verdict edited recently is excluded (D-52).
+
+- [ ] Fixes carried from the S-004 review, in `core/merge-gate/evaluate.ts` and `comment.ts`:
+  - a merge call with no answer, followed by a re-read showing the pull request merged at the sha sent, is `merged`, with the comment posted and the branch deleted; GitHub's "already merged" (405) stays `nothing` (D-70);
+  - once a merge has succeeded, a failure to delete the branch, read protection or post the comment is reported on stderr and never turns the outcome into `error` (D-70);
+  - any unexpected exception during `evaluate` still prints the one JSON line, outcome `error`, and exits 1 (D-54);
+  - the branch delete never targets the repository's default branch;
+  - the gate's own text, such as the hold issue's `#N` link, is not escaped; only untrusted text is;
+  - the user manual's exit-code table covers `merge-gate evaluate`, and the manual says never to run it with `GITHUB_TOKEN` (D-71).
 
 #### Business Rules
 
@@ -372,7 +401,7 @@ So that one bad merge is not followed by more.
 
 #### Context
 
-Specification §8.8. Reading the hold is in S-002; this story sets it.
+Specification §8.8. Reading the hold is in S-002; this story sets it. Also the S-005 review fixes (D-73 to D-75).
 
 #### Acceptance Criteria
 
@@ -382,6 +411,12 @@ Specification §8.8. Reading the hold is in S-002; this story sets it.
 - [ ] With the label set, the next `evaluate` answers `not-merged: hold` (PRD AC-13).
 - [ ] No code path removes the label, closes the issue, or opens a revert.
 - [ ] With `merge_hold_issue` null, or a hold issue that is not found, it reports the reason and exits 1 (D-58).
+
+- [ ] Fixes carried from the S-005 review, in `core/merge-gate/score.ts`, `github.ts` and `evaluate.ts`:
+  - a merge-commit check run is a miss when it concluded other than `success`, `neutral` or `skipped`; every run is read (`filter=all`), so a failure re-run green still counts; `/merge unrelated` excuses it (D-73);
+  - a gate comment that cannot be posted after a merge is retried up to three times, then the run exits 1 with the JSON line saying `merged` (D-74);
+  - a GitHub error while reading the score keeps the verdict and prints `Score: unavailable (<reason>)`, never counted toward the bar (D-75);
+  - after a merge call with no answer, the re-read is retried up to three times before `error`.
 
 #### Business Rules
 
@@ -426,7 +461,7 @@ So that the gate's authority is written down once and nothing else gained any.
 
 #### Context
 
-Specification §15.2 and §12; D-21, D-35, D-56, D-57.
+Specification §15.2 and §12; D-21, D-35, D-56, D-57. Also the S-006 review fixes (D-76 to D-79).
 
 #### Acceptance Criteria
 
@@ -436,6 +471,12 @@ Specification §15.2 and §12; D-21, D-35, D-56, D-57.
 - [ ] `AGENTS.md` § Hooks and `README.md` each gain a paragraph describing the gate and the new raw API block.
 - [ ] A test runs the Claude Code `git-guard` against `dev-tasks merge-gate evaluate 12`, `init` and `after-run …` and gets no block; the same test confirms `gh pr merge`, `--admin`, `--auto` and the MCP merge tools into the default branch are still blocked (PRD AC-16).
 - [ ] `git-guard.sh` blocks a session's `gh api` merge of a pull request into the default branch: `-X PUT` (or `--method PUT`) on `repos/<o>/<r>/pulls/<n>/merge`, and `gh api graphql` with the `mergePullRequest` or `enablePullRequestAutoMerge` mutation. The base is resolved like `gh pr merge` and the block fails closed when it cannot be. A raw merge into a non-default base is allowed (PRD AC-16, D-57).
+
+- [ ] Fixes carried from the S-006 review, in `core/merge-gate/evaluate.ts`, `after-run.ts` and `bin/parse-args.ts`:
+  - after a merge, the answer post is retried only after a network error or a 5xx, and each retry first re-reads the comments and stops if a trusted `merged` answer to the same request is already there (D-76);
+  - only a GitHub read error makes the score `unavailable`; any other exception is the normal `error` answer (D-77);
+  - `after-run` strips a trailing `#fragment` from the run URL before checking it (D-78);
+  - `after-run` on an App token with `fleet_app: null` prints the reason and exits 1 (D-79).
 
 #### Business Rules
 
@@ -490,7 +531,7 @@ Specification §15.3. Skill text only; Claude Code only.
 #### Acceptance Criteria
 
 - [ ] `SKILL.md` § 5: the merge row reads that the owner merges, or the merge gate through a door set to `on`.
-- [ ] `references/lifecycle.md` L5: after marking a pull request ready, danny posts `/merge <head sha>` when `.dev-tasks/merge-gate.json` exists; the evidence line gains `gate: <outcome>`.
+- [ ] `references/lifecycle.md` L5: after marking a pull request ready, danny posts `/merge <head sha>` when `.dev-tasks/merge-gate.json` exists, with a user token, never an App token (D-68, §7); the evidence line gains `gate: <outcome>`.
 - [ ] `references/coordinator.md`: a "Merged without you" section follows "Waiting on you" in the brief, one line per gate merge since the last brief, omitted when empty (PRD AC-19); a refused or no-door pull request stays under "Waiting on you" with the gate's reason.
 - [ ] `references/coordinator.md`: danny runs `dev-tasks merge-gate evaluate <pr>` once when a request has had no answer for 30 minutes, and never after a refusal; danny reports every hold and every fallback merge, and clears a hold only after diagnosing the red run or on the owner's word.
 - [ ] `references/coordinator.md` and `references/worker.md`: only the owner posts `/merge miss` and `/merge unrelated`; a worker never posts `/merge` on its own pull request and never runs the gate.
@@ -524,6 +565,10 @@ Specification §15.3. Skill text only; Claude Code only.
 - `test/unit/parallel-lanes-merge-gate.test.ts` - new
 - `test/unit/parallel-lanes-field-lessons.test.ts` - updated pins
 
+#### Recorded during implementation
+
+The owner's decisions D-88 to D-91 refine these criteria; S-009 carries the wording fixes. danny asks whenever the rules file exists on `main` unless it parses and sets every door to `off` (D-89), never about her own pull requests (D-90), and waits for the gate's answer before sending the owner the merge request. A fleet `error` answer also triggers the single fallback run (PRD FR-29). Neither a `/merge` nor the fallback runs while the `production-infra` lock is held or `main` is red (D-88). Only a pull request danny asked about that merged without a gate comment is reported (D-91). The owner's decision D-93 refines the lock wording: the gate does not read the lanes lock, so a `/merge` posted before the lock can still be answered and merged during it, and for a production window the owner sets the merge hold; danny reports a red `main` with no hold and does not set it (`references/coordinator.md`).
+
 ---
 
 ### Story S-009: Runbook and release notes
@@ -545,10 +590,11 @@ Specification §15.4; PRD FR-38.
 #### Acceptance Criteria
 
 - [ ] `docs/runbooks/runbook-operate-merge-gate.md` passes `core/checks/docs-structure.ts` and is linked from `docs/runbooks/README.md`.
-- [ ] It covers: `init`; setting `fleet_app` and `reviewer_app` and checking that `fleet_app` matches the author of the fleet's first gate comment (D-51); creating and pinning the hold issue and the `merge-hold` label; the fleet rules (pointing to the fleet's documentation); setting a door to `shadow`; reading verdicts and the score; `/merge miss` and `/merge unrelated`; switching a door on and off by pull request; clearing a hold; the local fallback.
-- [ ] It states the limits: single identity, Kiro and Copilot guards including the raw API merge (#369), no server-side protection required, the 90-day score window.
+- [ ] It covers: `init`; adding the consumer's own deploy-script and other one-way patterns to `always_outside`, since none ships by default (D-64); setting `fleet_app` and `reviewer_app` and checking that `fleet_app` matches the author of the fleet's first gate comment (D-51); creating and pinning the hold issue and the `merge-hold` label; the fleet rules (pointing to the fleet's documentation); setting a door to `shadow`; reading verdicts and the score; `/merge miss` and `/merge unrelated`; switching a door on and off by pull request; clearing a hold; the local fallback.
+- [ ] It states the limits: requests and fallback runs need a user token (§7); never run `evaluate` with a workflow's `GITHUB_TOKEN` (D-71); a GitHub issue URL in a file name can create a cross-reference (D-72); when posting the answer fails, the JSON line's outcome is the one to trust, and a merged pull request without a gate comment is reported to the owner (D-74); the fleet passes the workflow run's own URL (`workflow_run.html_url`) to `after-run` (D-78); single identity, Kiro and Copilot guards including the raw API merge (#369), no server-side protection required, the 90-day score window.
 - [ ] It lists the two checks to run on the first consumer before any door is `on` (path detection, App-token merge starts workflows) with a place to record the result.
 - [ ] `CHANGELOG.md` has the release entry; `docs/roadmap.md` row for release 1 is updated by the delivering run.
+- [ ] The S-008 review fixes: the lanes files state D-88 to D-91 in one wording; the CHANGELOG lanes entry names the fleet-`error` fallback trigger; tests pin the `error` trigger, the lock and red-`main` deferral of both the request and the fallback, the own-pull-request rule and the D-91 report scope.
 
 #### Business Rules
 
@@ -576,6 +622,10 @@ Specification §15.4; PRD FR-38.
 
 - `docs/runbooks/runbook-operate-merge-gate.md`, `docs/runbooks/README.md`
 - `CHANGELOG.md`
+
+#### Recorded during implementation
+
+The owner's decisions D-92 to D-94 refine these criteria. The fleet's `workflow_run` rule goes on a fleet endpoint of its own with the bot guard off, because the gate's own merge starts that run as the fleet's bot (D-92); check 5 of "Before any door is on" confirms that a red run after a gate merge sets the hold. The rule calls `after-run` for the conclusions `failure`, `timed_out` and `startup_failure`, not `cancelled` (D-94). The score's miss rule (D-73) is unchanged.
 
 ---
 

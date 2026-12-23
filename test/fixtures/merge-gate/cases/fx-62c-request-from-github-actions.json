@@ -1,0 +1,23 @@
+{
+  "name": "FX-62c: a request from github-actions[bot] is ignored even if listed as a writer",
+  "covers": [
+    "S-003/AC-1",
+    "S-003/AC-4",
+    "D-51"
+  ],
+  "snapshot": {
+    "request": {
+      "user": {
+        "login": "github-actions[bot]"
+      }
+    },
+    "permissions": {
+      "github-actions[bot]": "admin"
+    }
+  },
+  "expected": {
+    "outcome": "nothing",
+    "door": null,
+    "failed": null
+  }
+}

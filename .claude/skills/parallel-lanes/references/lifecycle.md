@@ -48,19 +48,25 @@ Only when the scope has no execution-ready task list.
 - Worker: `/planner` Phase 5 (rollup qa-engineer and verifier audit, consolidated PR) or the developer's PR-ready gate. Local gates green; one push. The PR opens as a **draft**.
 - Worker sends `DONE` with the PR link and the roadmap row change (before → after, in words).
 - **danny marks it ready, not the worker,** and only when the PR is mergeable against the current `main` and its checks are green. A PR that conflicts or is red stays a draft.
-- danny checks the PR closes every issue in the lane, then sends the owner the **merge request**: what it delivers, who built it, the link, what to look at first, and the evidence line below.
-- **Owner gate:** review and merge to `main`. Nobody else merges.
+- **danny asks the merge gate** when `.dev-tasks/merge-gate.json` exists on `main`, unless it parses and every door in it is `off` (an invalid file is asked too, so the gate's `rules` refusal reaches the owner): right after marking the PR ready, danny posts `/merge <head sha>` as a comment on it, with the full head commit and nothing else on the line, with a user token, never an App token (the gate ignores a request from an App account). The request covers that commit only: after a push, danny asks again only when the new head is marked ready. danny then waits for the gate's answer on the PR (`references/coordinator.md` § The merge gate).
+- **Not while merges are held:** danny neither posts `/merge` nor runs the fallback while the `production-infra` lock is held or `main` is red; the request waits until the lock is released and `main` is green, the fallback waits until the lock is released and `main` is green, and still never runs after a refusal.
+- **The gate does not read lanes locks** (D-93): a `/merge` posted before the `production-infra` lock was taken is not held by that lock and can still be answered, and merged, during the lock. For a production window, the owner sets the merge hold. danny reports a red `main` after a gate merge with no hold to the owner and does not set the hold.
+- **Not danny's own:** danny does not ask the gate about danny's own pull requests, the roadmap PR included; the owner merges them.
+- **Without the file, or with every door `off`, skip that step: the merge request, the evidence line and the owner's merge read exactly as before.**
+- danny checks the PR closes every issue in the lane, then sends the owner the **merge request**: what it delivers, who built it, the link, what to look at first, and the evidence line below. When the gate has merged the PR, there is no merge request: it goes under "Merged without you" in the next brief.
+- **Owner gate:** review and merge to `main`, unless the merge gate merged the PR through a door the owner has set to `on`. No session merges: danny asks the gate, and no session changes its rules or a door's mode.
 
 ### The evidence line
 
 Every merge request carries one line of evidence, each item read at the PR's current head commit:
 
 ```
-Evidence at <short sha>: CI <green | red: which job> · review <clear | blocking | not reviewed: why> · verifier <confidence, worst finding> · coverage_gate <PASS | SKIPPED(reason)> · mergeable <yes | no> · on merge: <what deploys or migrates, or "nothing">
+Evidence at <short sha>: CI <green | red: which job> · review <clear | blocking | not reviewed: why> · verifier <confidence, worst finding> · coverage_gate <PASS | SKIPPED(reason)> · mergeable <yes | no> · on merge: <what deploys or migrates, or "nothing"> · gate: <outcome>
 ```
 
 - **A verdict belongs to a commit.** A review or an audit of an earlier commit says nothing about the head. After a push, the verdict is `not reviewed` until it is given again.
 - **`not reviewed` is not `clear`.** Reviewers skip documentation-only changes, diffs over their size budget, and runs that error. Say which, in words.
+- **`gate: <outcome>` is the gate's answer to the request for this head:** `not-merged: <condition>`, `would-merge` or `would-not-merge: <condition>` (a door in `shadow`), `no-door`, `error`, or `no answer` with what danny's fallback run printed. Leave the `gate` item out when the gate was not asked.
 
 ### The review loop
 

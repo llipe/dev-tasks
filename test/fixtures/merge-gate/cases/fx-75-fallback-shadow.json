@@ -1,0 +1,22 @@
+{
+  "name": "FX-75: fallback, documentation shadow, request 31 minutes old: would-merge",
+  "covers": [
+    "S-003/AC-7",
+    "D-22"
+  ],
+  "path": "fallback",
+  "now": "2026-12-20T12:01:00Z",
+  "rules": {
+    "doors": {
+      "documentation": {
+        "mode": "shadow"
+      }
+    }
+  },
+  "expected": {
+    "outcome": "would-merge",
+    "door": "documentation",
+    "failed": null,
+    "path": "fallback"
+  }
+}

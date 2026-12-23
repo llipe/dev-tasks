@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * dev-tasks CLI — bootstrap binary.
- * Commands: install, update, status, pin, unpin, doctor, migrate
+ * Commands: install, update, status, pin, unpin, doctor, migrate, merge-gate
  */
 
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -9,8 +9,10 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
   parseArgs,
+  parseMergeGateArgs,
   parseMigrateProjectsArgs,
   validateGlobalArgs,
+  MERGE_GATE_USAGE,
   MIGRATE_PROJECTS_USAGE,
 } from "./parse-args.js";
 import { ExitCode } from "#core/exit-codes.js";
@@ -36,8 +38,20 @@ import {
   runMigrationApply,
   runMigrationPlan,
 } from "#core/migrate-projects/index.js";
+import { formatMergeGateInit, initMergeGate } from "#core/merge-gate/init.js";
+import { runEvaluate, unexpectedErrorLine } from "#core/merge-gate/evaluate.js";
+import { runAfterRun } from "#core/merge-gate/after-run.js";
 
-const COMMANDS = ["install", "update", "status", "pin", "unpin", "doctor", "migrate"] as const;
+const COMMANDS = [
+  "install",
+  "update",
+  "status",
+  "pin",
+  "unpin",
+  "doctor",
+  "migrate",
+  "merge-gate",
+] as const;
 
 function getVersion(): string {
   // Walk up from bin/ (source) or dist/bin/ (compiled) to find package.json
@@ -100,6 +114,8 @@ Commands:
   unpin      Remove the version pin
   doctor     Check environment prerequisites
   migrate    Migrate from legacy dev-tasks.sh installation
+  merge-gate Set up the merge gate (init), answer a /merge request (evaluate),
+             and set the merge hold after a red run (after-run)
 
 Sub-commands:
   migrate docs   Report the foundation-document rename
@@ -114,6 +130,22 @@ Sub-commands:
                  Run an approved plan (\`Approved: yes\`): batches 1 to 6 in
                  order, each write's state recorded in the plan file, so a
                  re-run resumes. Never runs the Project batch.
+  merge-gate init
+                 Write .dev-tasks/merge-gate.json with every door off if it
+                 is absent, and print the remaining setup steps. Never
+                 overwrites the file; makes no GitHub call.
+  merge-gate evaluate <pr> [--repo <owner/name>]
+                 Answer the newest /merge request on the pull request: one
+                 marked comment, and the merge when the door is on and every
+                 condition holds. The path (fleet or local fallback) comes
+                 from the gh credential. Prints one JSON line on stdout.
+                 --repo defaults to the working directory's repository.
+  merge-gate after-run <sha> --run-url <url> [--repo <owner/name>]
+                 After the default branch's run failed on <sha>: if the
+                 commit is a gate merge, add the merge-hold label to the
+                 hold issue (reopening it), and comment once on the merged
+                 pull request with the run URL. Otherwise prints "not a
+                 gate merge". Never removes the label and never reverts.
 
 Options:
   --profile <p>  Platform profile: copilot, claude, kiro, both, all (default: all)
@@ -378,6 +410,11 @@ async function main(): Promise<void> {
       break;
     }
 
+    case "merge-gate": {
+      await mergeGate(args, targetDir, currentVersion);
+      break;
+    }
+
     case "migrate": {
       // `migrate docs` is the foundation-document rename (FR-45). The
       // bare `migrate` below is the legacy shell-install migration and
@@ -465,6 +502,112 @@ async function main(): Promise<void> {
     }
   }
 }
+
+/**
+ * `merge-gate` (specification §6). `init` writes the rules file when it is
+ * absent and says so when it exists: exit 0 either way, 2 for bad usage.
+ * An existing file that does not parse is named on stderr, never replaced.
+ *
+ * `evaluate` answers the newest `/merge` request: 0 answered or nothing to
+ * do, 1 an error of its own, 2 bad usage, 11 `gh` missing or not
+ * authenticated. Every 0 or 1 prints exactly one JSON line on stdout and
+ * nothing else there (D-54). The clock is the real one, the `mergeable`
+ * re-read waits five seconds and the retries after a merge call two: no
+ * environment variable changes any of them.
+ *
+ * `after-run` sets the merge hold after a red run on a gate merge: 0 the
+ * hold is set or the commit is not a gate merge, 1 an error (no hold issue
+ * configured, the hold issue not found, a GitHub error), 2 bad usage, 11
+ * `gh` missing or not authenticated. It prints one summary line, on stdout
+ * for 0 and on stderr otherwise; no JSON line (§6 binds it to `evaluate`).
+ */
+async function mergeGate(
+  args: ReturnType<typeof parseArgs>,
+  targetDir: string,
+  version: string,
+): Promise<void> {
+  const parsed = parseMergeGateArgs(args);
+  if (!parsed.ok) {
+    process.stderr.write(`merge-gate: ${parsed.error}\n${MERGE_GATE_USAGE}\n`);
+    process.exit(ExitCode.InvalidUsage);
+  }
+  if (parsed.verb === "after-run") {
+    // Never throws (D-54 pattern); the summary goes to stdout on 0, stderr otherwise.
+    let tmp: string | null = null;
+    let result;
+    try {
+      tmp = mkdtempSync(join(tmpdir(), "dev-tasks-merge-gate-"));
+      result = await runAfterRun({
+        runner: createGhRunner({ cwd: targetDir }),
+        sha: parsed.sha,
+        runUrl: parsed.runUrl,
+        repo: parsed.repo,
+        tmpDir: tmp,
+        log: (line) => process.stderr.write(line + "\n"),
+      });
+    } catch (err) {
+      result = {
+        exitCode: ExitCode.GeneralError,
+        message: `error: ${err instanceof Error ? err.message : String(err)}`,
+      };
+    } finally {
+      if (tmp !== null) rmSync(tmp, { recursive: true, force: true });
+    }
+    if (result.exitCode === ExitCode.Success) process.stdout.write(result.message + "\n");
+    else process.stderr.write(`merge-gate after-run: ${result.message}\n`);
+    process.exit(result.exitCode);
+  }
+  if (parsed.verb === "evaluate") {
+    // D-54: even a failure outside `runEvaluate` (the temporary directory)
+    // prints the one JSON line and exits 1, never only `Fatal error:`.
+    let result;
+    let tmp: string | null = null;
+    try {
+      tmp = mkdtempSync(join(tmpdir(), "dev-tasks-merge-gate-"));
+      result = await runEvaluate({
+        runner: createGhRunner({ cwd: targetDir }),
+        pr: parsed.pr,
+        repo: parsed.repo,
+        cli: version,
+        now: () => new Date(),
+        retry: {
+          sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
+          delayMs: MERGEABLE_RETRY_DELAY_MS,
+        },
+        afterMerge: {
+          sleep: (ms) => new Promise((done) => setTimeout(done, ms)),
+          delayMs: AFTER_MERGE_RETRY_DELAY_MS,
+        },
+        tmpDir: tmp,
+        log: (line) => process.stderr.write(line + "\n"),
+      });
+    } catch (err) {
+      process.stderr.write(
+        `merge-gate evaluate: unexpected error: ${err instanceof Error ? err.message : String(err)}\n`,
+      );
+      result = { exitCode: ExitCode.GeneralError, line: unexpectedErrorLine(version, err) };
+    } finally {
+      if (tmp !== null) rmSync(tmp, { recursive: true, force: true });
+    }
+    if (result.line !== null) process.stdout.write(JSON.stringify(result.line) + "\n");
+    process.exit(result.exitCode);
+  }
+  const result = initMergeGate(targetDir);
+  process.stdout.write(formatMergeGateInit(result) + "\n");
+  if (!result.created && result.problem !== null) {
+    process.stderr.write(`merge-gate init: the existing file is invalid: ${result.problem}\n`);
+  }
+  process.exit(ExitCode.Success);
+}
+
+/** Five seconds between the `mergeable: null` re-reads (specification §8.4 row 2). */
+const MERGEABLE_RETRY_DELAY_MS = 5000;
+
+/**
+ * Two seconds between the retries after a merge call: the `merged` comment's
+ * post (D-74) and the re-read after a merge call with no answer (§8.5).
+ */
+const AFTER_MERGE_RETRY_DELAY_MS = 2000;
 
 /**
  * `migrate projects --plan` (S-013, D-79). Read-only: the plan file is the

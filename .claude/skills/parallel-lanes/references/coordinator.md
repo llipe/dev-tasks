@@ -49,12 +49,14 @@ Objective: <one line, with its status if not confirmed>.
 Open: each lane in one line: what, who, where, next step, and what it waits on.
 Next: the queue's top items in order: what, why now, ready or what is missing, and who takes it.
 Waiting on you: each line: what, which tab, the exact reply, what it unblocks. Recommendation first.
+Merged without you: each line: what merged, which door, answered by the fleet or by your local fallback run, the link.
 Priorities: anything you would reorder, or a risk to the objective, in one or two lines. Omit if none.
 ```
 
 - **When:** on start or resume; at least once per working day while work is open; and whenever a lane opens or closes, a worker comes free, the top of the queue changes, or a new item waits on the owner. A shorter message may carry only what changed, and must still end with what is waiting on the owner.
 - **Silence is for nothing new.** A tick that changes nothing sends nothing.
 - **Read the state, do not recall it.** Build each full brief from the registry, `gh` and `git`, not from memory of earlier messages.
+- **"Merged without you"** has one line per merge the gate made since the last brief, in plain language, and nothing else. Omit the section when there is none. A pull request the gate refused, or for which there is no door, stays under "Waiting on you" with the gate's reason, in words; so does one the gate gave a `shadow` verdict on, or did not answer.
 
 ## Answering questions
 
@@ -70,7 +72,21 @@ Every wrong statement to the owner in real use was a recalled fact, not a read o
 
 - **What the merge triggers.** Read the workflow files for the paths the PR touches: does a merge to `main` deploy, rebuild an image, or run a migration? Say it in the merge request.
 - **What rides along.** List the migrations, config and shared files in the PR's diff against `main`, from `git diff --stat`, not from the lane's summary.
-- **What holds merges.** A held `production-infra` lock holds every merge to `main`, docs-only included, until its release.
+- **What holds merges.** A held `production-infra` lock holds every merge to `main` that you make, docs-only included, until its release: your `/merge` requests and the fallback. The merge gate does not read locks: do not post `/merge` while that lock is held or while `main` is red, and do not run the fallback then either (§ The merge gate). A `/merge` posted before the lock was taken can still be answered, and merged, during it (D-93).
+
+## The merge gate
+
+Without `.dev-tasks/merge-gate.json` on `main`, none of this section applies, and merges go as the rest of this file says. You ask the gate when `.dev-tasks/merge-gate.json` exists on `main`, unless it parses and every door in it is `off`; an invalid file is asked too, so the gate's `rules` refusal reaches the owner. With the file, the gate may merge a pull request through a door the owner has set to `on`, when that pull request meets every condition of that door. You ask it; you never merge, and you never change its rules file, a door's mode or its lists, not even to let a pull request through.
+
+- **Ask once per head commit.** After marking a PR ready, post `/merge <head sha>` (lifecycle § L5), with a user token, never an App token. Log it as `GATE`.
+- **The fallback runs once.** The gate's answer is a comment on the PR. When a request has had no answer for 30 minutes (`fleet_silence_minutes` in the rules file, if the owner changed it), or the answer is an `error` from the fleet, run `dev-tasks merge-gate evaluate <pr>` once, never after a refusal, with the same user token, and read the JSON line it prints. A `not-merged`, `would-not-merge` or `no-door` answer is a decision. Do not post `/merge` again for that commit, reword it, or route around it; the PR waits on the owner with the gate's reason.
+- **Not while merges are held.** Neither post `/merge` nor run the fallback while the `production-infra` lock is held or `main` is red: the request waits until the lock is released and `main` is green, the fallback waits until the lock is released and `main` is green, and still never runs after a refusal.
+- **The gate does not read lanes locks** (D-93): a `/merge` posted before the `production-infra` lock was taken is not held by that lock and can still be answered, and merged, during the lock. For a production window, the owner sets the merge hold; you do not. Report a red `main` after a gate merge with no hold to the owner and do not set the hold. Report it at once, with the merge, the run and its link.
+- **Report every merge the gate makes**, in the next brief under "Merged without you". Report every fallback merge as one, in the same hour, and say that your own run made it. A merged PR with no gate comment on it is reported to the owner at once. That covers only a pull request you asked the gate about (D-74); an owner merge of a pull request you never asked about is not reported.
+- **Report every merge hold** the moment you see it: which merge, which run went red, the link. Then diagnose the red run (CI rule 5). Clear the hold (remove the `merge-hold` label from the hold issue) only after you have diagnosed the red run, or on the owner's word in your tab, and log which.
+- **Owner notes are the owner's.** Only the owner posts `/merge miss <reason>` and `/merge unrelated <reason>`. You may suggest one in the brief, with the reason; you never post it.
+- **Workers do not ask.** A worker never posts `/merge` on its own pull request and never runs the gate. Where every session acts through the owner's account, the gate cannot tell who asked; this rule is what keeps an author from asking for its own merge.
+- **Your own pull requests are the owner's to merge.** You do not post `/merge` on a pull request you opened, the roadmap PR included.
 
 ## Numbers are yours to hand out
 
@@ -119,7 +135,7 @@ A `HEADS-UP` goes to every lane whose scope it touches, with what to do (rebase,
 
 Grant a lock only when `locks.md` shows it free. Record holder, since, purpose. The holder releases it as soon as the purpose ends, not at lane end. The `production-infra` lock also needs the owner's OK in the holder's tab for each step; you only sequence.
 
-- **A grant names a hard stop**, as an absolute UTC time, and what the lock holds while taken (for `production-infra`: every merge to `main`).
+- **A grant names a hard stop**, as an absolute UTC time, and what the lock holds while taken (for `production-infra`: every merge you control to `main`; the merge gate does not read it, D-93).
 - **The clock starts at the holder's `START`**, not at your grant and not at the owner's OK. The holder sets a timer at `START`; you set a backup.
 - **At the hard stop the lock expires**, with or without a `RELEASE`. Work not started by then asks again; an owner OK that arrives after it is not reused.
 - A window longer than four hours gets a check-in every four hours.
@@ -147,11 +163,11 @@ When `ci.minutes_limited` is true: lanes run the gates locally and push once per
 
 - **Rule 8 exists because the fix was built twice.** When an advisory turned every branch red, two lanes each added the same exception. Name the one lane, tell the rest to wait, and relay `HEADS-UP` when it merges.
 - **A ready PR that goes red is no longer ready.** Mark it draft again (`gh pr ready --undo`) and tell the owner "do not merge yet" in the same message. A PR left ready while red was merged red.
-- **After every merge to `main`, watch the run and the deploy it triggers** to the end, and report red in the same hour. A green PR is not a green `main`: a cached CI run, a flake, or a build step the PR's CI does not exercise each turned `main` or the deploy red after a clean PR.
+- **After every merge to `main`, a gate merge included, watch the run and the deploy it triggers** to the end, and report red in the same hour. A green PR is not a green `main`: a cached CI run, a flake, or a build step the PR's CI does not exercise each turned `main` or the deploy red after a clean PR.
 
 ## Roadmap
 
-You are the only writer. Collect every `DONE`'s before → after row. Once a day with merges, on a branch `chore/roadmap-<date>` from `main` in your worktree: apply the rows, derive status from `gh` (merged PR, closed issues), bump the roadmap version, open one PR `chore(roadmap): <date> — <lanes>`. The owner merges it.
+You are the only writer. Collect every `DONE`'s before → after row. Once a day with merges, on a branch `chore/roadmap-<date>` from `main` in your worktree: apply the rows, derive status from `gh` (merged PR, closed issues), bump the roadmap version, open one PR `chore(roadmap): <date> — <lanes>`. The owner merges it; you do not ask the gate about your own PR.
 
 **Records ride with the roadmap.** A lane's docs-only close-out (planner state, rollup reports, archive moves, a runbook's verification log) never gets its own PR to `main`: you cherry-pick it into the day's roadmap PR. In real use four of every ten merges the owner made were documentation-only; each was one more approval that decided nothing.
 

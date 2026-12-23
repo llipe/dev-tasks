@@ -1,0 +1,18 @@
+{
+  "name": "FX-30: already merged fails state",
+  "covers": [
+    "S-002/AC-4"
+  ],
+  "snapshot": {
+    "pull_request": {
+      "state": "closed",
+      "merged": true
+    }
+  },
+  "expected": {
+    "outcome": "not-merged",
+    "door": "documentation",
+    "failed": "state",
+    "detail": "merged"
+  }
+}

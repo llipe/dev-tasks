@@ -2,6 +2,10 @@
 
 Reference documentation for how agents chain together in different scenarios.
 
+## Merge Authority
+
+Every chain below ends in a pull request. No session may merge into the default branch. The user merges every pull request, with one exception: the merge gate may merge a pull request through a door the user has set to `on`, when that pull request meets every condition of that door. A session may ask the gate; it never merges, and it never changes the gate's rules or mode.
+
 ## Full Feature (PRD-Driven)
 
 ```text

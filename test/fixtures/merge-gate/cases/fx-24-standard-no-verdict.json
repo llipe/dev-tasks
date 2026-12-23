@@ -1,0 +1,22 @@
+{
+  "name": "FX-24: the standard door with no reviewer comment fails review",
+  "covers": [
+    "S-002/AC-7",
+    "PRD AC-11"
+  ],
+  "snapshot": {
+    "files": [
+      {
+        "filename": "src/a.ts"
+      }
+    ],
+    "pull_request": {
+      "changed_files": 1
+    }
+  },
+  "expected": {
+    "outcome": "would-not-merge",
+    "door": "standard",
+    "failed": "review"
+  }
+}

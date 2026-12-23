@@ -1,0 +1,16 @@
+{
+  "name": "FX-78c: fleet path, fleet_app null is a rules refusal",
+  "covers": [
+    "S-003/AC-10",
+    "D-51"
+  ],
+  "rules": {
+    "fleet_app": null
+  },
+  "expected": {
+    "outcome": "not-merged",
+    "door": "none",
+    "failed": "rules",
+    "detail": "fleet_app"
+  }
+}

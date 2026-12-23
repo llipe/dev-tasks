@@ -1,0 +1,7 @@
+{
+  "permission": "admin",
+  "role_name": "admin",
+  "user": {
+    "login": "coordinator"
+  }
+}

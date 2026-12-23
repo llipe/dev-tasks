@@ -1,0 +1,19 @@
+{
+  "name": "FX-63b: a request from an admin account is answered",
+  "covers": [
+    "S-003/AC-1",
+    "D-51"
+  ],
+  "snapshot": {
+    "request": {
+      "user": {
+        "login": "owner"
+      }
+    }
+  },
+  "expected": {
+    "outcome": "merge",
+    "door": "documentation",
+    "failed": null
+  }
+}

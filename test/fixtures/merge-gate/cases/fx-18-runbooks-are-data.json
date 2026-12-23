@@ -1,0 +1,27 @@
+{
+  "name": "FX-18: with docs/runbooks/** removed from always_outside a runbook merges",
+  "covers": [
+    "S-002/AC-1",
+    "PRD FR-8"
+  ],
+  "rules": {
+    "always_outside": [
+      "docs/adr/**"
+    ]
+  },
+  "snapshot": {
+    "files": [
+      {
+        "filename": "docs/runbooks/x.md"
+      }
+    ],
+    "pull_request": {
+      "changed_files": 1
+    }
+  },
+  "expected": {
+    "outcome": "merge",
+    "door": "documentation",
+    "failed": null
+  }
+}
