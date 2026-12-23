@@ -1236,6 +1236,7 @@ if [[ "$_gh_api_unq" == *gh*api* ]]; then
         block "'gh api graphql' with the mergePullRequest or enablePullRequestAutoMerge mutation is not allowed: the pull request is named by node id, so its base cannot be verified (fail-closed). A session never merges; ask the merge gate ('/merge' on the PR), or ask the user to merge it."
         ;;
       REST) _gh_api_rest_check "$_owner" "$_repo" "$_num" ;;
+      *) ;;
     esac
   done < <({
     _gh_api_find_merges "$_gh_api_ctxmut" "$_gh_api_ctxfeed"

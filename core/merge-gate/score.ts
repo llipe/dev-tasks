@@ -185,11 +185,11 @@ function classify(
   }
 
   if (misses.length > 0) {
-    const first = misses.reduce((a, b) => (b.at < a.at ? b : a));
+    const first = misses.reduce((a, b) => (b.at < a.at ? b : a), misses[0]);
     return { kind: "miss", at: new Date(first.at).toISOString(), reason: first.reason };
   }
   if (atSha) {
-    const at = fate.merged_at === null ? NaN : Date.parse(fate.merged_at);
+    const at = fate.merged_at === null ? Number.NaN : Date.parse(fate.merged_at);
     if (!Number.isNaN(at))
       return { kind: "clean", at: new Date(at).toISOString(), reason: "merged" };
   }
