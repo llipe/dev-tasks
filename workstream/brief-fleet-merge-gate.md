@@ -6,6 +6,7 @@ For the `product-engineer` session in `llipe/dev-tasks-agent-fleet`. This is inp
 
 | Version | Date       | Summary                                                                                                                                      | Author                    |
 | ------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| 1.4 | 2026-12-23 | Brought up to the PRD-level rollup: the score and the post retry (D-73, D-74, D-76); `after-run` takes `workflow_run.html_url` and strips its fragment (D-78); the App-token rule for `after-run` (D-79); the separate `workflow_run` endpoint with the bot guard off, and llipe/dev-tasks-agent-fleet#578 (D-92); the run conclusions that call `after-run` (D-94). Decisions cited to D-94, specification v1.12, PRD v1.4. | @llipe / planner |
 | 1.3 | 2026-12-21 | v1 marker has exactly five fields; never `GITHUB_TOKEN` (D-67, D-71). | @llipe / planner |
 | 1.2 | 2026-12-21 | Webhook match is case-insensitive (D-68); answer markers are read in any field order and sha case (D-67); the rules refusal is deduplicated against any `[bot]` fleet refusal (D-65). | @llipe / planner |
 | 1.1     | 2026-12-20 | Rewritten after the HOW phase: one evaluator in the dev-tasks CLI (`merge-gate#D-33`). The fleet runs it; it does not re-implement the rules. | @llipe / product-engineer |
@@ -14,9 +15,9 @@ For the `product-engineer` session in `llipe/dev-tasks-agent-fleet`. This is inp
 
 ## What exists
 
-- **PRD:** `llipe/dev-tasks` → `docs/requirements/prd-merge-gate.md` (v1.1, approved). A deterministic gate that merges a pull request without the owner through a door the owner has set to `on`.
-- **Specification:** `workstream/specification-merge-gate-release-1.md` in that repository. §6 is the command interface, §5.3 the comment marker, §9 what the fleet does.
-- **Decisions:** `workstream/decisions-merge-gate.md` in that repository, D-01 to D-43. Cite them as `merge-gate#D-NN`.
+- **PRD:** `llipe/dev-tasks` → `docs/requirements/prd-merge-gate.md` (v1.4). A deterministic gate that merges a pull request without the owner through a door the owner has set to `on`.
+- **Specification:** `workstream/specification-merge-gate-release-1.md` in that repository (v1.12). §6 is the command interface, §5.3 the comment marker, §8.5 to §8.8 the merge, the post and `after-run`, §9 what the fleet does.
+- **Decisions:** `workstream/decisions-merge-gate.md` in that repository, D-01 to D-94. Cite them as `merge-gate#D-NN`.
 - **Split:** dev-tasks owns the whole evaluation as a CLI command. The fleet runs that command with its GitHub App credential (`merge-gate#D-25`, `D-33`).
 
 ## What the fleet must deliver
@@ -24,10 +25,10 @@ For the `product-engineer` session in `llipe/dev-tasks-agent-fleet`. This is inp
 | #   | Deliverable                                                                                                                                                                                    | Source                         |
 | --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
 | 1   | A webhook rule: `issue_comment` whose body starts with `/merge ` in any letter case (D-68), from `OWNER`, `MEMBER` or `COLLABORATOR`, starts a job that runs `dev-tasks merge-gate evaluate <pr>`.                       | `merge-gate#D-18`, `D-30`      |
-| 2   | A webhook rule: `workflow_run` completed with conclusion `failure` on the default branch starts a job that runs `dev-tasks merge-gate after-run <head sha> --run-url <url>`.                   | `merge-gate#D-19`, `D-39`      |
+| 2   | A webhook rule: `workflow_run` completed with conclusion `failure`, `timed_out` or `startup_failure` on the default branch (not `cancelled`, D-94) starts a job that runs `dev-tasks merge-gate after-run <head sha> --run-url <workflow_run.html_url>`. The URL is passed as it is; the command strips a trailing `#fragment` (D-78). The rule goes on a separate endpoint (see the constraints below). | `merge-gate#D-19`, `D-39`, `D-78`, `D-92`, `D-94` |
 | 3   | A job image with Node and `@llipe.com/dev-tasks` at a pinned version, with the App installation token exported as `GH_TOKEN`.                                                                  | `merge-gate#D-34`, `D-36`      |
 | 4   | When the job fails before the CLI can answer: one pull-request comment in the gate's marker form with `outcome=error path=fleet`, so the local fallback recognises a broken fleet.             | specification §5.3, §9         |
-| 5   | A run record in the panel for every job, taken from the JSON line the command prints.                                                                                                          | `merge-gate#D-23`              |
+| 5   | A run record in the panel for every job, taken from the JSON line the command prints. A job whose line says `merged` but whose pull request has no gate comment is a failure to report (see the constraints below). | `merge-gate#D-23`, `D-74`      |
 
 ## Constraints already decided
 
@@ -39,6 +40,11 @@ For the `product-engineer` session in `llipe/dev-tasks-agent-fleet`. This is inp
 
 - **Marker v1 has exactly five fields** (`request`, `door`, `sha`, `outcome`, `path`). They may appear in any order and the sha in any case (D-67); a new field means a `v2` marker, which the CLI reads as "answered, outcome unknown".
 - **Token:** the fleet job uses its own App installation token, never a workflow's `GITHUB_TOKEN` (D-71).
+- **`after-run` needs an App token and a `fleet_app`.** On an App token with `fleet_app: null` the command refuses: exit 1 with the reason, and nothing is written (D-79, the rule `evaluate` applies, D-66).
+- **A failed post after a merge.** The command retries the post only after a network error or a `5xx`, never after a `4xx`, re-reading the comments before each retry (D-76). If the post still fails, the line says `merged` and the command exits 1 (D-74). The job must report that as a failure, and the pull request has no gate comment, so `after-run` does not treat it as a gate merge (D-74, D-91).
+- **Score.** The command counts a shadow miss as any check run on the merge commit that concluded other than `success`, `neutral` or `skipped`, over every run, and the owner excuses a run with `/merge unrelated` (D-73). The fleet reads the score from the command's output and does not count it itself.
+- **Run conclusions that call `after-run` (D-94).** `failure`, `timed_out` and `startup_failure`. `cancelled` is left out, because it is usually a newer push superseding the run. `after-run` does not read the conclusion, so the list lives only in the fleet's rule.
+- **Separate `workflow_run` endpoint (D-92).** A gate merge is made with the fleet App, so the run it starts is sent as the fleet's bot, and the fleet's default bot guard drops it; `after-run` then never sets the hold. Put the `workflow_run` rule on a second endpoint of the fleet, with `workflow_run` as its only event in the allowlist and "Ignore events from the fleet's bot" off. That endpoint has its own signing secret and its own GitHub webhook registration, sending only "Workflow runs". The `/merge` rule keeps its guard on. `after-run` only adds a label, reopens the hold issue if it was closed, and posts a comment, once per merge, so no loop starts. The fleet issue llipe/dev-tasks-agent-fleet#578 asks for `workflow_run` to be exempt from the bot guard; once it lands, the separate endpoint is not needed.
 
 ## Open for the fleet to decide
 
@@ -50,6 +56,7 @@ For the `product-engineer` session in `llipe/dev-tasks-agent-fleet`. This is inp
 
 1. `GET /installation/repositories` succeeds with the App installation token and fails with a user token (the command's path detection, specification §7).
 2. A merge made with the App installation token starts the consumer's default-branch workflows (PRD FR-19).
+3. A red run on `main` after a gate merge sets the merge hold through the separate endpoint (D-92, runbook "Before any door is on", check 5).
 
 ## Not ready yet
 
