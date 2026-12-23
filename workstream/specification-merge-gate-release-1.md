@@ -1,11 +1,12 @@
 # Specification: merge-gate, release 1
 
-> **Status: v1.10, amended during implementation with the owner's decisions D-59 to D-91 (2026-12-21 to 2026-12-22).** v1.2 was approved by @llipe on 2026-12-21; v1.1 on 2026-12-20.
+> **Status: v1.10, amended during implementation with the owner's decisions D-59 to D-93 (2026-12-21 to 2026-12-22).** v1.2 was approved by @llipe on 2026-12-21; v1.1 on 2026-12-20.
 
 ## Changelog
 
 | Version | Date       | Summary                                                                                              | Author                    |
 | ------- | ---------- | ---------------------------------------------------------------------------------------------------- | ------------------------- |
+| 1.11 | 2026-12-23 | S-009 audit resolved with D-92 (failed-run events reach `after-run` past the fleet's bot guard) and D-93 (production windows and a red `main` without a hold). | @llipe / planner |
 | 1.10 | 2026-12-22 | S-008 audit resolved with D-88 to D-91 and the developer's recorded calls (§15.3): when danny asks, the fleet-`error` fallback, the lock and red-`main` deferral, own pull requests, and the scope of the merged-without-comment report. | @llipe / planner |
 | 1.9 | 2026-12-22 | S-007 closed with D-84 to D-87: the github-ops merge-authority wording carries the gate exception (D-84); the closing rule is a green regression corpus, later findings are limits (D-85); the raw API block adds a text backstop beside its parser (D-86) with no later-method override (D-87). | @llipe / planner |
 | 1.8 | 2026-12-22 | S-007 audits resolved with D-80 to D-83: the raw API block reads command text like the `gh pr merge` check, so text naming a REST merge into the default branch is blocked (§12, D-81) and text naming a GraphQL merge is always blocked (§12, D-80); other API writes are a follow-up (D-82); old merge wording outside the §15.2 list is updated (§15.2, D-83). | @llipe / planner |
@@ -522,6 +523,8 @@ None.
 | D-89 | danny asks whenever the rules file exists, unless it parses and sets every door to `off`. |
 | D-90 | danny does not ask the gate about her own pull requests. |
 | D-91 | Only a pull request danny asked about, merged without a gate comment, is reported. |
+| D-92 | `workflow_run` reaches the fleet on its own endpoint with the bot guard off; a first-consumer check proves the hold is set. |
+| D-93 | The owner sets the hold for a production window; danny reports a red `main` with no hold. |
 
 WHAT-phase decisions cited above: D-16, D-18, D-21. D-44 (the request names its commit: `/merge <sha>`) was recorded at approval and refines D-18.
 
