@@ -64,15 +64,8 @@
  * nothing is merged.
  */
 
-import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { delimiter, resolve } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-
-const ROOT = resolve(__dirname, "../..");
-const HOOK = resolve(ROOT, ".claude/hooks/git-guard.sh");
-const STUB_BIN = resolve(ROOT, "test/fixtures/git-guard/bin");
+import { beforeAll, describe, expect, it } from "vitest";
+import { type AsyncHookResult, useGuardRepo } from "./helpers/git-guard-harness.js";
 
 const EP = "repos/o/r/pulls/12/merge";
 const MUT = "mutation { mergePullRequest(input: {}) { clientMutationId } }";
@@ -1092,71 +1085,25 @@ const KNOWN_LIMITS: [string, string][] = [
   [`bash -c $'gh\\x20api -X PUT ${EP}'`, "escaped or encoded text ($'\\x20')"],
 ];
 
-interface Result {
-  status: number | null;
-  stderr: string;
-}
-
-let repoRoot = "";
-let cloneDir = "";
-const results = new Map<string, Result>();
-
-function git(args: string[], cwd: string): void {
-  const result = spawnSync("git", args, { cwd, encoding: "utf-8" });
-  if (result.status !== 0) throw new Error(`git ${args.join(" ")} failed: ${result.stderr}`);
-}
+const results = new Map<string, AsyncHookResult>();
 
 function key(row: Row): string {
   return JSON.stringify(row);
 }
 
-function runHook([command, env = {}]: Row): Promise<Result> {
-  return new Promise((done) => {
-    const child = spawn("bash", [HOOK], {
-      cwd: cloneDir,
-      env: {
-        ...process.env,
-        PATH: `${STUB_BIN}${delimiter}${process.env.PATH ?? ""}`,
-        GIT_GUARD_STUB_PR_BASE: "main",
-        ...env,
-      },
-    });
-    let stderr = "";
-    child.stderr.on("data", (chunk: Buffer) => (stderr += chunk.toString()));
-    child.stdout.resume();
-    child.on("close", (status) => done({ status, stderr }));
-    child.stdin.end(JSON.stringify({ tool_name: "Bash", tool_input: { command } }));
-  });
-}
+const { runHookAsync } = useGuardRepo("git-guard-merge-gate-corpus-");
 
 beforeAll(async () => {
-  repoRoot = mkdtempSync(resolve(tmpdir(), "git-guard-merge-gate-corpus-"));
-  const bare = resolve(repoRoot, "origin.git");
-  cloneDir = resolve(repoRoot, "clone");
-  git(["init", "--bare", "-b", "main", bare], repoRoot);
-  git(["clone", bare, cloneDir], repoRoot);
-  git(["config", "user.email", "test@example.com"], cloneDir);
-  git(["config", "user.name", "Test"], cloneDir);
-  git(["commit", "--allow-empty", "-m", "chore: init"], cloneDir);
-  git(["push", "origin", "HEAD:main"], cloneDir);
-  git(["fetch", "origin"], cloneDir);
-  git(["remote", "set-head", "origin", "main"], cloneDir);
-  git(["checkout", "-b", "issue/12-x"], cloneDir);
-
   const queue = [...BLOCK, ...ALLOW];
   let next = 0;
   async function worker(): Promise<void> {
     while (next < queue.length) {
       const row = queue[next++];
-      results.set(key(row), await runHook(row));
+      results.set(key(row), await runHookAsync(...row));
     }
   }
   await Promise.all(Array.from({ length: 8 }, () => worker()));
 }, 600_000);
-
-afterAll(() => {
-  rmSync(repoRoot, { recursive: true, force: true });
-});
 
 function label([command, env]: Row): string {
   const text = JSON.stringify(command);

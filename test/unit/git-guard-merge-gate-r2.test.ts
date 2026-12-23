@@ -19,62 +19,10 @@
  * and nothing is merged.
  */
 
-import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { delimiter, resolve } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
+import { useGuardRepo } from "./helpers/git-guard-harness.js";
 
-const ROOT = resolve(__dirname, "../..");
-const HOOK = resolve(ROOT, ".claude/hooks/git-guard.sh");
-const STUB_BIN = resolve(ROOT, "test/fixtures/git-guard/bin");
-
-let repoRoot = "";
-let cloneDir = "";
-
-function git(args: string[], cwd: string): void {
-  const result = spawnSync("git", args, { cwd, encoding: "utf-8" });
-  if (result.status !== 0) throw new Error(`git ${args.join(" ")} failed: ${result.stderr}`);
-}
-
-beforeAll(() => {
-  repoRoot = mkdtempSync(resolve(tmpdir(), "git-guard-merge-gate-r2-"));
-  const bare = resolve(repoRoot, "origin.git");
-  cloneDir = resolve(repoRoot, "clone");
-  git(["init", "--bare", "-b", "main", bare], repoRoot);
-  git(["clone", bare, cloneDir], repoRoot);
-  git(["config", "user.email", "test@example.com"], cloneDir);
-  git(["config", "user.name", "Test"], cloneDir);
-  git(["commit", "--allow-empty", "-m", "chore: init"], cloneDir);
-  git(["push", "origin", "HEAD:main"], cloneDir);
-  git(["fetch", "origin"], cloneDir);
-  git(["remote", "set-head", "origin", "main"], cloneDir);
-  git(["checkout", "-b", "issue/12-x"], cloneDir);
-});
-
-afterAll(() => {
-  rmSync(repoRoot, { recursive: true, force: true });
-});
-
-interface Result {
-  status: number;
-  stderr: string;
-}
-
-function runHook(command: string, env: Record<string, string> = {}): Result {
-  const result = spawnSync("bash", [HOOK], {
-    input: JSON.stringify({ tool_name: "Bash", tool_input: { command } }),
-    encoding: "utf-8",
-    cwd: cloneDir,
-    env: {
-      ...process.env,
-      PATH: `${STUB_BIN}${delimiter}${process.env.PATH ?? ""}`,
-      GIT_GUARD_STUB_PR_BASE: "main",
-      ...env,
-    },
-  });
-  return { status: result.status ?? -1, stderr: result.stderr ?? "" };
-}
+const { runHook } = useGuardRepo("git-guard-merge-gate-r2-");
 
 const EP = "repos/o/r/pulls/12/merge";
 const MUTATION = "mutation { mergePullRequest(input: {}) { clientMutationId } }";
