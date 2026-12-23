@@ -143,6 +143,7 @@ dev-tasks migrate projects --plan     # Write a reviewable projects-tracking mig
 dev-tasks migrate projects --apply    # Apply an approved migration plan, recording every write
 dev-tasks merge-gate init             # Write .dev-tasks/merge-gate.json with every door off (never overwrites)
 dev-tasks merge-gate evaluate 12      # Answer the newest /merge request on PR #12 (fleet or local fallback, from the gh token)
+dev-tasks merge-gate after-run <sha> --run-url <url>  # Set the merge hold after a red default-branch run (the fleet's workflow_run job)
 ```
 
 ### Version Pinning
