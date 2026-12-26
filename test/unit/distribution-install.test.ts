@@ -127,6 +127,75 @@ describe("core/distribution/install — installFiles()", () => {
       ) as Manifest;
       expect(manifest.local_patches).toEqual([patch(".kiro/hooks/git-guard.sh", "kiro")]);
     });
+
+    it("drops a root file's record on any install and leaves no empty list behind", async () => {
+      createFile(sourceDir, ".claude/agents/developer.md", "# Claude Dev");
+      createFile(sourceDir, "TESTING.md", "# placeholder");
+      createFile(targetDir, "TESTING.md", "# our testing contract");
+      createFile(
+        targetDir,
+        ".dev-tasks/manifest.json",
+        JSON.stringify({
+          version: "0.1.0",
+          pinned: "0.1.0",
+          installed_at: "2026-01-01T00:00:00.000Z",
+          files: [],
+          extraction: {},
+          local_patches: [
+            {
+              path: "TESTING.md",
+              profile: "root",
+              upstream_sha256: sha256("# older placeholder"),
+              version: "0.1.0",
+              recorded_at: "2026-12-26T00:00:00.000Z",
+            },
+          ],
+        }),
+      );
+
+      await installFiles({
+        sourceDir,
+        targetDir,
+        version: "0.2.0",
+        pin: "0.2.0",
+        profile: "claude",
+      });
+
+      // Install overwrote the root file, so the kept conflict no longer exists.
+      expect(readFileSync(join(targetDir, "TESTING.md"), "utf-8")).toBe("# placeholder");
+      const manifest = JSON.parse(
+        readFileSync(join(targetDir, ".dev-tasks/manifest.json"), "utf-8"),
+      ) as Manifest;
+      expect("local_patches" in manifest).toBe(false);
+    });
+
+    it("writes no local_patches key when the existing manifest has none", async () => {
+      createFile(sourceDir, ".claude/agents/developer.md", "# Claude Dev");
+      createFile(
+        targetDir,
+        ".dev-tasks/manifest.json",
+        JSON.stringify({
+          version: "0.1.0",
+          pinned: "0.1.0",
+          installed_at: "2026-01-01T00:00:00.000Z",
+          files: [],
+          extraction: {},
+        }),
+      );
+
+      await installFiles({
+        sourceDir,
+        targetDir,
+        version: "0.2.0",
+        pin: "0.2.0",
+        profile: "claude",
+      });
+
+      const manifest = JSON.parse(
+        readFileSync(join(targetDir, ".dev-tasks/manifest.json"), "utf-8"),
+      ) as Manifest;
+      expect("local_patches" in manifest).toBe(false);
+    });
   });
 
   describe("profile: kiro", () => {

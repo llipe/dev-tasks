@@ -9,7 +9,7 @@
  * later update can say that upstream changed a file the consumer patched.
  */
 import { describe, it, expect, afterEach } from "vitest";
-import { runUpdate } from "#core/distribution/update.js";
+import { runUpdate, describeTrackedConflict } from "#core/distribution/update.js";
 import { hashContent } from "#core/distribution/hash.js";
 import { readManifest, type Manifest } from "#core/distribution/manifest.js";
 import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readFileSync, existsSync } from "node:fs";
@@ -327,5 +327,66 @@ describe("core/distribution/update — files the consumer already has (#361)", (
       });
       expect((await readManifest(repoRoot))?.local_patches).toEqual([patch]);
     });
+  });
+
+  describe("a stale origin", () => {
+    it("follows the package once the local file equals it, so the next change is an overwrite", async () => {
+      const { repoRoot, packageRoot } = setup();
+      const origin = "#!/bin/sh\n# v1\n";
+      const patched = "#!/bin/sh\n# v1 plus my patch\n";
+      seedTracked(repoRoot, packageRoot, [
+        {
+          path: HOOK,
+          profile: "claude",
+          sha256: hashContent(origin),
+          origin_sha256: hashContent(origin),
+        },
+      ]);
+      // Upstream ships exactly the consumer's patch.
+      createFile(repoRoot, HOOK, patched);
+      createFile(packageRoot, HOOK, patched);
+
+      const first = await update(repoRoot, packageRoot, "0.19.0");
+
+      expect(first.conflicts).toEqual([]);
+      expect(first.skipped.map((f) => f.path)).toContain(HOOK);
+      const manifest = readManifestFile(repoRoot);
+      expect(manifest.files.find((f) => f.path === HOOK)).toMatchObject({
+        sha256: hashContent(patched),
+        origin_sha256: hashContent(patched),
+      });
+      // Nothing was installed or updated, so the version does not move.
+      expect(manifest.version).toBe("0.18.0");
+
+      createFile(packageRoot, HOOK, "#!/bin/sh\n# v3\n");
+      const second = await update(repoRoot, packageRoot, "0.19.1");
+
+      expect(second.conflicts).toEqual([]);
+      expect(second.updated.map((f) => f.path)).toEqual([HOOK]);
+      expect(readFileSync(join(repoRoot, HOOK), "utf-8")).toBe("#!/bin/sh\n# v3\n");
+    });
+  });
+
+  describe("describeTrackedConflict", () => {
+    const a = "a".repeat(64);
+    const b = "b".repeat(64);
+
+    it("says local edit only when the package file is the installed one", () => {
+      expect(describeTrackedConflict(a, a)).toContain("Local edit only");
+    });
+
+    it("says upstream changed when the two differ", () => {
+      expect(describeTrackedConflict(a, b)).toContain("Upstream changed this file");
+    });
+
+    it.each(["unknown", "", "abc"])(
+      "claims nothing about upstream when the origin is %j (auto-migrated or legacy manifest)",
+      (origin) => {
+        const line = describeTrackedConflict(origin, b);
+        expect(line).toContain("not recorded");
+        expect(line).not.toContain("Upstream changed");
+        expect(line).not.toContain("Local edit only");
+      },
+    );
   });
 });

@@ -52,6 +52,11 @@ export interface UpdateFileResult {
    * no origin to compare against, so `originHash` repeats `packageHash`.
    */
   untracked?: true;
+  /**
+   * Set on a conflict that `--force` could not resolve: the backup copy
+   * failed, so the local file was kept instead of being overwritten.
+   */
+  backupError?: string;
 }
 
 /** Upstream changed a file whose conflict an earlier update reported and kept. */
@@ -72,8 +77,8 @@ export interface UpdateResult {
   installed: UpdateFileResult[];
   skipped: UpdateFileResult[];
   /**
-   * Untracked paths whose local file is byte-identical to the package's:
-   * added to the manifest, nothing written.
+   * Untracked paths whose local file has the same content hash as the
+   * package's: added to the manifest, nothing written.
    */
   adopted: UpdateFileResult[];
   /** Kept conflicts whose package file changed since they were last reported. */
@@ -102,6 +107,20 @@ export interface UpdateOptions {
    * directory-prefix entry (one ending in "/"). Defaults to none.
    */
   consumerOwnedPaths?: string[];
+}
+
+/**
+ * One line that says what a conflict on a tracked file means. A manifest
+ * written by auto-migration or from a legacy install has no usable origin
+ * hash ("unknown"), and then nothing can be said about upstream.
+ */
+export function describeTrackedConflict(originHash: string, packageHash: string): string {
+  if (!/^[0-9a-f]{64}$/.test(originHash)) {
+    return "The version this file was installed from is not recorded, so update cannot tell whether upstream changed it.";
+  }
+  return originHash === packageHash
+    ? "Local edit only: the package's file is the one you installed."
+    : "Upstream changed this file since the version you installed, and your copy does not have that change.";
 }
 
 /**
@@ -237,6 +256,31 @@ async function runReconciliation(
   let backupDir: string | null = null;
 
   /**
+   * `--force` on one conflicting file: back it up, then overwrite it. A file
+   * whose backup cannot be written is never overwritten; the reason is
+   * returned and the caller keeps the conflict.
+   */
+  async function backupThenOverwrite(
+    relPath: string,
+    localPath: string,
+    sourcePath: string,
+  ): Promise<string | null> {
+    backupDir ??= await createBackupDir(targetDir);
+    const backup = await backupFile(backupDir, localPath, relPath);
+    if (!backup.success) return backup.error ?? "backup failed";
+    await writeFile(localPath, await readFile(sourcePath, "utf-8"), "utf-8");
+    return null;
+  }
+
+  /**
+   * Tracked files whose local content already equals the package's while the
+   * manifest still holds an older origin: the consumer took upstream's
+   * version by hand, or upstream adopted their patch. The origin must follow,
+   * or the next upstream change to an unedited file reads as a conflict.
+   */
+  const originRefreshed = new Map<string, string>();
+
+  /**
    * Deliver a package file whose path is not in the manifest. The path is new
    * to this consumer's manifest, not necessarily to their repository: a file
    * may already be there (the consumer wrote it before the package shipped
@@ -267,9 +311,11 @@ async function runReconciliation(
       conflicts.push({ ...base, action: "conflict", localHash, untracked: true });
       return;
     }
-    backupDir ??= await createBackupDir(targetDir);
-    await backupFile(backupDir, localPath, relPath);
-    await writeFile(localPath, await readFile(sourcePath, "utf-8"), "utf-8");
+    const backupError = await backupThenOverwrite(relPath, localPath, sourcePath);
+    if (backupError !== null) {
+      conflicts.push({ ...base, action: "conflict", localHash, untracked: true, backupError });
+      return;
+    }
     updated.push({ ...base, action: "overwrite", localHash, untracked: true });
   }
 
@@ -352,20 +398,23 @@ async function runReconciliation(
       }
 
       case "skip": {
+        if (entry.origin_sha256 !== packageHash) {
+          originRefreshed.set(entry.path, packageHash);
+        }
         skipped.push(fileResult);
         break;
       }
 
       case "conflict": {
-        if (force) {
-          // Back up the conflicting file, then overwrite
-          backupDir ??= await createBackupDir(targetDir);
-          await backupFile(backupDir, localPath, entry.path);
-          const content = await readFile(packagePath, "utf-8");
-          await writeFile(localPath, content, "utf-8");
+        if (!force) {
+          conflicts.push(fileResult);
+          break;
+        }
+        const backupError = await backupThenOverwrite(entry.path, localPath, packagePath);
+        if (backupError === null) {
           updated.push({ ...fileResult, action: "overwrite" });
         } else {
-          conflicts.push(fileResult);
+          conflicts.push({ ...fileResult, backupError });
         }
         break;
       }
@@ -460,10 +509,10 @@ async function runReconciliation(
   const patchesChanged = JSON.stringify(localPatches) !== JSON.stringify(previousPatches);
 
   // Update manifest with new hashes for installed/updated files, and add
-  // newly discovered files. A run that only kept conflicts rewrites
-  // `local_patches` and leaves the version and the install time alone.
+  // newly discovered files. A run that only kept conflicts or refreshed a
+  // stale origin leaves the version and the install time alone.
   const filesChanged = installed.length > 0 || updated.length > 0 || adopted.length > 0;
-  if (filesChanged || patchesChanged) {
+  if (filesChanged || patchesChanged || originRefreshed.size > 0) {
     // Install-if-absent files (e.g. .claude/settings.json) are deliberately
     // never tracked in the manifest — see core/distribution/install-if-absent.ts.
     const installIfAbsentTargets = new Set(INSTALL_IF_ABSENT_FILES.map((f) => f.target));
@@ -491,6 +540,10 @@ async function runReconciliation(
               sha256: result.packageHash,
               origin_sha256: result.packageHash,
             };
+          }
+          const refreshed = originRefreshed.get(entry.path);
+          if (refreshed !== undefined) {
+            return { ...entry, sha256: refreshed, origin_sha256: refreshed };
           }
           return entry;
         }),
