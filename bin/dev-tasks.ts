@@ -442,7 +442,7 @@ async function main(): Promise<void> {
               }
             }
             process.stdout.write(
-              "\nYour files were kept. Compare each one with the package's copy, then use --force to back up the conflicting files and overwrite them. See docs/runbooks/runbook-update-dev-tasks.md.\n",
+              "\nYour files were kept. Compare each one with the package's copy, then use --force to back up the conflicting files and overwrite them. See https://github.com/llipe/dev-tasks/blob/main/docs/runbooks/runbook-update-dev-tasks.md\n",
             );
           }
         }
