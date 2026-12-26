@@ -165,7 +165,7 @@ dev-tasks unpin        # Remove the pin (update will use the local package versi
 | `--force`          | update     | Back up conflicting files, then overwrite them                      |
 | `--json`           | both       | Machine-readable output                                             |
 
-`update` never overwrites a locally modified managed file without `--force`; it reports the conflict and exits `14`.
+`update` never overwrites a locally modified managed file without `--force`; it reports the conflict and exits `14`. The same holds for a file of yours at a path the package ships for the first time: an identical file is adopted into the manifest, a different one is a conflict. Each conflict says whether upstream changed the file, and kept conflicts are recorded in the manifest's `local_patches`. See [`runbook-update-dev-tasks.md`](docs/runbooks/runbook-update-dev-tasks.md).
 
 ### Foundation Document Migration
 

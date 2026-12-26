@@ -21,6 +21,48 @@ export interface ManagedFileEntry {
 }
 
 /**
+ * A conflict `dev-tasks update` reported and left in place (issue #361): the
+ * consumer's file differs from the package's and was not overwritten.
+ *
+ * `origin_sha256` in a file entry never moves while a conflict is kept, so it
+ * cannot tell "upstream changed again" from "the same conflict as last time".
+ * This record keeps the package hash the conflict was last reported against.
+ */
+export interface LocalPatchEntry {
+  /** Relative path in the consumer repo. */
+  path: string;
+  /** Platform profile the path belongs to (or the root tag). */
+  profile: string;
+  /** SHA-256 of the package's file when the conflict was last reported. */
+  upstream_sha256: string;
+  /** Package version that carried `upstream_sha256`. */
+  version: string;
+  /** When this upstream hash was first recorded (ISO 8601). */
+  recorded_at: string;
+}
+
+function isLocalPatchEntry(value: unknown): value is LocalPatchEntry {
+  if (typeof value !== "object" || value === null) return false;
+  const v = value as Record<string, unknown>;
+  return (
+    typeof v.path === "string" &&
+    typeof v.profile === "string" &&
+    typeof v.upstream_sha256 === "string" &&
+    typeof v.version === "string" &&
+    typeof v.recorded_at === "string"
+  );
+}
+
+/**
+ * Read `local_patches` from a parsed manifest. The list is advisory: anything
+ * that is not a well-formed record is dropped instead of failing the read.
+ */
+function parseLocalPatches(value: unknown): LocalPatchEntry[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  return value.filter(isLocalPatchEntry);
+}
+
+/**
  * @deprecated Legacy skill entry — use ManagedFileEntry instead.
  */
 export interface SkillEntry {
@@ -42,6 +84,8 @@ export interface Manifest {
   /** @deprecated Legacy skills array — present in older manifests. */
   skills?: SkillEntry[];
   extraction: Record<string, unknown>;
+  /** Conflicts `update` reported and kept. Absent when there are none. */
+  local_patches?: LocalPatchEntry[];
 }
 
 const MANIFEST_DIR = ".dev-tasks";
@@ -80,6 +124,7 @@ export async function readManifest(repoRoot: string): Promise<Manifest | null> {
       };
     }
 
+    const localPatches = parseLocalPatches(parsed.local_patches);
     return {
       version: (parsed.version as string) ?? "unknown",
       pinned: (parsed.pinned as string) ?? "unknown",
@@ -87,6 +132,7 @@ export async function readManifest(repoRoot: string): Promise<Manifest | null> {
       files: (parsed.files as ManagedFileEntry[]) ?? [],
       skills: parsed.skills as SkillEntry[] | undefined,
       extraction: (parsed.extraction as Record<string, unknown>) ?? {},
+      ...(localPatches ? { local_patches: localPatches } : {}),
     };
   } catch (err: unknown) {
     if (err instanceof Error && "code" in err && (err as NodeJS.ErrnoException).code === "ENOENT") {

@@ -144,4 +144,67 @@ describe("core/distribution/manifest", () => {
       expect(result?.extraction).toEqual({ schema: { lastRun: "2024-01-01" } });
     });
   });
+
+  describe("local_patches (#361)", () => {
+    const patch = {
+      path: ".claude/hooks/git-guard.sh",
+      profile: "claude",
+      upstream_sha256: "a".repeat(64),
+      version: "0.19.0",
+      recorded_at: "2026-12-26T00:00:00.000Z",
+    };
+
+    function writeRaw(localPatches: unknown): void {
+      writeFileSync(
+        join(devTasksDir, "manifest.json"),
+        JSON.stringify({ ...sampleManifest, local_patches: localPatches }, null, 2) + "\n",
+        "utf-8",
+      );
+    }
+
+    it("round-trips local_patches through writeManifest and readManifest", async () => {
+      const manifest: Manifest = { ...sampleManifest, local_patches: [patch] };
+      await writeManifest(tmpDir, manifest);
+      expect(await readManifest(tmpDir)).toEqual(manifest);
+    });
+
+    it("has no local_patches key when the manifest file has none", async () => {
+      await writeManifest(tmpDir, sampleManifest);
+      const result = await readManifest(tmpDir);
+      expect(result).not.toBeNull();
+      expect("local_patches" in result!).toBe(false);
+    });
+
+    it("reads an empty list as an empty list", async () => {
+      writeRaw([]);
+      expect((await readManifest(tmpDir))?.local_patches).toEqual([]);
+    });
+
+    it.each(["path", "profile", "upstream_sha256", "version", "recorded_at"] as const)(
+      "drops a record whose %s is missing or not a string, and keeps the good one",
+      async (field) => {
+        const { [field]: _omitted, ...missing } = patch;
+        writeRaw([{ ...patch, [field]: 42 }, missing, { ...patch, [field]: null }, patch]);
+        expect((await readManifest(tmpDir))?.local_patches).toEqual([patch]);
+      },
+    );
+
+    it.each([
+      ["a string", "nope"],
+      ["an object", { path: "x" }],
+      ["a number", 1],
+      ["null", null],
+    ])("ignores local_patches when it is %s", async (_label, value) => {
+      writeRaw(value);
+      const result = await readManifest(tmpDir);
+      expect(result?.local_patches).toBeUndefined();
+      // The rest of the manifest still reads.
+      expect(result?.files).toEqual(sampleManifest.files);
+    });
+
+    it("drops list items that are not records", async () => {
+      writeRaw(["a string", 7, null, [patch], patch]);
+      expect((await readManifest(tmpDir))?.local_patches).toEqual([patch]);
+    });
+  });
 });
