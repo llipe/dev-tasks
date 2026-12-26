@@ -104,12 +104,13 @@ describe("registries list repo-knowledge (TC-218-03, TC-218-04, TC-218-05)", () 
 });
 
 describe("CHANGELOG names the repo-knowledge delivery (TC-218-06)", () => {
-  it("has an Unreleased entry naming the skill, the templates and graph.yml", () => {
-    const changelog = read("CHANGELOG.md");
-    const start = changelog.indexOf("## [Unreleased]");
-    expect(start).toBeGreaterThan(-1);
-    const next = changelog.indexOf("\n## [", start + 1);
-    const entry = changelog.slice(start, next === -1 ? undefined : next);
+  // The entry is found by its lines, not by its release heading: it was
+  // written under [Unreleased] and moved under [0.19.0] at that release.
+  it("has entries naming the skill, the templates and graph.yml", () => {
+    const entry = read("CHANGELOG.md")
+      .split("\n")
+      .filter((line) => line.startsWith("- ") && /\(#36[456](, #36[456])*\)$/.test(line))
+      .join("\n");
     expect(entry).toContain("repo-knowledge");
     expect(entry).toContain("templates/repo-knowledge/");
     expect(entry).toContain("graph.yml");
