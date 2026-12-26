@@ -150,4 +150,90 @@ describe("dev-tasks update (integration)", () => {
       expect(output.installed).toHaveLength(0);
     });
   });
+
+  // Issue #361: a path the package ships for the first time must not
+  // overwrite a file the consumer already has.
+  describe("a path that is new to the manifest but already exists locally (#361)", () => {
+    const SKILL = ".claude/skills/repo-knowledge/SKILL.md";
+    let tmpDir: string;
+
+    beforeEach(() => {
+      tmpDir = mkdtempSync(join(tmpdir(), "dev-tasks-update-361-"));
+      run(["install", "--profile", "claude"], { cwd: tmpDir });
+      // Put the consumer where an older release left them: the path is not in
+      // their manifest, and they wrote their own file there.
+      const manifestPath = join(tmpDir, ".dev-tasks", "manifest.json");
+      const manifest = JSON.parse(readFileSync(manifestPath, "utf-8")) as Manifest;
+      expect(manifest.files.some((f) => f.path === SKILL)).toBe(true);
+      manifest.files = manifest.files.filter((f) => f.path !== SKILL);
+      writeFileSync(manifestPath, JSON.stringify(manifest, null, 2), "utf-8");
+    });
+
+    afterEach(() => {
+      rmSync(tmpDir, { recursive: true, force: true });
+    });
+
+    const manifestOf = (): Manifest =>
+      JSON.parse(readFileSync(join(tmpDir, ".dev-tasks", "manifest.json"), "utf-8")) as Manifest;
+
+    it("keeps a different local file, exits 14 and says why", () => {
+      writeFileSync(join(tmpDir, SKILL), "# our own skill\n", "utf-8");
+
+      const result = run(["update"], { cwd: tmpDir });
+
+      expect(result.exitCode).toBe(14);
+      expect(readFileSync(join(tmpDir, SKILL), "utf-8")).toBe("# our own skill\n");
+      expect(result.stdout).toContain(`✗ ${SKILL}`);
+      expect(result.stdout).toContain("ships this path for the first time");
+      expect(result.stdout).toContain("It was not overwritten.");
+      expect(result.stdout).not.toContain(`+ ${SKILL}`);
+      expect(manifestOf().local_patches?.map((p) => p.path)).toEqual([SKILL]);
+    });
+
+    it("reports the conflict as untracked in --json", () => {
+      writeFileSync(join(tmpDir, SKILL), "# our own skill\n", "utf-8");
+
+      const result = run(["update", "--json"], { cwd: tmpDir });
+
+      expect(result.exitCode).toBe(14);
+      const output = JSON.parse(result.stdout) as {
+        conflicts: { path: string; untracked: boolean }[];
+        adopted: unknown[];
+        patchedUpstreamChanged: unknown[];
+      };
+      expect(output.conflicts).toEqual([expect.objectContaining({ path: SKILL, untracked: true })]);
+      expect(output.adopted).toEqual([]);
+      expect(output.patchedUpstreamChanged).toEqual([]);
+    });
+
+    it("adopts an identical local file and exits 0", () => {
+      const result = run(["update"], { cwd: tmpDir });
+
+      expect(result.exitCode).toBe(0);
+      expect(result.stdout).toContain(`= ${SKILL}`);
+      expect(manifestOf().files.some((f) => f.path === SKILL)).toBe(true);
+      expect(manifestOf().local_patches).toBeUndefined();
+    });
+
+    it("tells a local-only edit from a file upstream changed", () => {
+      const manifest = manifestOf();
+      const [localOnly, behind] = manifest.files.filter((f) => f.profile === "claude");
+      writeFileSync(join(tmpDir, localOnly.path), "# edited here\n", "utf-8");
+      writeFileSync(join(tmpDir, behind.path), "# edited here too\n", "utf-8");
+      // `behind` was installed from an older package file.
+      behind.origin_sha256 = "0".repeat(64);
+      writeFileSync(
+        join(tmpDir, ".dev-tasks", "manifest.json"),
+        JSON.stringify(manifest, null, 2),
+        "utf-8",
+      );
+
+      const result = run(["update"], { cwd: tmpDir });
+
+      expect(result.exitCode).toBe(14);
+      const after = (path: string): string => result.stdout.split(`✗ ${path}\n`)[1] ?? "";
+      expect(after(localOnly.path).split("✗")[0]).toContain("Local edit only");
+      expect(after(behind.path).split("✗")[0]).toContain("Upstream changed this file");
+    });
+  });
 });

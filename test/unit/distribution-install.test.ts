@@ -88,6 +88,47 @@ describe("core/distribution/install — installFiles()", () => {
     });
   });
 
+  describe("local_patches (#361)", () => {
+    it("drops the records of the installed profile and keeps another profile's", async () => {
+      createFile(sourceDir, ".claude/agents/developer.md", "# Claude Dev");
+      const patch = (path: string, profile: string) => ({
+        path,
+        profile,
+        upstream_sha256: sha256("upstream"),
+        version: "0.1.0",
+        recorded_at: "2026-12-26T00:00:00.000Z",
+      });
+      createFile(
+        targetDir,
+        ".dev-tasks/manifest.json",
+        JSON.stringify({
+          version: "0.1.0",
+          pinned: "0.1.0",
+          installed_at: "2026-01-01T00:00:00.000Z",
+          files: [],
+          extraction: {},
+          local_patches: [
+            patch(".claude/agents/developer.md", "claude"),
+            patch(".kiro/hooks/git-guard.sh", "kiro"),
+          ],
+        }),
+      );
+
+      await installFiles({
+        sourceDir,
+        targetDir,
+        version: "0.2.0",
+        pin: "0.2.0",
+        profile: "claude",
+      });
+
+      const manifest = JSON.parse(
+        readFileSync(join(targetDir, ".dev-tasks/manifest.json"), "utf-8"),
+      ) as Manifest;
+      expect(manifest.local_patches).toEqual([patch(".kiro/hooks/git-guard.sh", "kiro")]);
+    });
+  });
+
   describe("profile: kiro", () => {
     it("copies kiro agents and steering files", async () => {
       createFile(sourceDir, ".kiro/agents/developer.md", "# Kiro Dev");
