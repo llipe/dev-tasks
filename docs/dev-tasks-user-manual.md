@@ -200,7 +200,9 @@ Decision tree:
 | `localHash == originHash` AND `packageHash` differs      | **overwrite** | User hasn't edited; safe to update                    |
 | `localHash != originHash` AND `localHash != packageHash` | **conflict**  | User edited AND package changed — cannot auto-resolve |
 
-A conflict also covers a local edit of a file the package has not changed (`originHash == packageHash`). The report tells the two apart: "Local edit only" or "Upstream changed this file since the version you installed".
+A conflict also covers a local edit of a file the package has not changed (`originHash == packageHash`). The report tells the two apart: "Local edit only" or "Upstream changed this file since the version you installed". When the manifest has no usable origin hash (auto-migrated or legacy installs record `unknown`), it says the installed version is not recorded.
+
+On a **skip** where `originHash` differs from `packageHash`, `update` moves the manifest's origin to the package hash: the local file already is the package's file, and a stale origin would turn the next upstream change into a false conflict.
 
 #### Files the package ships for the first time
 
@@ -212,7 +214,7 @@ A package file that is not in the manifest is new to this repository's install. 
 | Identical to the package file | **adopted** — tracked in the manifest, nothing written                            |
 | Different                     | **conflict** — kept and reported (`"untracked": true` in `--json`), never tracked |
 
-With `--force` a different file is backed up, overwritten and tracked, like any other conflict.
+With `--force` a different file is backed up, overwritten and tracked, like any other conflict. A file whose backup cannot be written is never overwritten: it stays a conflict, with the reason (`backupError` in `--json`).
 
 #### Kept conflicts
 
