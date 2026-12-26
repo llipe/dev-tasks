@@ -32,6 +32,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- fix(update): `dev-tasks update` no longer overwrites a file the consumer already has at a path the package ships for the first time. An identical file is adopted into the manifest with nothing written; a different one is kept and reported as a conflict (exit `14`, `"untracked": true` in `--json`), and with `--force` it is backed up before it is overwritten. The same guard covers root files. Earlier releases wrote the package's file over it with no conflict and no backup (#361)
+- fix(update): every conflict says whether upstream changed the file ("Upstream changed this file since the version you installed") or the edit is local only, and a kept conflict is recorded in the manifest's new `local_patches` list. When the package file of a recorded conflict changes again, the next update reports it once, with the old and new package hashes and versions (`patchedUpstreamChanged` in `--json`). `install` keeps the records of profiles it does not reinstall. New runbook `docs/runbooks/runbook-update-dev-tasks.md` (#361)
 - fix(merge-gate): a pattern with an empty segment, such as `docs//x`, is invalid instead of silently matching nothing (#374)
 - fix(merge-gate): door selection counts distinct file names, so a duplicated entry in the files list gives no door, and the detail names the mismatch instead of "no changed files" (#374)
 - fix(merge-gate): a comment by the reviewer App marked for the head commit whose header is not recognised now counts as the newest verdict and fails `review` on every door, instead of being ignored (#374)
