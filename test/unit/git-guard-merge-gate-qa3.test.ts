@@ -164,12 +164,42 @@ describe("QA3 timings", () => {
   });
 
   // #389: macOS runs the hook with bash 3.2, where a pattern substitution over
-  // the whole command took minutes. This command names no `gh api` at all.
+  // the whole command took minutes. This command names no `gh api` at all. It leads with `ls` because the
+  // executed view cuts an `echo`, `printf` or `cat` segment to its command word.
   it("judges a 20 KB command that names no gh api in under 5 s (#389)", () => {
-    const result = runHook(`printf '%s' '${"x".repeat(20480)}'`);
+    const result = runHook(`ls '${"x".repeat(20480)}'`);
     expect(result.status).toBe(0);
     expect(result.ms).toBeLessThan(5000);
   });
+
+  // #389: the removal of quotes and backslashes decides whether the raw API
+  // merge check runs at all, so a merge whose `gh` and `api` are split by a
+  // quote and a backslash must still be found after 20 KB of quoted padding.
+  it("blocks a quote-split merge after 20 KB of quoted padding in under 5 s (#389)", () => {
+    const result = runHook(`printf '%s' '${"x".repeat(20480)}'; g"h" a\\pi -X PUT ${EP}`);
+    expect(result.status).toBe(2);
+    expect(result.ms).toBeLessThan(5000);
+  });
+
+  // #389: the characters the hook removes are the whole command here.
+  it.each([
+    ["quote characters", `""''`.repeat(5120)],
+    ["backslashes", `echo ${"\\\\".repeat(10240)}`],
+  ])("allows a 20 KB command made of %s in under 5 s (#389)", (_label, command) => {
+    const result = runHook(command);
+    expect(result.status).toBe(0);
+    expect(result.ms).toBeLessThan(5000);
+  });
+
+  // #389: a backslash inside `api`, and the same merge under the C and UTF-8
+  // locales, where `tr` reads the non-ASCII text before it byte by byte or
+  // character by character.
+  it.each<Record<string, string>>([{}, { LC_ALL: "C" }, { LC_ALL: "en_US.UTF-8" }])(
+    "blocks gh a\\pi after non-ASCII text with env %j (#389)",
+    (env) => {
+      expect(runHook(`echo 'café ñ 日本'; gh a\\pi -X PUT ${EP}`, env).status).toBe(2);
+    },
+  );
 });
 
 describe("QA3 must-fix Q3-1: a quoted value before the method or endpoint", () => {
