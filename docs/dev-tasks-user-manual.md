@@ -88,6 +88,22 @@ Key fields per file entry:
 - `origin_sha256` — hash as originally shipped (used for conflict detection during updates)
 - `profile` — which platform this file belongs to
 
+`update` adds a `local_patches` list when it keeps a conflict, and removes it when none is left:
+
+```json
+"local_patches": [
+  {
+    "path": ".claude/hooks/git-guard.sh",
+    "profile": "claude",
+    "upstream_sha256": "def456...",
+    "version": "0.19.0",
+    "recorded_at": "2026-12-26T10:00:00.000Z"
+  }
+]
+```
+
+Each record holds the package hash and version the conflict was last reported against. A file entry's `origin_sha256` does not move while a conflict is kept, so this record is what lets a later `update` say that upstream changed the file again.
+
 ### Manifest Merging
 
 Installing a single profile does **not** erase entries from other profiles. For example:
@@ -183,6 +199,26 @@ Decision tree:
 | `localHash == packageHash`                               | **skip**      | Already up to date                                    |
 | `localHash == originHash` AND `packageHash` differs      | **overwrite** | User hasn't edited; safe to update                    |
 | `localHash != originHash` AND `localHash != packageHash` | **conflict**  | User edited AND package changed — cannot auto-resolve |
+
+A conflict also covers a local edit of a file the package has not changed (`originHash == packageHash`). The report tells the two apart: "Local edit only" or "Upstream changed this file since the version you installed". When the manifest has no usable origin hash (auto-migrated or legacy installs record `unknown`), it says the installed version is not recorded.
+
+On a **skip** where `originHash` differs from `packageHash`, `update` moves the manifest's origin to the package hash: the local file already is the package's file, and a stale origin would turn the next upstream change into a false conflict.
+
+#### Files the package ships for the first time
+
+A package file that is not in the manifest is new to this repository's install. `update` looks at the path before writing:
+
+| Local file at that path       | Result                                                                            |
+| ----------------------------- | --------------------------------------------------------------------------------- |
+| None                          | **install** — the file is copied and tracked                                      |
+| Identical to the package file | **adopted** — tracked in the manifest, nothing written                            |
+| Different                     | **conflict** — kept and reported (`"untracked": true` in `--json`), never tracked |
+
+With `--force` a different file is backed up, overwritten and tracked, like any other conflict. A file whose backup cannot be written is never overwritten: it stays a conflict, with the reason (`backupError` in `--json`).
+
+#### Kept conflicts
+
+Every conflict that is kept is recorded in the manifest's `local_patches` (see [Manifest](#manifest)). When the package file of a recorded conflict changes, the next `update` prints it once under "Upstream changed N file(s) you patched", with the old and new package hashes and versions, and lists it in `patchedUpstreamChanged` in `--json`. A run that only keeps conflicts leaves the manifest's `version` and `installed_at` unchanged.
 
 #### Pin-aware fetching
 

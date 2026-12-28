@@ -37,6 +37,7 @@ const TEMPLATE_DIR = join(ROOT, "templates/runbooks");
  * `runbook-refresh-dependency-graph` arrived with the `graph.yml` workflow
  * template (S-217, #365; DF-01).
  * `runbook-operate-merge-gate` arrived with the merge gate (S-009, #380; FR-38).
+ * `runbook-update-dev-tasks` arrived with the update conflict report (#361).
  */
 const EXPECTED_RUNBOOKS = [
   "runbook-configure-branch-protection",
@@ -54,6 +55,7 @@ const EXPECTED_RUNBOOKS = [
   "runbook-setup-simplicity-tooling",
   "runbook-setup-supabase-local",
   "runbook-troubleshoot-hooks",
+  "runbook-update-dev-tasks",
 ];
 
 /** FR-48's five fixed body headings, in order. */

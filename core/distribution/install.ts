@@ -184,6 +184,14 @@ export async function installFiles(options: InstallOptions): Promise<InstallResu
     const preservedFiles = existing.files.filter((f) => !installedProfileSet.has(f.profile));
     manifest.files = [...preservedFiles, ...managedFiles];
     manifest.extraction = existing.extraction;
+    // Install overwrites every file of the installed profiles, so their kept
+    // conflicts are gone; a record for another profile's file still stands.
+    const preservedPatches = (existing.local_patches ?? []).filter(
+      (p) => !installedProfileSet.has(p.profile),
+    );
+    if (preservedPatches.length > 0) {
+      manifest.local_patches = preservedPatches;
+    }
   }
 
   await writeManifest(targetDir, manifest);

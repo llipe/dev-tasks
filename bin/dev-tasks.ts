@@ -18,7 +18,7 @@ import {
 import { ExitCode } from "#core/exit-codes.js";
 import { installFiles } from "#core/distribution/install.js";
 import { isValidProfile, VALID_PROFILES, type Profile } from "#core/distribution/profiles.js";
-import { runUpdate } from "#core/distribution/update.js";
+import { runUpdate, describeTrackedConflict } from "#core/distribution/update.js";
 import { writePin, removePin } from "#core/distribution/pin.js";
 import { getStatus } from "#core/distribution/status.js";
 import { runDoctor } from "#core/distribution/doctor.js";
@@ -340,10 +340,18 @@ async function main(): Promise<void> {
                 localHash: c.localHash,
                 originHash: c.originHash,
                 packageHash: c.packageHash,
+                untracked: c.untracked === true,
+                backupError: c.backupError ?? null,
               })),
+              adopted: result.adopted.map((a) => ({
+                path: a.path,
+                action: a.action,
+              })),
+              patchedUpstreamChanged: result.patchedUpstreamChanged,
               updated: result.updated.map((u) => ({
                 path: u.path,
                 action: u.action,
+                untracked: u.untracked === true,
               })),
               installed: result.installed.map((i) => ({
                 path: i.path,
@@ -371,7 +379,8 @@ async function main(): Promise<void> {
           result.installed.length === 0 &&
           result.updated.length === 0 &&
           result.conflicts.length === 0 &&
-          result.skipped.length === 0
+          result.skipped.length === 0 &&
+          result.adopted.length === 0
         ) {
           process.stdout.write("Nothing to update — no manifest found or no files installed.\n");
         } else {
@@ -387,6 +396,14 @@ async function main(): Promise<void> {
               process.stdout.write(`  ↑ ${f.path}\n`);
             }
           }
+          if (result.adopted.length > 0) {
+            process.stdout.write(
+              `Adopted ${result.adopted.length} file(s) already present and identical to the package:\n`,
+            );
+            for (const f of result.adopted) {
+              process.stdout.write(`  = ${f.path}\n`);
+            }
+          }
           if (result.skipped.length > 0) {
             process.stdout.write(`Skipped ${result.skipped.length} file(s) (up to date).\n`);
           }
@@ -398,10 +415,35 @@ async function main(): Promise<void> {
             for (const c of result.conflicts) {
               process.stdout.write(`  ✗ ${c.path}\n`);
               process.stdout.write(`    local:   ${c.localHash}\n`);
+              if (c.backupError) {
+                process.stdout.write(
+                  `    Not overwritten: its backup could not be written (${c.backupError}).\n`,
+                );
+              }
+              if (c.untracked) {
+                process.stdout.write(`    package: ${c.packageHash}\n`);
+                process.stdout.write(
+                  "    The package ships this path for the first time and your repository already has a different file there. It was not overwritten.\n",
+                );
+                continue;
+              }
               process.stdout.write(`    origin:  ${c.originHash}\n`);
               process.stdout.write(`    package: ${c.packageHash}\n`);
+              process.stdout.write(`    ${describeTrackedConflict(c.originHash, c.packageHash)}\n`);
             }
-            process.stdout.write("\nUse --force to backup conflicting files and overwrite.\n");
+            if (result.patchedUpstreamChanged.length > 0) {
+              process.stdout.write(
+                `\nUpstream changed ${result.patchedUpstreamChanged.length} file(s) you patched, since the last update:\n`,
+              );
+              for (const p of result.patchedUpstreamChanged) {
+                process.stdout.write(
+                  `  ! ${p.path}: ${p.previousUpstreamHash.slice(0, 12)} (${p.previousVersion}) → ${p.upstreamHash.slice(0, 12)} (${result.resolvedVersion})\n`,
+                );
+              }
+            }
+            process.stdout.write(
+              "\nYour files were kept. Compare each one with the package's copy, then use --force to back up the conflicting files and overwrite them. See https://github.com/llipe/dev-tasks/blob/main/docs/runbooks/runbook-update-dev-tasks.md\n",
+            );
           }
         }
       }
