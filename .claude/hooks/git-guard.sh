@@ -1222,7 +1222,10 @@ _gh_api_rest_check() {
   fi
 }
 
-_gh_api_unq="${exec_norm//[\"\'\\]/}"
+# Quotes and backslashes are removed with `tr`, not `${var//…/}`: bash 3.2
+# (the stock macOS bash) takes minutes for that substitution on a 20 KB
+# command, and this line runs for every command (#389).
+_gh_api_unq="$(printf '%s' "$exec_norm" | tr -d "\"'\\\\")"
 if [[ "$_gh_api_unq" == *gh*api* ]]; then
   _gh_api_ctxmut=0
   _gh_api_ctxfeed=0
