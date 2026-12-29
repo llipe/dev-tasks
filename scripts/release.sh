@@ -279,35 +279,42 @@ ensure_changelog_exists() {
 }
 
 # Prints the state of the first "## [" heading of CHANGELOG.md:
-#   entries  it is "## [Unreleased]" and something is written under it
-#   empty    it is "## [Unreleased]" and nothing is written under it
+#   entries  it is an Unreleased heading and something is written under it
+#   empty    it is an Unreleased heading and nothing is written under it;
+#            "### Added"-style sub-headings with no line below them are nothing
 #   absent   it is a version heading, or the file has no heading (or no file)
-# Only the first heading counts: an "## [Unreleased]" further down is left alone.
+# Only the first heading counts: an Unreleased heading further down is left
+# alone. "## [unreleased]" and "## [Unreleased] - wip" are Unreleased headings.
 unreleased_state() {
   [ -f "$CHANGELOG_FILE" ] || { printf 'absent'; return; }
   awk '
     /^## \[/ {
-      if (!seen) { seen = 1; if ($0 !~ /^## \[Unreleased\][[:space:]]*$/) { print "absent"; done = 1; exit } ; next }
+      if (!seen) { seen = 1; if ($0 !~ /^## \[[Uu]nreleased\]/) { print "absent"; done = 1; exit } ; next }
       exit
     }
+    seen && /^###+[[:space:]]/ { next }
     seen && /[^[:space:]]/ { print "entries"; done = 1; exit }
     END { if (!done) print (seen ? "empty" : "absent") }
   ' "$CHANGELOG_FILE"
 }
 
-# True when CHANGELOG.md has a "## [<version>]" heading.
+# True when CHANGELOG.md has a "## [<version>]" heading outside a code fence.
 changelog_has_version() {
-  [ -f "$CHANGELOG_FILE" ] && grep -qF "## [$1]" "$CHANGELOG_FILE" && \
-    awk -v h="## [$1]" 'index($0, h) == 1 { found = 1 } END { exit !found }' "$CHANGELOG_FILE"
+  [ -f "$CHANGELOG_FILE" ] || return 1
+  awk -v h="## [$1]" '
+    /^[[:space:]]*(```|~~~)/ { fenced = !fenced; next }
+    !fenced && index($0, h) == 1 { found = 1 }
+    END { exit !found }
+  ' "$CHANGELOG_FILE"
 }
 
-# Curated path: rename the first "## [Unreleased]" to "## [<version>] - <date>"
+# Curated path: rename the first Unreleased heading to "## [<version>] - <date>"
 # and put an empty "## [Unreleased]" above it. Every other line is kept.
 promote_unreleased() {
   local version="$1" date="$2" tmp_file
   tmp_file=$(mktemp)
   awk -v heading="## [${version}] - ${date}" '
-    !done && /^## \[Unreleased\][[:space:]]*$/ { print "## [Unreleased]"; print ""; print heading; done = 1; next }
+    !done && /^## \[[Uu]nreleased\]/ { print "## [Unreleased]"; print ""; print heading; done = 1; next }
     { print }
   ' "$CHANGELOG_FILE" > "$tmp_file"
   cat "$tmp_file" > "$CHANGELOG_FILE"
@@ -323,7 +330,7 @@ insert_changelog_entry() {
 
   if grep -q "^## \[[0-9]" "$CHANGELOG_FILE" 2>/dev/null; then
     local inserted=false
-    while IFS= read -r line; do
+    while IFS= read -r line || [ -n "$line" ]; do
       if [ "$inserted" = false ] && printf '%s' "$line" | grep -q "^## \[[0-9]"; then
         printf '%s\n\n' "$entry" >> "$tmp_file"
         inserted=true
@@ -380,6 +387,13 @@ main() {
     commit_range="HEAD"
     prev_tag="0.0.0"
   else
+    # A last tag that origin does not have is a release whose tag push failed.
+    # Cutting another version on top of it would leave that tag unpublished.
+    local prev_on_remote
+    prev_on_remote=$(git -C "$REPO_ROOT" ls-remote --tags origin "refs/tags/${prev_tag}") || die "Could not read the tags of 'origin'. Check the remote and your network, then retry."
+    if [ -z "$prev_on_remote" ]; then
+      die "The last tag '${prev_tag}' exists here but not on origin: an earlier run did not push it. Finish that release with 'git push origin main ${prev_tag}' before you cut another."
+    fi
     commit_range="${prev_tag}..HEAD"
     info "Previous version: ${prev_tag}"
   fi
@@ -414,9 +428,18 @@ main() {
   new_version=$(bump_version "$prev_tag" "$increment")
   local new_tag="v${new_version}"
 
-  # Check if tag already exists
-  if git -C "$REPO_ROOT" rev-parse "$new_tag" >/dev/null 2>&1; then
-    die "Tag '${new_tag}' already exists. Choose a different increment or remove the existing tag."
+  # Check if the tag already exists, here or on the remote. A tag that exists
+  # only here is a release whose tag push failed: push that tag, do not rerun.
+  local remote_tag
+  remote_tag=$(git -C "$REPO_ROOT" ls-remote --tags origin "refs/tags/${new_tag}") || die "Could not read the tags of 'origin'. Check the remote and your network, then retry."
+  if git -C "$REPO_ROOT" rev-parse -q --verify "refs/tags/${new_tag}" >/dev/null 2>&1; then
+    if [ -z "$remote_tag" ]; then
+      die "Tag '${new_tag}' exists here but not on origin: an earlier run did not push it. Finish that release with 'git push origin main ${new_tag}'. Do not rerun this script for it."
+    fi
+    die "Tag '${new_tag}' already exists. Choose a different increment."
+  fi
+  if [ -n "$remote_tag" ]; then
+    die "Tag '${new_tag}' already exists on origin. Run 'git fetch --tags origin', then choose a different increment."
   fi
 
   info "New version: ${new_version} (${new_tag})"
@@ -430,7 +453,13 @@ main() {
   if changelog_has_version "$new_version"; then has_heading=true; fi
 
   local prev_version="${prev_tag#v}"
-  if [ -n "$pkg_version" ] && [ "$pkg_version" != "$new_version" ] && [ "$pkg_version" != "$prev_version" ] && [ "$prev_version" != "0.0.0" ]; then
+  if [ -f "$pkg_file" ] && [ -z "$pkg_version" ]; then
+    die "package.json has no version. Set it to ${prev_version} through a pull request, then retry."
+  fi
+  if [ -n "$pkg_version" ] && [ "$pkg_version" != "$new_version" ] && [ "$pkg_version" != "$prev_version" ]; then
+    if [ "$prev_version" = "0.0.0" ]; then
+      die "No release tag is reachable from HEAD, package.json is at ${pkg_version}, and '${increment}' gives ${new_version}. Run 'git fetch --tags origin' if tags are missing; for a first release set package.json to ${new_version} or 0.0.0."
+    fi
     die "package.json is at ${pkg_version}, the last tag is ${prev_tag}, and '${increment}' gives ${new_version}. If ${pkg_version} is the release you prepared, use the increment that leads to it; otherwise set package.json back to ${prev_version}."
   fi
 
@@ -495,8 +524,11 @@ main() {
   info "Created tag: ${new_tag}"
 
   # Push commit and tag
-  git -C "$REPO_ROOT" push origin main
-  git -C "$REPO_ROOT" push origin "$new_tag"
+  # From here the tag exists locally. If a push fails, finish by pushing; a
+  # rerun refuses (the tag exists) rather than cut another version.
+  if ! git -C "$REPO_ROOT" push origin main || ! git -C "$REPO_ROOT" push origin "$new_tag"; then
+    die "The push failed. The tag '${new_tag}' exists here only. Fix the cause, then run 'git push origin main ${new_tag}'. Do not rerun this script and do not delete the tag."
+  fi
   info "Pushed release commit and tag: ${new_tag}"
 
   # Summary

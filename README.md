@@ -567,10 +567,10 @@ git pull origin main
 
 The script:
 
-1. Validates pre-flight conditions (branch, clean tree, format check).
+1. Validates pre-flight conditions (branch, clean tree, local `main` equal to `origin/main`, format check).
 2. Turns the hand-written `## [Unreleased]` section of `CHANGELOG.md` into the new version's entry, with an empty `## [Unreleased]` above it. When that section is empty it generates an entry from commit history, and when a version pull request already set the version and the changelog it changes no file.
-3. Updates `package.json` version.
-4. Commits (`chore(release): v<version>`), creates an annotated tag, and pushes.
+3. Updates `package.json` version, unless it already carries the new version.
+4. Commits (`chore(release): v<version>`) when it changed a file, creates an annotated tag, and pushes.
 5. The tag push triggers CI workflows:
    - `.github/workflows/release-bundle.yml` — builds the tarball and creates a GitHub Release
    - `.github/workflows/publish-npm.yml` — publishes to npm as `@llipe.com/dev-tasks`

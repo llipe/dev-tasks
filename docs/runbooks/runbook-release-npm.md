@@ -103,7 +103,12 @@ also has entries under `## [Unreleased]`, or an increment that does not lead
 to the version `package.json` already carries. The message says which, and
 the fix goes through a pull request.
 
-Only the first `## [Unreleased]` counts. Entries are written by hand in each
+If a push fails after the tag was created, the tag exists only in your
+clone. Fix the cause and run `git push origin main vX.Y.Z`. Do not rerun the
+script and do not delete the tag; a rerun refuses and says the same.
+
+Only the first `## [Unreleased]` counts, and sub-headings such as `### Added`
+with nothing under them count as empty. Entries are written by hand in each
 pull request, so read the section before you run the script: what is under it
 becomes the release's changelog as it stands.
 

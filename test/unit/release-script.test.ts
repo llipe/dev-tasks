@@ -210,6 +210,67 @@ describe("release.sh with a hand-written [Unreleased] section (#391)", () => {
     expect(changelog.startsWith(HEADER + `## [0.19.0] - ${DATE}\n`)).toBe(true);
     expect(changelog).toContain("- feat: a new feature (#2)");
   });
+
+  it("treats an [Unreleased] with sub-headings and no bullet as having no entries", () => {
+    const repo = makeRepo({
+      changelog: HEADER + "## [Unreleased]\n\n### Added\n\n### Fixed\n\n" + OLD_ENTRY,
+      version: "0.18.0",
+      prevTag: "v0.18.0",
+    });
+    const result = release(repo, "minor");
+    expect(result.status, result.out).toBe(0);
+    const changelog = read(repo, "CHANGELOG.md");
+    // Nothing was written by hand, so the entry comes from commit titles: the
+    // released version must not be a pair of empty sub-headings.
+    const released = changelog.slice(changelog.indexOf("## [0.19.0]")).split(/^## \[/m)[1];
+    expect(released).toContain("- feat: a new feature (#2)");
+    expect(released).toMatch(/^- /m);
+  });
+
+  it("does not take a pre-release heading for the new version's heading", () => {
+    const preRelease = "## [0.19.0-rc.1] - 2026-12-01\n\n### Added\n\n- feat: a candidate (#4)\n\n";
+    const repo = makeRepo({
+      changelog: HEADER + UNRELEASED_WITH_ENTRIES + preRelease + OLD_ENTRY,
+      version: "0.18.0",
+      prevTag: "v0.18.0",
+    });
+    const result = release(repo, "minor");
+    expect(result.status, result.out).toBe(0);
+    expect(read(repo, "CHANGELOG.md")).toBe(
+      HEADER +
+        "## [Unreleased]\n\n" +
+        UNRELEASED_WITH_ENTRIES.replace("## [Unreleased]", `## [0.19.0] - ${DATE}`) +
+        preRelease +
+        OLD_ENTRY,
+    );
+    expect(git(repo, "log", "-1", "--format=%s")).toBe("chore(release): v0.19.0");
+    expect(remoteTags(repo)).toEqual(["v0.18.0", "v0.19.0"]);
+  });
+
+  it("renames [Unreleased] on an initial release, when the repository has no tag", () => {
+    const repo = makeRepo({
+      changelog: HEADER + UNRELEASED_WITH_ENTRIES,
+      version: "0.0.0",
+      prevTag: "v0.0.0",
+    });
+    // makeRepo always tags its first commit: remove the tag here and on the
+    // remote, so the pre-flight fetch cannot bring it back.
+    git(repo, "tag", "-d", "v0.0.0");
+    git(repo, "push", "-q", "origin", ":refs/tags/v0.0.0");
+    expect(git(repo, "tag", "-l")).toBe("");
+
+    const result = release(repo, "minor");
+    expect(result.status, result.out).toBe(0);
+    expect(result.out).toContain("initial release");
+    expect(read(repo, "CHANGELOG.md")).toBe(
+      HEADER +
+        "## [Unreleased]\n\n" +
+        UNRELEASED_WITH_ENTRIES.replace("## [Unreleased]", `## [0.1.0] - ${DATE}`),
+    );
+    expect(JSON.parse(read(repo, "package.json")).version).toBe("0.1.0");
+    expect(git(repo, "rev-parse", "v0.1.0^{commit}")).toBe(git(repo, "rev-parse", "HEAD"));
+    expect(remoteTags(repo)).toEqual(["v0.1.0"]);
+  });
 });
 
 const PREPARED =
@@ -248,7 +309,9 @@ describe("release.sh on a release that is already prepared (#391)", () => {
       prevTag: "v0.18.0",
     });
     const before = git(repo, "rev-parse", "HEAD");
-    expectUntouched(repo, before, release(repo, "minor"));
+    const result = release(repo, "minor");
+    expectUntouched(repo, before, result);
+    expect(result.out).toContain("also has entries under '## [Unreleased]'");
   });
 
   it("stops when package.json carries the new version and the changelog has no heading for it", () => {
@@ -258,13 +321,17 @@ describe("release.sh on a release that is already prepared (#391)", () => {
       prevTag: "v0.18.0",
     });
     const before = git(repo, "rev-parse", "HEAD");
-    expectUntouched(repo, before, release(repo, "minor"));
+    const result = release(repo, "minor");
+    expectUntouched(repo, before, result);
+    expect(result.out).toContain("CHANGELOG.md has no '## [0.19.0]' heading");
   });
 
   it("stops when the changelog has the new version's heading and package.json does not", () => {
     const repo = makeRepo({ changelog: PREPARED, version: "0.18.0", prevTag: "v0.18.0" });
     const before = git(repo, "rev-parse", "HEAD");
-    expectUntouched(repo, before, release(repo, "minor"));
+    const result = release(repo, "minor");
+    expectUntouched(repo, before, result);
+    expect(result.out).toContain("but package.json is at 0.18.0");
   });
 });
 
@@ -282,6 +349,56 @@ describe("release.sh pre-flight (#391)", () => {
     const result = release(repo, "minor");
     expectUntouched(repo, before, result);
     expect(result.out).toContain("origin/main");
+  });
+
+  it("stops when the working tree is dirty and leaves the edit, the commit and the tags alone", () => {
+    const repo = makeRepo({
+      changelog: HEADER + UNRELEASED_WITH_ENTRIES + OLD_ENTRY,
+      version: "0.18.0",
+      prevTag: "v0.18.0",
+    });
+    const before = git(repo, "rev-parse", "HEAD");
+    const changelog = read(repo, "CHANGELOG.md");
+    writeFileSync(join(repo.dir, "feature.txt"), "an edit that is not committed\n");
+
+    const result = release(repo, "minor");
+    expect(result.status, result.out).not.toBe(0);
+    expect(result.out).toContain("Working tree is dirty");
+    expect(git(repo, "rev-parse", "HEAD")).toBe(before);
+    expect(git(repo, "status", "--porcelain")).toBe("M feature.txt");
+    expect(read(repo, "feature.txt")).toBe("an edit that is not committed\n");
+    expect(read(repo, "CHANGELOG.md")).toBe(changelog);
+    expect(git(repo, "tag", "-l")).toBe("v0.18.0");
+    expect(remoteTags(repo)).toEqual(["v0.18.0"]);
+    expect(git({ dir: repo.remote, env: repo.env }, "rev-parse", "main")).toBe(before);
+  });
+
+  it("stops when a tag for the new version already exists, and does not move it", () => {
+    const repo = makeRepo({
+      changelog: HEADER + UNRELEASED_WITH_ENTRIES + OLD_ENTRY,
+      version: "0.18.0",
+      prevTag: "v0.18.0",
+    });
+    const before = git(repo, "rev-parse", "HEAD");
+    // The tag sits on a commit HEAD does not descend from, so `git describe`
+    // still reports v0.18.0 as the previous version.
+    const elsewhere = git(
+      repo,
+      "commit-tree",
+      git(repo, "rev-parse", "HEAD^{tree}"),
+      "-m",
+      "chore: elsewhere",
+    );
+    git(repo, "tag", "-a", "v0.19.0", elsewhere, "-m", "Release v0.19.0");
+
+    const result = release(repo, "minor");
+    expect(result.status, result.out).not.toBe(0);
+    expect(result.out).toContain("Tag 'v0.19.0' exists here but not on origin");
+    expect(git(repo, "rev-parse", "HEAD")).toBe(before);
+    expect(git(repo, "status", "--porcelain")).toBe("");
+    expect(git(repo, "rev-parse", "v0.19.0^{commit}")).toBe(elsewhere);
+    expect(remoteTags(repo)).toEqual(["v0.18.0"]);
+    expect(git({ dir: repo.remote, env: repo.env }, "rev-parse", "main")).toBe(before);
   });
 });
 
@@ -358,4 +475,72 @@ describe("release.sh format pre-flight on this repository (#391)", () => {
     }); // NOSONAR: read-only Prettier check of the working tree
     expect(res.status, `${res.stdout}\n${res.stderr}`).toBe(0);
   }, 120_000);
+});
+
+describe("release.sh and tags that are out of step with origin (#391)", () => {
+  const curated = {
+    changelog: HEADER + UNRELEASED_WITH_ENTRIES + OLD_ENTRY,
+    version: "0.18.0",
+    prevTag: "v0.18.0",
+  };
+
+  it("stops when the new version's tag exists on origin only", () => {
+    const repo = makeRepo(curated);
+    const before = git(repo, "rev-parse", "HEAD");
+    const remoteRepo = { dir: repo.remote, env: repo.env };
+    git(remoteRepo, "tag", "-a", "v0.19.0", "main", "-m", "Release v0.19.0");
+
+    const result = release(repo, "minor");
+    expect(result.status, result.out).not.toBe(0);
+    expect(result.out).toContain("already exists on origin");
+    expect(git(repo, "rev-parse", "HEAD")).toBe(before);
+    expect(git(repo, "status", "--porcelain")).toBe("");
+    expect(git(repo, "tag", "-l")).toBe("v0.18.0");
+    expect(git(remoteRepo, "rev-parse", "main")).toBe(before);
+  });
+
+  it("stops when the last tag was never pushed, instead of cutting the next version on top of it", () => {
+    const repo = makeRepo({ changelog: PREPARED, version: "0.19.0", prevTag: "v0.18.0" });
+    // An earlier run tagged v0.19.0 and its push failed; a commit came later.
+    git(repo, "tag", "-a", "v0.19.0", "-m", "Release v0.19.0");
+    writeFileSync(join(repo.dir, "later.txt"), "later\n");
+    git(repo, "add", "-A");
+    git(repo, "commit", "-q", "-m", "feat: later");
+    const remoteRepo = { dir: repo.remote, env: repo.env };
+    spawnSync("git", ["push", "-q", "origin", "HEAD:main"], { cwd: repo.dir, env: repo.env }); // NOSONAR: temp repository
+    const before = git(repo, "rev-parse", "HEAD");
+
+    const result = release(repo, "minor");
+    expect(result.status, result.out).not.toBe(0);
+    expect(result.out).toContain("The last tag 'v0.19.0' exists here but not on origin");
+    expect(git(repo, "rev-parse", "HEAD")).toBe(before);
+    expect(git(repo, "status", "--porcelain")).toBe("");
+    expect(remoteTags(repo)).toEqual(["v0.18.0"]);
+    expect(git(remoteRepo, "rev-parse", "main")).toBe(before);
+  });
+
+  it("stops when no tag is reachable and package.json is ahead of a first release", () => {
+    const repo = makeRepo({ changelog: PREPARED, version: "0.19.0", prevTag: "v0.18.0" });
+    const remoteRepo = { dir: repo.remote, env: repo.env };
+    git(repo, "tag", "-d", "v0.18.0");
+    git(remoteRepo, "tag", "-d", "v0.18.0");
+    const before = git(repo, "rev-parse", "HEAD");
+
+    const result = release(repo, "minor");
+    expect(result.status, result.out).not.toBe(0);
+    expect(result.out).toContain("No release tag is reachable");
+    expect(git(repo, "rev-parse", "HEAD")).toBe(before);
+    expect(git(repo, "status", "--porcelain")).toBe("");
+    expect(remoteTags(repo)).toEqual([]);
+  });
+
+  it("does not take a version heading inside a code fence for a prepared release", () => {
+    const fenced =
+      HEADER +
+      "## [Unreleased]\n\nExample:\n\n```\n## [0.19.0] - 2026-01-01\n```\n\n- feat: by hand (#2)\n\n" +
+      OLD_ENTRY;
+    const repo = makeRepo({ changelog: fenced, version: "0.19.0", prevTag: "v0.18.0" });
+    const before = git(repo, "rev-parse", "HEAD");
+    expectUntouched(repo, before, release(repo, "minor"));
+  });
 });
