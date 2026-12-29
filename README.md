@@ -568,7 +568,7 @@ git pull origin main
 The script:
 
 1. Validates pre-flight conditions (branch, clean tree, format check).
-2. Auto-generates a CHANGELOG entry from commit history.
+2. Turns the hand-written `## [Unreleased]` section of `CHANGELOG.md` into the new version's entry, with an empty `## [Unreleased]` above it. When that section is empty it generates an entry from commit history, and when a version pull request already set the version and the changelog it changes no file.
 3. Updates `package.json` version.
 4. Commits (`chore(release): v<version>`), creates an annotated tag, and pushes.
 5. The tag push triggers CI workflows:

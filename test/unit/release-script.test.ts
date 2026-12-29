@@ -343,3 +343,19 @@ describe("release.sh on this repository's own CHANGELOG.md and package.json (#39
     expect(headings[firstVersion]).toBe(version);
   });
 });
+
+/**
+ * The script's format pre-flight covers every tracked markdown, JSON, YAML and
+ * script file, which is more than the `format:check` gate does. A file outside
+ * the gate that Prettier would rewrite stops the release before it starts.
+ */
+describe("release.sh format pre-flight on this repository (#391)", () => {
+  it("scripts/format.sh --check passes", () => {
+    const res = spawnSync("bash", ["scripts/format.sh", "--check"], {
+      cwd: ROOT,
+      env: { ...process.env, PATH: `${join(ROOT, "node_modules/.bin")}:${process.env.PATH ?? ""}` },
+      encoding: "utf-8",
+    }); // NOSONAR: read-only Prettier check of the working tree
+    expect(res.status, `${res.stdout}\n${res.stderr}`).toBe(0);
+  }, 120_000);
+});

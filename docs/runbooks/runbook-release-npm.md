@@ -2,7 +2,7 @@
 name: runbook-release-npm
 trigger: Changes are merged to the default branch and a versioned release should be published to npm and GitHub Releases.
 owner: infra-engineer
-last_verified: 2026-10-27
+last_verified: 2026-12-29
 related:
   [
     "templates/scripts/release.sh",
@@ -21,8 +21,8 @@ trigger, and triggering a publish is a human decision.
 Note which script this documents. `templates/scripts/release.sh` is the
 consumer-facing template delivered into your repository. dev-tasks' own
 `scripts/release.sh` is a different, larger file that releases dev-tasks
-itself. The steps below describe the template; the dev-tasks maintainer flow
-is the same shape with the same guards.
+itself. The steps below describe the template; "Releasing dev-tasks itself"
+below describes the other one, which is the only release path for dev-tasks.
 
 ## Preconditions
 
@@ -71,17 +71,47 @@ is the same shape with the same guards.
      exists; when one already exists it uploads the bundle and its `.sha256`
      to it (`--clobber`) and keeps the release's notes.
 
-### Releasing dev-tasks from the GitHub web UI
+### Releasing dev-tasks itself
 
-When no shell is available, a maintainer can release dev-tasks itself from
-the web UI instead of step 3: **Releases → Draft a new release**, choose a new
-tag `vX.Y.Z` targeting the default branch, and publish. Publishing creates the
-release and the tag together, and the tag push starts both workflows as in
-step 4; `release-bundle.yml` attaches the bundle to the release you
-published. This path writes no changelog entry and no `package.json` version,
-so open a follow-up PR that renames `CHANGELOG.md`'s `[Unreleased]` heading to
-`[X.Y.Z] - <date>` and sets `package.json` to `X.Y.Z`. `publish-npm.yml` takes
-the version from the tag, so npm is unaffected either way.
+`scripts/release.sh` is the only release path for dev-tasks. It has no
+`--dry-run`, and it commits and pushes to `main` itself, so the maintainer
+runs it, not a session.
+
+```bash
+git switch main
+git pull --ff-only origin main
+./scripts/release.sh minor   # or: patch / major
+```
+
+Before it writes anything it stops unless: the branch is `main`, the tree is
+clean with no untracked files, local `main` is the commit `origin/main` points
+at, and `scripts/format.sh --check` passes. Then it reads `CHANGELOG.md` and
+`package.json` and takes one of three paths:
+
+| State of `main`                                                                                                            | What the script does                                                                                                                                      |
+| -------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The first `## [Unreleased]` has entries (the normal case)                                                                  | Renames it to `## [X.Y.Z] - <today>`, puts an empty `## [Unreleased]` above it, sets `package.json`, commits `chore(release): vX.Y.Z`. Generates nothing. |
+| Nothing is written under `## [Unreleased]`, or there is no such heading                                                    | Generates an entry from commit titles, below the empty `## [Unreleased]` when there is one, sets `package.json`, commits.                                 |
+| `package.json` and `CHANGELOG.md` already carry `X.Y.Z` (a version pull request was merged) and `## [Unreleased]` is empty | Changes no file and makes no commit.                                                                                                                      |
+
+In every case it then creates the annotated tag `vX.Y.Z` on `HEAD` and pushes
+`main` and the tag, which starts both workflows as in step 4.
+
+It stops, with nothing changed, on any other combination: `package.json` at
+`X.Y.Z` with no `## [X.Y.Z]` heading or the reverse, a prepared release that
+also has entries under `## [Unreleased]`, or an increment that does not lead
+to the version `package.json` already carries. The message says which, and
+the fix goes through a pull request.
+
+Only the first `## [Unreleased]` counts. Entries are written by hand in each
+pull request, so read the section before you run the script: what is under it
+becomes the release's changelog as it stands.
+
+`release-bundle.yml` creates the GitHub Release with a short install note. To
+publish fuller notes, edit the release after the workflow finishes:
+`gh release edit vX.Y.Z --notes-file <file>`. Do not create the release from
+the web UI first: publishing a release with a new tag creates the tag, which
+is the script's job.
 
 ## Verification
 
