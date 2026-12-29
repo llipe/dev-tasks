@@ -10,10 +10,10 @@ It is a **derived document**. It restates `docs/` and the code; it never decides
 
 ## Files
 
-| File | What it is |
-| --- | --- |
+| File         | What it is                                                                                                                                    |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | `index.html` | The guide. One self-contained page: inline CSS, JS, SVG diagram and data. External loads only from the allowed hosts listed under Page rules. |
-| `README.md` | This file: the section-to-source map, the update prompt, the page rules and the changelog. |
+| `README.md`  | This file: the section-to-source map, the update prompt, the page rules and the changelog.                                                    |
 
 Add a row for every optional page (for example `internals.html`) or asset folder (for example `screens/`) the guide gains.
 
@@ -42,20 +42,20 @@ Update the guide when any of these change. The section-to-source map below tells
 
 Replace each source with this repository's real paths. When a source does not exist here, name its nearest equivalent or write "not documented yet" and record the gap in section 11.
 
-| # | Section | Read from |
-| --- | --- | --- |
-| 01 | What it is | `README.md`, `docs/product.md` |
-| 02 | Users and journey | `docs/product.md`, `docs/requirements/prd-*.md`, `docs/domain/ubiquitous-language.md` |
-| 03 | Architecture (SVG diagram) | `docs/tech.md`, `docs/system-overview.md`, deploy configuration, `docs/runbooks/` |
-| 04 | Packages and modules | `docs/tech.md` package map, workspace manifests (`package.json`, `pnpm-workspace.yaml`, `pyproject.toml`), top-level source folders, `docs/graph/GRAPH_REPORT.md` when present |
-| 05 | Flows and lifecycles | `docs/domain/ubiquitous-language.md`, state machines and request handlers in the code, PRDs |
-| 06 | Permissions and security | auth and guard modules in the code, `docs/tech.md` security section, `docs/api/` |
-| 07 | Invariants | `docs/product.md`, `docs/tech.md`, `docs/adr/` |
-| 08 | Glossary | `docs/domain/ubiquitous-language.md` |
-| 09 | How it's built | `AGENTS.md`, `CLAUDE.md`, `.claude/`, `.github/`, `.kiro/`, `.github/workflows/`, `workstream/` |
-| 10 | Status | `docs/roadmap.md`, open milestones and issues, `workstream/planner-state-*.md` |
-| 11 | Doc health | Cross-reading all of the above, each finding with a file and section citation |
-| 12 | Where to read | `docs/README.md` |
+| #   | Section                    | Read from                                                                                                                                                                      |
+| --- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 01  | What it is                 | `README.md`, `docs/product.md`                                                                                                                                                 |
+| 02  | Users and journey          | `docs/product.md`, `docs/requirements/prd-*.md`, `docs/domain/ubiquitous-language.md`                                                                                          |
+| 03  | Architecture (SVG diagram) | `docs/tech.md`, `docs/system-overview.md`, deploy configuration, `docs/runbooks/`                                                                                              |
+| 04  | Packages and modules       | `docs/tech.md` package map, workspace manifests (`package.json`, `pnpm-workspace.yaml`, `pyproject.toml`), top-level source folders, `docs/graph/GRAPH_REPORT.md` when present |
+| 05  | Flows and lifecycles       | `docs/domain/ubiquitous-language.md`, state machines and request handlers in the code, PRDs                                                                                    |
+| 06  | Permissions and security   | auth and guard modules in the code, `docs/tech.md` security section, `docs/api/`                                                                                               |
+| 07  | Invariants                 | `docs/product.md`, `docs/tech.md`, `docs/adr/`                                                                                                                                 |
+| 08  | Glossary                   | `docs/domain/ubiquitous-language.md`                                                                                                                                           |
+| 09  | How it's built             | `AGENTS.md`, `CLAUDE.md`, `.claude/`, `.github/`, `.kiro/`, `.github/workflows/`, `workstream/`                                                                                |
+| 10  | Status                     | `docs/roadmap.md`, open milestones and issues, `workstream/planner-state-*.md`                                                                                                 |
+| 11  | Doc health                 | Cross-reading all of the above, each finding with a file and section citation                                                                                                  |
+| 12  | Where to read              | `docs/README.md`                                                                                                                                                               |
 
 ## How to update
 
@@ -79,6 +79,6 @@ These keep every page working from the repository, from a local server and insid
 
 ## Changelog
 
-| Date | Change |
-| --- | --- |
+| Date     | Change                                            |
+| -------- | ------------------------------------------------- |
 | {{date}} | First version, built against commit `{{commit}}`. |

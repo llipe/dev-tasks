@@ -1,20 +1,32 @@
 #!/usr/bin/env bash
-# scripts/release.sh — Automate release: generate CHANGELOG, bump version, commit, tag, push.
+# scripts/release.sh — Automate release: CHANGELOG, version bump, commit, tag, push.
 #
 # Usage: ./scripts/release.sh <major|minor|patch>
 #
 # Pre-flight checks:
 #   - Must be on the main branch
 #   - Working tree must be clean
+#   - Local main must be the commit origin/main points at
 #   - scripts/format.sh --check must pass
 #
 # The script:
 #   1. Determines the previous version tag (or treats all history as initial)
 #   2. Computes the next semver version based on the provided increment type
 #   3. Suggests an increment based on commit analysis (informational only)
-#   4. Generates a CHANGELOG.md entry grouped by Conventional Commit type
-#   5. Updates package.json version to the new semver value
-#   6. Commits CHANGELOG.md + package.json
+#   4. Reads CHANGELOG.md and package.json and picks one of three paths,
+#      before it writes anything:
+#        - curated:  the first "## [Unreleased]" has entries. It is renamed to
+#                    "## [X.Y.Z] - <date>" and an empty "## [Unreleased]" is
+#                    put above it. Nothing is generated.
+#        - generate: nothing is written under "## [Unreleased]" (or the file
+#                    has no such heading). An entry is generated from commit
+#                    titles, below the empty "## [Unreleased]" when there is one.
+#        - prepared: package.json and CHANGELOG.md already carry X.Y.Z (a
+#                    version pull request was merged). No file changes and no
+#                    commit; HEAD is tagged.
+#      Any other combination stops the script with nothing changed.
+#   5. Updates package.json version to the new semver value (not when prepared)
+#   6. Commits CHANGELOG.md + package.json (not when prepared)
 #   7. Creates an annotated git tag
 #   8. Pushes the commit to main and the tag to origin
 #   9. The tag push triggers release-bundle.yml and publish-npm.yml
@@ -42,9 +54,14 @@ Arguments:
 Options:
   -h, --help   Show this help message
 
-The script generates a CHANGELOG.md entry, bumps package.json version, commits
-both, creates an annotated git tag, and pushes everything to trigger the
-release-bundle.yml and publish-npm.yml workflows.
+The script turns the "## [Unreleased]" section of CHANGELOG.md into the new
+version's entry (or generates an entry from commit titles when that section is
+empty), bumps package.json version, commits both, creates an annotated git tag,
+and pushes everything to trigger the release-bundle.yml and publish-npm.yml
+workflows.
+
+When package.json and CHANGELOG.md already carry the new version, it changes no
+file and makes no commit: it tags HEAD and pushes the tag.
 EOF
 }
 
@@ -91,6 +108,21 @@ preflight_clean_tree() {
   # Also check for untracked files that would be problematic
   if [ -n "$(git -C "$REPO_ROOT" ls-files --others --exclude-standard)" ]; then
     die "Untracked files present. Commit, stash, or .gitignore them first."
+  fi
+}
+
+# Local main must be the commit origin/main points at: the release commit and
+# the tag are made here and pushed, so a stale or unpushed main would tag the
+# wrong commit or fail at the push, after the tag exists locally.
+preflight_in_sync() {
+  if ! git -C "$REPO_ROOT" fetch --quiet origin main; then
+    die "Could not fetch 'origin main'. Check the remote and your network, then retry."
+  fi
+  local local_head remote_head
+  local_head=$(git -C "$REPO_ROOT" rev-parse HEAD)
+  remote_head=$(git -C "$REPO_ROOT" rev-parse FETCH_HEAD)
+  if [ "$local_head" != "$remote_head" ]; then
+    die "Local main (${local_head:0:7}) is not the commit origin/main points at (${remote_head:0:7}). Run 'git pull --ff-only' or push your commits first."
   fi
 }
 
@@ -246,31 +278,80 @@ ensure_changelog_exists() {
   fi
 }
 
+# Prints the state of the first "## [" heading of CHANGELOG.md:
+#   entries  it is an Unreleased heading and something is written under it
+#   empty    it is an Unreleased heading and nothing is written under it;
+#            "### Added"-style sub-headings with no line below them are nothing
+#   absent   it is a version heading, or the file has no heading (or no file)
+# Only the first heading counts: an Unreleased heading further down is left
+# alone. "## [unreleased]" and "## [Unreleased] - wip" are Unreleased headings.
+unreleased_state() {
+  [ -f "$CHANGELOG_FILE" ] || { printf 'absent'; return; }
+  awk '
+    /^## \[/ {
+      if (!seen) { seen = 1; if ($0 !~ /^## \[[Uu]nreleased\]/) { print "absent"; done = 1; exit } ; next }
+      exit
+    }
+    seen && /^###+[[:space:]]/ { next }
+    seen && /[^[:space:]]/ { print "entries"; done = 1; exit }
+    END { if (!done) print (seen ? "empty" : "absent") }
+  ' "$CHANGELOG_FILE"
+}
+
+# True when CHANGELOG.md has a "## [<version>]" heading outside a code fence.
+changelog_has_version() {
+  [ -f "$CHANGELOG_FILE" ] || return 1
+  awk -v h="## [$1]" '
+    /^[[:space:]]*(```|~~~)/ { fenced = !fenced; next }
+    !fenced && index($0, h) == 1 { found = 1 }
+    END { exit !found }
+  ' "$CHANGELOG_FILE"
+}
+
+# Curated path: rename the first Unreleased heading to "## [<version>] - <date>"
+# and put an empty "## [Unreleased]" above it. Every other line is kept.
+promote_unreleased() {
+  local version="$1" date="$2" tmp_file
+  tmp_file=$(mktemp)
+  awk -v heading="## [${version}] - ${date}" '
+    !done && /^## \[[Uu]nreleased\]/ { print "## [Unreleased]"; print ""; print heading; done = 1; next }
+    { print }
+  ' "$CHANGELOG_FILE" > "$tmp_file"
+  cat "$tmp_file" > "$CHANGELOG_FILE"
+  rm -f "$tmp_file"
+}
+
+# Generate path: insert the generated entry above the first version heading,
+# which keeps an empty "## [Unreleased]" at the top when there is one.
 insert_changelog_entry() {
   local entry="$1"
   local tmp_file
   tmp_file=$(mktemp)
 
-  if grep -q "^## \[" "$CHANGELOG_FILE" 2>/dev/null; then
-    # Insert before the first existing version entry
+  if grep -q "^## \[[0-9]" "$CHANGELOG_FILE" 2>/dev/null; then
     local inserted=false
-    while IFS= read -r line; do
-      if [ "$inserted" = false ] && printf '%s' "$line" | grep -q "^## \["; then
+    while IFS= read -r line || [ -n "$line" ]; do
+      if [ "$inserted" = false ] && printf '%s' "$line" | grep -q "^## \[[0-9]"; then
         printf '%s\n\n' "$entry" >> "$tmp_file"
         inserted=true
       fi
       printf '%s\n' "$line" >> "$tmp_file"
     done < "$CHANGELOG_FILE"
-    if [ "$inserted" = false ]; then
-      printf '\n%s\n' "$entry" >> "$tmp_file"
-    fi
   else
-    # No existing entries — append after header
+    # No version entries yet — append after the header (and any empty Unreleased)
     cat "$CHANGELOG_FILE" > "$tmp_file"
     printf '\n%s\n' "$entry" >> "$tmp_file"
   fi
 
-  mv "$tmp_file" "$CHANGELOG_FILE"
+  cat "$tmp_file" > "$CHANGELOG_FILE"
+  rm -f "$tmp_file"
+}
+
+# Prints the version in package.json, or nothing when there is no package.json.
+package_version() {
+  local pkg_file="${REPO_ROOT}/package.json"
+  [ -f "$pkg_file" ] || return 0
+  PKG_FILE="$pkg_file" node -e "process.stdout.write(String(JSON.parse(require('fs').readFileSync(process.env.PKG_FILE, 'utf-8')).version || ''))"
 }
 
 # ─── Main ─────────────────────────────────────────────────────────────────────
@@ -290,6 +371,7 @@ main() {
   info "Running pre-flight checks ..."
   preflight_branch
   preflight_clean_tree
+  preflight_in_sync
   preflight_format
 
   # Check gh CLI availability
@@ -305,6 +387,13 @@ main() {
     commit_range="HEAD"
     prev_tag="0.0.0"
   else
+    # A last tag that origin does not have is a release whose tag push failed.
+    # Cutting another version on top of it would leave that tag unpublished.
+    local prev_on_remote
+    prev_on_remote=$(git -C "$REPO_ROOT" ls-remote --tags origin "refs/tags/${prev_tag}") || die "Could not read the tags of 'origin'. Check the remote and your network, then retry."
+    if [ -z "$prev_on_remote" ]; then
+      die "The last tag '${prev_tag}' exists here but not on origin: an earlier run did not push it. Finish that release with 'git push origin main ${prev_tag}' before you cut another."
+    fi
     commit_range="${prev_tag}..HEAD"
     info "Previous version: ${prev_tag}"
   fi
@@ -339,52 +428,107 @@ main() {
   new_version=$(bump_version "$prev_tag" "$increment")
   local new_tag="v${new_version}"
 
-  # Check if tag already exists
-  if git -C "$REPO_ROOT" rev-parse "$new_tag" >/dev/null 2>&1; then
-    die "Tag '${new_tag}' already exists. Choose a different increment or remove the existing tag."
+  # Check if the tag already exists, here or on the remote. A tag that exists
+  # only here is a release whose tag push failed: push that tag, do not rerun.
+  local remote_tag
+  remote_tag=$(git -C "$REPO_ROOT" ls-remote --tags origin "refs/tags/${new_tag}") || die "Could not read the tags of 'origin'. Check the remote and your network, then retry."
+  if git -C "$REPO_ROOT" rev-parse -q --verify "refs/tags/${new_tag}" >/dev/null 2>&1; then
+    if [ -z "$remote_tag" ]; then
+      die "Tag '${new_tag}' exists here but not on origin: an earlier run did not push it. Finish that release with 'git push origin main ${new_tag}'. Do not rerun this script for it."
+    fi
+    die "Tag '${new_tag}' already exists. Choose a different increment."
+  fi
+  if [ -n "$remote_tag" ]; then
+    die "Tag '${new_tag}' already exists on origin. Run 'git fetch --tags origin', then choose a different increment."
   fi
 
   info "New version: ${new_version} (${new_tag})"
 
-  # Generate changelog entry
+  # Decide the path from CHANGELOG.md and package.json. Nothing is written
+  # before this block ends, so a refusal leaves the repository as it was.
+  local pkg_file="${REPO_ROOT}/package.json"
+  local pkg_version unreleased has_heading=false mode=""
+  pkg_version=$(package_version)
+  unreleased=$(unreleased_state)
+  if changelog_has_version "$new_version"; then has_heading=true; fi
+
+  local prev_version="${prev_tag#v}"
+  if [ -f "$pkg_file" ] && [ -z "$pkg_version" ]; then
+    die "package.json has no version. Set it to ${prev_version} through a pull request, then retry."
+  fi
+  if [ -n "$pkg_version" ] && [ "$pkg_version" != "$new_version" ] && [ "$pkg_version" != "$prev_version" ]; then
+    if [ "$prev_version" = "0.0.0" ]; then
+      die "No release tag is reachable from HEAD, package.json is at ${pkg_version}, and '${increment}' gives ${new_version}. Run 'git fetch --tags origin' if tags are missing; for a first release set package.json to ${new_version} or 0.0.0."
+    fi
+    die "package.json is at ${pkg_version}, the last tag is ${prev_tag}, and '${increment}' gives ${new_version}. If ${pkg_version} is the release you prepared, use the increment that leads to it; otherwise set package.json back to ${prev_version}."
+  fi
+
+  local pkg_is_new=false
+  if [ -n "$pkg_version" ] && [ "$pkg_version" = "$new_version" ]; then pkg_is_new=true; fi
+
+  if [ "$has_heading" = true ] && { [ "$pkg_is_new" = true ] || [ -z "$pkg_version" ]; }; then
+    if [ "$unreleased" = "entries" ]; then
+      die "CHANGELOG.md already has '## [${new_version}]' and also has entries under '## [Unreleased]'. Move those entries under '## [${new_version}]' (they ship in this tag) or remove them, through a pull request, then retry."
+    fi
+    mode="prepared"
+  elif [ "$has_heading" = true ]; then
+    die "CHANGELOG.md already has '## [${new_version}]' but package.json is at ${pkg_version}. Set both to ${new_version} through a pull request, or remove the heading, then retry."
+  elif [ "$pkg_is_new" = true ]; then
+    die "package.json is already at ${new_version} but CHANGELOG.md has no '## [${new_version}]' heading. Add the heading through a pull request, or set package.json back to ${prev_version}, then retry."
+  elif [ "$unreleased" = "entries" ]; then
+    mode="curated"
+  else
+    mode="generate"
+  fi
+
   local today
   today=$(date +%Y-%m-%d)
-  local changelog_entry
-  changelog_entry=$(generate_changelog_entry "$new_version" "$today" "$log_range")
 
-  # Write changelog
-  ensure_changelog_exists
-  insert_changelog_entry "$changelog_entry"
-  info "Updated CHANGELOG.md"
+  if [ "$mode" = "prepared" ]; then
+    info "package.json and CHANGELOG.md already carry ${new_version}: no file changes, no commit. Tagging HEAD."
+  else
+    if [ "$mode" = "curated" ]; then
+      promote_unreleased "$new_version" "$today"
+      info "Renamed '## [Unreleased]' to '## [${new_version}] - ${today}' in CHANGELOG.md"
+    else
+      local changelog_entry
+      changelog_entry=$(generate_changelog_entry "$new_version" "$today" "$log_range")
+      ensure_changelog_exists
+      insert_changelog_entry "$changelog_entry"
+      info "Generated the ${new_version} entry in CHANGELOG.md from commit titles"
+    fi
 
-  # Update package.json version
-  local pkg_file="${REPO_ROOT}/package.json"
-  if [ -f "$pkg_file" ]; then
-    # Use node to update version in package.json (preserves formatting better than sed)
-    node -e "
-      const fs = require('fs');
-      const pkg = JSON.parse(fs.readFileSync('${pkg_file}', 'utf-8'));
-      pkg.version = '${new_version}';
-      fs.writeFileSync('${pkg_file}', JSON.stringify(pkg, null, 2) + '\n');
-    "
-    info "Updated package.json version to ${new_version}"
+    # Update package.json version
+    if [ -f "$pkg_file" ]; then
+      # Use node to update version in package.json (preserves formatting better than sed)
+      PKG_FILE="$pkg_file" NEW_VERSION="$new_version" node -e "
+        const fs = require('fs');
+        const pkg = JSON.parse(fs.readFileSync(process.env.PKG_FILE, 'utf-8'));
+        pkg.version = process.env.NEW_VERSION;
+        fs.writeFileSync(process.env.PKG_FILE, JSON.stringify(pkg, null, 2) + '\n');
+      "
+      info "Updated package.json version to ${new_version}"
+    fi
+
+    # Commit changelog and package.json
+    git -C "$REPO_ROOT" add CHANGELOG.md
+    if [ -f "$pkg_file" ]; then
+      git -C "$REPO_ROOT" add package.json
+    fi
+    git -C "$REPO_ROOT" commit -m "chore(release): ${new_tag}"
+    info "Committed release changes"
   fi
-
-  # Commit changelog and package.json
-  git -C "$REPO_ROOT" add CHANGELOG.md
-  if [ -f "$pkg_file" ]; then
-    git -C "$REPO_ROOT" add package.json
-  fi
-  git -C "$REPO_ROOT" commit -m "chore(release): ${new_tag}"
-  info "Committed release changes"
 
   # Create annotated tag
   git -C "$REPO_ROOT" tag -a "$new_tag" -m "Release ${new_tag}"
   info "Created tag: ${new_tag}"
 
   # Push commit and tag
-  git -C "$REPO_ROOT" push origin main
-  git -C "$REPO_ROOT" push origin "$new_tag"
+  # From here the tag exists locally. If a push fails, finish by pushing; a
+  # rerun refuses (the tag exists) rather than cut another version.
+  if ! git -C "$REPO_ROOT" push origin main || ! git -C "$REPO_ROOT" push origin "$new_tag"; then
+    die "The push failed. The tag '${new_tag}' exists here only. Fix the cause, then run 'git push origin main ${new_tag}'. Do not rerun this script and do not delete the tag."
+  fi
   info "Pushed release commit and tag: ${new_tag}"
 
   # Summary
