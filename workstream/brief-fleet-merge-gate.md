@@ -6,6 +6,7 @@ For the `product-engineer` session in `llipe/dev-tasks-agent-fleet`. This is inp
 
 | Version | Date       | Summary                                                                                                                                      | Author                    |
 | ------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| 1.5 | 2026-12-29 | dev-tasks 0.19.0 is published with `merge-gate`, so the fleet PRD can start. Added "Fleet state on 2026-12-29": what the fleet already has, and four gaps found in its `main` (no runtime that runs the CLI, a case-sensitive `prefix` operator against D-68, the bot guard of llipe/dev-tasks-agent-fleet#578, the fleet's own dev-tasks pin at 0.16.4). | @llipe / Claude Code |
 | 1.4 | 2026-12-23 | Brought up to the PRD-level rollup: the score and the post retry (D-73, D-74, D-76); `after-run` takes `workflow_run.html_url` and strips its fragment (D-78); the App-token rule for `after-run` (D-79); the separate `workflow_run` endpoint with the bot guard off, and llipe/dev-tasks-agent-fleet#578 (D-92); the run conclusions that call `after-run` (D-94). Decisions cited to D-94, specification v1.12, PRD v1.4. | @llipe / planner |
 | 1.3 | 2026-12-21 | v1 marker has exactly five fields; never `GITHUB_TOKEN` (D-67, D-71). | @llipe / planner |
 | 1.2 | 2026-12-21 | Webhook match is case-insensitive (D-68); answer markers are read in any field order and sha case (D-67); the rules refusal is deduplicated against any `[bot]` fleet refusal (D-65). | @llipe / planner |
@@ -58,6 +59,29 @@ For the `product-engineer` session in `llipe/dev-tasks-agent-fleet`. This is inp
 2. A merge made with the App installation token starts the consumer's default-branch workflows (PRD FR-19).
 3. A red run on `main` after a gate merge sets the merge hold through the separate endpoint (D-92, runbook "Before any door is on", check 5).
 
-## Not ready yet
+## Ready to start
 
-Start the fleet PRD after the dev-tasks specification is approved. Build against a published dev-tasks version that contains `merge-gate`; none does yet.
+dev-tasks `0.19.0` is on npm since 2026-12-29 and contains `merge-gate` (`init`, `evaluate`, `after-run`). The specification is approved (v1.12). The fleet PRD can start; pin `@llipe.com/dev-tasks@0.19.0`.
+
+## Fleet state on 2026-12-29
+
+Read from `llipe/dev-tasks-agent-fleet` at `main` `72e1485`. No merge-gate PRD, story, branch or code exists there yet. The only merge-gate item is the open issue llipe/dev-tasks-agent-fleet#578.
+
+**Already there (`prd-webhook-triggers`, Waves A to E, live since 2026-10-20):**
+
+- A signed inbound endpoint with a delivery log, and rules that start a run.
+- `issue_comment` and `workflow_run` among the events an endpoint can allow.
+- Rule conditions `equals`, `not_equals`, `contains`, `prefix`, `suffix`, `in`, `exists` and `matches_event`. `in` covers the author association of deliverable 1 and the three conclusions of deliverable 2.
+- A per-endpoint "Ignore events from the fleet's bot" setting, so the separate `workflow_run` endpoint of D-92 can be set up today.
+- Working `/review`, `/audit` and `/bug-fix` comment rules to copy from.
+
+**Gaps:**
+
+| #   | Gap                                                                                                                                                                                                                              | Affects            |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| 1   | No runtime runs the CLI. A rule starts an agent, and the agents are `bug-fix`, `code-review`, `dependency-update` and `security-analyst`. Open decision 1 below is therefore the first thing the PRD must settle.                | Deliverables 1 to 5 |
+| 2   | `prefix` is case-sensitive (`field.startsWith(value)` in `panel/lib/domain/webhook-routing.ts`). D-68 needs `/merge ` in any letter case. The fleet needs a case-insensitive match, or a rule per spelling it chooses to accept. | Deliverable 1      |
+| 3   | The bot guard drops a `workflow_run` sent as the fleet's bot (llipe/dev-tasks-agent-fleet#578, open). The separate endpoint is the workaround until it is fixed.                                                                 | Deliverable 2      |
+| 4   | The fleet repository's own dev-tasks install is pinned at `0.16.4`. This matters only when the fleet repository becomes a consumer of the gate; the job image's pin (deliverable 3) is separate.                                 | First consumer     |
+
+A rule value is a literal, so the default-branch condition of deliverable 2 names the branch (`workflow_run.head_branch equals main`) per rule.
