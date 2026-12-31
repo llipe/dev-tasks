@@ -12,3 +12,8 @@ test/fixtures/
 # settings are excluded: the file is untracked, per-developer state and is
 # absent on CI runners, so checking it would fail the gate locally only.
 .claude/settings.local.json
+
+# workstream/*.md is tracked by git but not checked for formatting: Prettier
+# skipped these files while .gitignore ignored them, and 71 historical
+# artifacts would fail the release pre-flight if it started checking them.
+/workstream/*.md
