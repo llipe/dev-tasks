@@ -1,5 +1,5 @@
 ---
-version: 1.5
+version: 1.6
 name: Ubiquitous Language
 description: Canonical domain vocabulary, organized by bounded context. Append-only; terms are superseded, never deleted.
 status: active
@@ -31,14 +31,15 @@ A ninth term arrives the same way the first eight did — proposed in a PRD's
 
 ## Changelog
 
-| Version | Date       | Summary                                                                                                                                                                                                         | Author           |
-| ------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
-| 1.5     | 2026-12-19 | PRD merge-gate v1.1 approved (`merge-gate#D-01` to `#D-28`), +merge gate, +door, +merge hold, +shadow mode                                                                                                      | product-engineer |
-| 1.4     | 2026-10-24 | PRD projects-tracking v1.11 approved (`projects-tracking#D-79` to `#D-101`), +migration plan, +standalone issue, +release blocker                                                                               | product-engineer |
-| 1.3     | 2026-10-20 | PRD projects-tracking approved (`projects-tracking#D-01` to `#D-27`), +tracking issue, +status comment                                                                                                          | product-engineer |
-| 1.2     | 2026-10-19 | PRD factory-board approved (`factory-board#D-01` to `#D-13`), +board, +wave stage, +roadmap drift                                                                                                               | product-engineer |
-| 1.1     | 2026-09-22 | Seeded from Phase 3 specification §8.7 (`shared-understanding#D-69`, closing `#D-45`), +decision log, +grilling, +exit gate, +bounded context, +package map, +runbook, +install-if-absent, +foundation document | product-engineer |
-| 1.0     | 2026-09-21 | Delivered empty, install-if-absent on every profile (`shared-understanding#D-57`, ADR-008)                                                                                                                      | product-engineer |
+| Version | Date       | Summary                                                                                                                                                                                                                                                                                        | Author           |
+| ------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| 1.6     | 2026-12-31 | PRD control-tower-sender v1.0 approved (`control-tower-sender#D-01` to `#D-29`); wave stage invariant reworded (`#D-15`); door notes that lane is its own term (`#D-20`), +Control Tower, +tower token, +push, +snapshot, +tower event, +issue step, +result, +evidence, +observed time, +lane | product-engineer |
+| 1.5     | 2026-12-19 | PRD merge-gate v1.1 approved (`merge-gate#D-01` to `#D-28`), +merge gate, +door, +merge hold, +shadow mode                                                                                                                                                                                     | product-engineer |
+| 1.4     | 2026-10-24 | PRD projects-tracking v1.11 approved (`projects-tracking#D-79` to `#D-101`), +migration plan, +standalone issue, +release blocker                                                                                                                                                              | product-engineer |
+| 1.3     | 2026-10-20 | PRD projects-tracking approved (`projects-tracking#D-01` to `#D-27`), +tracking issue, +status comment                                                                                                                                                                                         | product-engineer |
+| 1.2     | 2026-10-19 | PRD factory-board approved (`factory-board#D-01` to `#D-13`), +board, +wave stage, +roadmap drift                                                                                                                                                                                              | product-engineer |
+| 1.1     | 2026-09-22 | Seeded from Phase 3 specification §8.7 (`shared-understanding#D-69`, closing `#D-45`), +decision log, +grilling, +exit gate, +bounded context, +package map, +runbook, +install-if-absent, +foundation document                                                                                | product-engineer |
+| 1.0     | 2026-09-21 | Delivered empty, install-if-absent on every profile (`shared-understanding#D-57`, ADR-008)                                                                                                                                                                                                     | product-engineer |
 
 ## Bounded Context: AI-assisted development workflow
 
@@ -123,8 +124,8 @@ AI-assisted development.
 
 - Definition: One of the eight evidence-backed steps a wave passes through: Refine, Spec, Stories, Publish, Plan, Build, Audit, Ship.
 - Forbidden synonyms: phase step, milestone
-- Invariants: A stage is `present` only when its evidence file exists or its derived condition holds; stages are recorded individually, never as a count, so a skipped stage stays visible.
-- Origin: docs/requirements/prd-factory-board.md FR-6, factory-board#D-05
+- Invariants: A stage has a result (`passed`, `failed`, `skipped`, `in_progress` or `pending`); `passed` needs evidence; stages are recorded individually, never as a count, so a skipped stage stays visible.
+- Origin: docs/requirements/prd-factory-board.md FR-6, factory-board#D-05; invariant reworded by docs/requirements/prd-control-tower-sender.md FR-14, control-tower-sender#D-15
 - Status: active
 
 ### roadmap drift
@@ -187,7 +188,7 @@ AI-assisted development.
 
 - Definition: A class of change defined by the files it covers and the conditions a pull request must meet, with its own mode.
 - Forbidden synonyms: tier, risk level, lane
-- Invariants: A pull request belongs to exactly one door or to none; a mode is `off`, `shadow` or `on`, default `off`; only the owner changes a mode.
+- Invariants: A pull request belongs to exactly one door or to none; a mode is `off`, `shadow` or `on`, default `off`; only the owner changes a mode. `lane` is its own term (see lane) and is never used for a door (control-tower-sender#D-20).
 - Origin: docs/requirements/prd-merge-gate.md FR-2, FR-6, merge-gate#D-12, merge-gate#D-13
 - Status: active
 
@@ -205,4 +206,84 @@ AI-assisted development.
 - Forbidden synonyms: dry run, trial mode
 - Invariants: Evaluates exactly as `on`; the owner keeps merging; meeting the exit bar never switches the door on.
 - Origin: docs/requirements/prd-merge-gate.md FR-23 to FR-26, merge-gate#D-20
+- Status: active
+
+### Control Tower
+
+- Definition: The fleet's panel that shows the progress of work as repository, PRD, wave and issue.
+- Forbidden synonyms: tower panel, fleet board
+- Invariants: It receives pushes and never fetches; the fleet owns it, not this repository.
+- Origin: docs/requirements/prd-control-tower-sender.md FR-10, FR-26, control-tower-sender#D-01, control-tower-sender#D-02
+- Status: active
+
+### tower token
+
+- Definition: The per-repository secret that authorizes pushes to the Control Tower.
+- Forbidden synonyms: API key, tower password
+- Invariants: It writes Control Tower data for one repository and reads nothing; it is never stored in a repository, printed or passed on a command line.
+- Origin: docs/requirements/prd-control-tower-sender.md FR-1, FR-6, control-tower-sender#D-12, control-tower-sender#D-27
+- Status: active
+
+### push
+
+- Definition: One request sent to the Control Tower, identified by a `push_id`.
+- Forbidden synonyms: upload, report call
+- Invariants: A retry reuses its `push_id`; a new push always gets a new one.
+- Origin: docs/requirements/prd-control-tower-sender.md FR-22, FR-30, control-tower-sender#D-03, control-tower-sender#D-18
+- Status: active
+
+### snapshot
+
+- Definition: A push that reports the full current state of the repository's work.
+- Forbidden synonyms: full sync, dump
+- Invariants: It never removes an item; an omitted field means not reported.
+- Origin: docs/requirements/prd-control-tower-sender.md FR-10, FR-16, control-tower-sender#D-13, control-tower-sender#D-16
+- Status: active
+
+### tower event
+
+- Definition: A push that reports one thing that just happened.
+- Forbidden synonyms: notification, signal
+- Invariants: It names one issue or one wave; an unsent tower event is queued, never rebuilt.
+- Origin: docs/requirements/prd-control-tower-sender.md FR-26, FR-30, control-tower-sender#D-22, control-tower-sender#D-23
+- Status: active
+
+### issue step
+
+- Definition: One of the eight positions of an issue, from Plan to Shipped.
+- Forbidden synonyms: issue stage, issue phase
+- Invariants: The eight are Plan, Test design, Build, Quality gates, Coverage gate, Fidelity audit, Merged and Shipped, recorded individually.
+- Origin: docs/requirements/prd-control-tower-sender.md FR-13, control-tower-sender#D-14
+- Status: active
+
+### result
+
+- Definition: The value of an issue step or wave stage: `passed`, `failed`, `skipped`, `in_progress` or `pending`.
+- Forbidden synonyms: state, outcome
+- Invariants: `skipped` carries a reason; for the same step or stage the result with the later observed time wins.
+- Origin: docs/requirements/prd-control-tower-sender.md FR-15, FR-18, control-tower-sender#D-04, control-tower-sender#D-29
+- Status: active
+
+### evidence
+
+- Definition: The file, pull request, gate or issue that backs a result.
+- Forbidden synonyms: proof, source
+- Invariants: A `passed` result names its evidence; the absence of a local file is not evidence.
+- Origin: docs/requirements/prd-control-tower-sender.md FR-15, FR-16, control-tower-sender#D-14, control-tower-sender#D-16
+- Status: active
+
+### observed time
+
+- Definition: When the evidence for a result came to exist, as opposed to when the result was sent.
+- Forbidden synonyms: sent time, sync time
+- Invariants: It is never the time of the sync or of sending.
+- Origin: docs/requirements/prd-control-tower-sender.md FR-19, control-tower-sender#D-14, control-tower-sender#D-29
+- Status: active
+
+### lane
+
+- Definition: A stream of work that one worker agent carries on its own, in parallel with the other lanes; issues, task lists or whole waves are assigned to a lane.
+- Forbidden synonyms: door, track
+- Invariants: One agent works a lane at a time; work inside a lane runs one item after another; parallelism is across lanes, never inside one.
+- Origin: docs/requirements/prd-control-tower-sender.md FR-31, FR-32, control-tower-sender#D-20
 - Status: active
